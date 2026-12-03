@@ -30,7 +30,7 @@ const char* runtimeName="SteamVR/test";
 const char* systemName="SteamVR/OpenXR : null";
 std::wstring expectedRuntimePath;
 std::vector<std::wstring> expectedLayerSwitches;
-unsigned recommendedWidth=100,recommendedHeight=120;
+unsigned recommendedWidth=100,recommendedHeight=120,maximumWidth=8192;
 XrPosef headPose{{0,0,0,1},{0,0,0}},lastScreenPose{};
 XrExtent2Df lastScreenSize{};
 XrQuaternionf Multiply(const XrQuaternionf& a,const XrQuaternionf& b) {
@@ -53,7 +53,7 @@ void Reset() {
     performanceEnds=performanceAcquires=lastLayerCount=0;
     performanceCreateFail=performanceAcquireFail=performanceTimeout=false;
     seatCreateFail=seatAcquireFail=seatTimeout=seatBadIndex=seatReady=seatShown=false;seatEnds=seatAcquires=0;seatOpening=1;lastSeatPose={};
-    fixedPerformance=false;lastPerformancePose={};timeStep=1;
+    fixedPerformance=false;lastPerformancePose={};timeStep=1;maximumWidth=8192;
     headPose={{0,0,0,1},{0,0,0}};lastScreenPose={};lastScreenSize={};
 }
 XrResult XRAPI_CALL Requirements(XrInstance,XrSystemId,XrGraphicsRequirementsD3D11KHR* r) {
@@ -82,7 +82,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrGetInstanceProcAddr(XrInstance,const char* name
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateViewConfigurationViews(XrInstance,XrSystemId,XrViewConfigurationType,uint32_t capacity,uint32_t* count,XrViewConfigurationView* out) {
     *count=2;if(capacity<2) return XR_ERROR_SIZE_INSUFFICIENT;
-    for(unsigned i=0;i<2;++i) {out[i].recommendedImageRectWidth=recommendedWidth;out[i].recommendedImageRectHeight=recommendedHeight;out[i].recommendedSwapchainSampleCount=1;out[i].maxImageRectWidth=8192;out[i].maxImageRectHeight=8192;}
+    for(unsigned i=0;i<2;++i) {out[i].recommendedImageRectWidth=recommendedWidth;out[i].recommendedImageRectHeight=recommendedHeight;out[i].recommendedSwapchainSampleCount=1;out[i].maxImageRectWidth=maximumWidth;out[i].maxImageRectHeight=8192;}
     return XR_SUCCESS;
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateEnvironmentBlendModes(XrInstance,XrSystemId,XrViewConfigurationType,uint32_t capacity,uint32_t* count,XrEnvironmentBlendMode* out) {
@@ -231,12 +231,22 @@ int main(int argc,char** argv) {
     SetEnvironmentVariableW(L"XR_RUNTIME_JSON",L"preserve-test-value");
     const auto resolutionRequest=folder/L"headset-resolution.request",sceneRequest=folder/L"scene-size.request";
     recommendedWidth=800;recommendedHeight=900;
-    for(unsigned test=0;test<6;++test) {
-        Reset();grid2vr::XrSessionProbe probe;
+    // 2: the runtime recommends another size to the game than the launcher's query got
+    // (SteamVR 2.19 per-app resolution or Meta compatibility mode): the planned size is
+    // kept while it fits the runtime's maximum. 6: a planned size past the maximum refuses.
+    for(unsigned test=0;test<7;++test) {
+        Reset();grid2vr::XrSessionProbe probe;maximumWidth=test==6?799:8192;
         std::ofstream(resolutionRequest)<<(test==2?"801 900 50":test==3?"800 900 301":test==4?"800 900 50 extra":"800 900 50");
         std::ofstream(sceneRequest)<<(test==1?"800 900":"400 450");
         const bool initialized=probe.Initialize(device.Get(),manifest,folder);
-        if(initialized!=(test==0 || test==5)) return 100;
+        if(initialized!=(test==0 || test==2 || test==5)) return 100;
+        if(test==2 && (!probe.InitializeImages(DrawNative,801,900) || probe.Failed())) return 110;
+        if(test==2 || test==6) {
+            std::ifstream log(folder/L"openxr-session.log");std::string text((std::istreambuf_iterator<char>(log)),{});
+            if(text.find(test==2?"eye index=1 expected=801x900 recommended=800x900 maximum=8192x8192":"eye index=0 expected=800x900 recommended=800x900 maximum=799x8192")==std::string::npos ||
+               text.find(test==2?"headset_resolution verified=1 output=801x900 scene=400x450 scale=50 fov=100x100 runtime_recommendation_matches=0":
+                                 "session refused reason=headset_resolution_exceeds_runtime_maximum relaunch_required=1")==std::string::npos) return 111;
+        }
         if(test==0) {
             if(!probe.InitializeImages(DrawNative,800,900) || !probe.Poll()) return 101;
             D3D11_TEXTURE2D_DESC menuDesc{};menuDesc.Width=400;menuDesc.Height=450;

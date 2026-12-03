@@ -203,14 +203,28 @@ bool XrSessionProbe::Initialize(ID3D11Device* device,const std::filesystem::path
     if (std::filesystem::exists(resolutionPath)) {
         std::ifstream request(resolutionPath),scene(output/L"scene-size.request");
         unsigned width{},height{};char extra{};
-        bool valid=std::filesystem::file_size(resolutionPath)<=64 && resolution::Read(request,resolution_) &&
+        const bool valid=std::filesystem::file_size(resolutionPath)<=64 && resolution::Read(request,resolution_) &&
             (scene>>width>>height) && !(scene>>extra) && width==resolution_.SceneWidth() && height==resolution_.SceneHeight();
-        for (const auto& view:views) valid=valid && view.recommendedImageRectWidth==resolution_.width &&
-            view.recommendedImageRectHeight==resolution_.height && view.maxImageRectWidth>=resolution_.width && view.maxImageRectHeight>=resolution_.height;
         if (!valid) {
-            failed_=true;Log("session refused reason=headset_resolution_changed_or_invalid relaunch_required=1");Shutdown();return false;
+            failed_=true;Log("session refused reason=headset_resolution_request_invalid");Shutdown();return false;
         }
-        Log("headset_resolution verified=1 output=%ux%u scene=%ux%u scale=%u fov=%ux%u",resolution_.width,resolution_.height,width,height,resolution_.scale,resolution_.fovX,resolution_.fovY);
+        // The game was configured before launch for the size the launcher's headset query
+        // received. Eye images keep that size whenever the runtime can take it. The game's own
+        // recommendation may differ: SteamVR 2.19 can recommend another size to the game than to
+        // the query process (per-app resolution, Meta compatibility mode).
+        bool matches=true,fits=true;
+        for (unsigned eye=0;eye<2;++eye) {
+            const auto& view=views[eye];
+            matches=matches && view.recommendedImageRectWidth==resolution_.width && view.recommendedImageRectHeight==resolution_.height;
+            fits=fits && view.maxImageRectWidth>=resolution_.width && view.maxImageRectHeight>=resolution_.height;
+            Log("eye index=%u expected=%ux%u recommended=%ux%u maximum=%ux%u",eye,resolution_.width,resolution_.height,
+                view.recommendedImageRectWidth,view.recommendedImageRectHeight,view.maxImageRectWidth,view.maxImageRectHeight);
+        }
+        if (!fits) {
+            failed_=true;Log("session refused reason=headset_resolution_exceeds_runtime_maximum relaunch_required=1");Shutdown();return false;
+        }
+        Log("headset_resolution verified=1 output=%ux%u scene=%ux%u scale=%u fov=%ux%u runtime_recommendation_matches=%u",
+            resolution_.width,resolution_.height,width,height,resolution_.scale,resolution_.fovX,resolution_.fovY,matches);
     }
     std::vector<XrEnvironmentBlendMode> blend;
     if (!Check(xrEnumerateEnvironmentBlendModes(instance_,system,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,0,&count,nullptr),"blend_count")) {Shutdown();return false;}
