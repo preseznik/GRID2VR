@@ -1,3 +1,7 @@
+# GRID2VR 0.2.30 — Experimental
+
+- **New cockpit textures.** In 0.2.29, choosing **New cockpit textures** stopped the launch with "Cockpit textures could not be prepared" and went back to the original textures. A file in the 0.2.29 download had different line endings from the copy its own check expects. New cockpit textures work again, including a pack that 0.2.29 already downloaded.
+
 # GRID2VR 0.2.29 — Experimental
 
 - **VR with SteamVR 2.19.** With SteamVR 2.19, the game could stay on the monitor instead of starting in VR (reported with a Pico Neo 3 and a PSVR2). SteamVR can suggest a different picture size to the game than to the launcher's headset check, and GRID2VR refused VR when the two differed. VR now starts at the size the launcher set up.
