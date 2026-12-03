@@ -14,7 +14,8 @@ bool RearMirrorPass() { return false; }
 uint64_t NativeCameraFrame() { return testScene.id; }
 const SceneViews* CurrentReplayViews() { return nullptr; }
 const SceneViews* NativeEyeViews() { return nullptr; }
-bool CurrentLightCameras(std::array<uint8_t,512>&,std::array<uint8_t,512>&) { return false; }
+bool CurrentLightCameras(std::array<uint8_t,512>&,std::array<uint8_t,512>&,std::array<uint8_t,512>&) { return false; }
+NativeLightCameraStats NativeLightCameras() { return {}; }
 StageStamp CurrentStage() { return {}; }
 bool RepeatingEyes() { return true; }
 bool DualEyes() { return true; }
@@ -170,9 +171,16 @@ int main(int argc,char** argv) {
     if (scenario.starts_with("quality-")) {
         const bool transitions=scenario=="quality-transitions",replacement=scenario=="quality-resource-replace";
         const bool extra=scenario=="quality-extra-left" || scenario=="quality-extra-right";
-        const int failurePass=transitions || replacement?-1:
+        // Advanced Lighting off: AO producer plus the soft-AO blur pair, no light culler.
+        const bool noCull=scenario.starts_with("quality-no-light-cull"),noCullEye=scenario=="quality-no-light-cull-eye";
+        const int failurePass=transitions || replacement || scenario=="quality-no-light-cull"?-1:
             scenario=="quality-extra-right" || scenario=="quality-missing-right"?2:
-            extra || scenario=="quality-missing-left" || scenario=="quality-resource-eye"?1:0;
+            extra || scenario=="quality-missing-left" || scenario=="quality-resource-eye" || noCullEye?1:0;
+        std::array<ComPtr<ID3D11ComputeShader>,2> blur;
+        if (noCull) for (size_t i=0;i<blur.size();++i) {
+            if (FAILED(device->CreateComputeShader(bytes->GetBufferPointer(),bytes->GetBufferSize(),nullptr,&blur[i]))) return 48;
+            grid2vr::replaytrace::ShaderIdentity(blur[i].Get(),i?0xcdec2217978f1855ull:0x61019449458a5f9aull);
+        }
         ComPtr<ID3D11Texture2D> texture;ComPtr<ID3D11UnorderedAccessView> uav;
         for (unsigned frame=0;frame<(transitions?5u:replacement?3u:1u);++frame) {
             const bool active=!extra && (!transitions || frame%2==0);
@@ -193,7 +201,7 @@ int main(int argc,char** argv) {
             for (unsigned pass=0;pass<3;++pass) {
                 scene.pass=pass;scene.replay=pass!=0;
                 if (pass) grid2vr::replaytrace::SceneBoundary(context.Get(),"replay-entry");
-                unsigned count=active?4u:0u;
+                unsigned count=active?(noCull?3u:4u):0u;
                 if (extra && int(pass)==failurePass) count=4;
                 if ((scenario=="quality-missing-left" || scenario=="quality-missing-right") && int(pass)==failurePass) count=0;
                 if (scenario=="quality-partial-center" && pass==0) count=3;
@@ -205,6 +213,8 @@ int main(int argc,char** argv) {
                     auto* binding=foreignView.Get();context->CSSetUnorderedAccessViews(0,1,&binding,&preserve);
                 }
                 for (unsigned i=0;i<count;++i) {
+                    // The mismatching eye runs the first blur twice instead of the pair.
+                    if (noCull) context->CSSetShader(!i?shader.Get():blur[noCullEye && pass==1?0:i-1].Get(),nullptr,0);
                     const UINT args[]{1,1,1};const auto mark=grid2vr::replaytrace::Work(context.Get(),"Compute",args);
                     grid2vr::replaytrace::BeforeCompute(context.Get(),mark);
                     if (!i && scenario=="quality-duplicate-ao" && pass==0) grid2vr::replaytrace::BeforeCompute(context.Get(),mark);

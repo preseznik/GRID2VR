@@ -5,6 +5,7 @@
 #include <cstring>
 #include <limits>
 #include <span>
+#include "scene_pose.h"
 
 namespace grid2vr::spotlightprojection {
 inline constexpr uint64_t VertexShader=0xdedcbb651ce31ec3ull;
@@ -19,7 +20,15 @@ constexpr Layout PixelLayout(uint64_t vs,uint64_t ps) {
     return {};
 }
 using Matrix=std::array<double,16>;
-struct Change {Matrix centerToEye{},eyeToCenter{};bool valid{};};
+// centerToEye/eyeToCenter move the light producer's view space to the eye.
+// vertexToEye moves the camera of the snapshot's native vertex constants (the
+// pass-0 camera) to the eye; it equals centerToEye unless pass 0 drew an eye.
+// apex: the light and vertex cameras differ, so the vertex guard alone cannot
+// show the light constants are in the light camera. Then the eye's native
+// volume origin must also lie at the moved light position: the spotlight
+// volume's model origin is its light (on every recorded center pass, run
+// 20261203-113047-478 and five more, modelView row 3 equals lightPos exactly).
+struct Change {Matrix centerToEye{},eyeToCenter{},vertexToEye{};bool valid{},apex{};};
 namespace detail {
 inline Matrix Multiply(const Matrix& a,const Matrix& b) {
     Matrix result{};
@@ -87,11 +96,54 @@ inline bool StoreMatrix(uint8_t* bytes,const Matrix& matrix) {
 // Row-vector convention is established by the shipped shader mul/mad sequence
 // and the native camera view matrix at +0x150. These are coordinate changes,
 // not new projections; asymmetric eye FOV does not enter this calculation.
+// Faster stereo draws the left eye natively while the game's light producer
+// still builds its camera from the unposed view, so the light and vertex
+// cameras of pass 0 differ there.
+inline bool MakeChange(std::span<const uint8_t> lightCamera,std::span<const uint8_t> vertexCamera,
+                       std::span<const uint8_t> eyeCamera,Change& result) {
+    Matrix light{},lightInverse{},vertex{},vertexInverse{},eye{},eyeInverse{};
+    if(!detail::Camera(lightCamera,light,lightInverse) || !detail::Camera(vertexCamera,vertex,vertexInverse) ||
+        !detail::Camera(eyeCamera,eye,eyeInverse))return false;
+    Change candidate{detail::Multiply(lightInverse,eye),detail::Multiply(eyeInverse,light),detail::Multiply(vertexInverse,eye),true,
+        lightCamera.size()!=vertexCamera.size() || memcmp(lightCamera.data(),vertexCamera.data(),lightCamera.size())!=0};
+    if(!detail::Finite(candidate.centerToEye) || !detail::Finite(candidate.eyeToCenter) || !detail::Finite(candidate.vertexToEye))return false;
+    result=candidate;return true;
+}
 inline bool MakeChange(std::span<const uint8_t> centerCamera,std::span<const uint8_t> eyeCamera,Change& result) {
-    Matrix center{},centerInverse{},eye{},eyeInverse{};
-    if(!detail::Camera(centerCamera,center,centerInverse) || !detail::Camera(eyeCamera,eye,eyeInverse))return false;
-    Change candidate{detail::Multiply(centerInverse,eye),detail::Multiply(eyeInverse,center),true};
-    if(!detail::Finite(candidate.centerToEye) || !detail::Finite(candidate.eyeToCenter))return false;
+    return MakeChange(centerCamera,centerCamera,eyeCamera,result);
+}
+// The native camera builder stores a SceneView's signed basis rows and
+// position as its world matrix (sceneViewAxisOffsets/Signs) and their inverse
+// as its view. Checks that a built camera is that SceneView's camera.
+inline bool CameraMatchesView(std::span<const uint8_t> camera,std::span<const uint8_t> view) {
+    if(camera.size()!=512 || view.size()!=sizeof(SceneView))return false;
+    for(size_t row=0;row<4;++row) {
+        std::array<float,3> native{},expected{};
+        memcpy(native.data(),camera.data()+0x70+16*row,12);
+        memcpy(expected.data(),view.data()+(row<3?sceneViewAxisOffsets[row]:0x40),12);
+        for(size_t i=0;i<3;++i) {
+            const float value=row<3?sceneViewAxisSigns[row]*expected[i]:expected[i];
+            if(!std::isfinite(native[i]) || !std::isfinite(value) || std::abs(native[i]-value)>(row<3?.0001f:.001f))return false;
+        }
+    }
+    return true;
+}
+// A camera for an unposed SceneView: the template camera's bytes with the world
+// and view matrices the native builder derives from that SceneView. Only these
+// two matrices take part in a Change.
+inline bool ViewCamera(std::span<const uint8_t> camera,std::span<const uint8_t> view,std::array<uint8_t,512>& result) {
+    if(camera.size()!=512 || view.size()!=sizeof(SceneView))return false;
+    Matrix world{};world[15]=1;
+    for(size_t row=0;row<4;++row) {
+        std::array<float,3> values{};memcpy(values.data(),view.data()+(row<3?sceneViewAxisOffsets[row]:0x40),12);
+        for(size_t i=0;i<3;++i)world[row*4+i]=row<3?sceneViewAxisSigns[row]*values[i]:values[i];
+    }
+    Matrix inverse{};
+    if(!detail::Inverse(world,inverse))return false;
+    std::array<uint8_t,512> candidate{};memcpy(candidate.data(),camera.data(),512);
+    if(!detail::StoreMatrix(candidate.data()+0x70,world) || !detail::StoreMatrix(candidate.data()+0x150,inverse))return false;
+    Matrix checked{},checkedInverse{};
+    if(!detail::Camera(candidate,checked,checkedInverse))return false;
     result=candidate;return true;
 }
 inline bool MutablePixelByte(const Layout& layout,size_t at) {
@@ -137,15 +189,26 @@ inline bool CorrectPixelConstants(uint64_t vs,uint64_t ps,std::span<const uint8_
     memcpy(output.data(),candidate.data(),output.size());return true;
 }
 // The exact spotlight VS reads only modelView at +128. Its native eye upload
-// should already equal center modelView * centerToEye; do not transform it twice.
+// should already equal pass-0 modelView * vertexToEye; do not transform it twice.
 inline bool VertexViewMatches(std::span<const uint8_t> center,std::span<const uint8_t> eye,const Change& change) {
     if(center.size()!=192 || eye.size()!=192 || !change.valid)return false;
     const auto a=detail::ReadMatrix(center.data()+128),b=detail::ReadMatrix(eye.data()+128);
     if(!detail::Finite(a) || !detail::Finite(b))return false;
-    const auto expected=detail::Multiply(a,change.centerToEye);
+    const auto expected=detail::Multiply(a,change.vertexToEye);
     for(size_t i=0;i<16;++i) {
         const double tolerance=.001+std::abs(expected[i])*2e-6;
         if(std::abs(expected[i]-b[i])>tolerance)return false;
+    }
+    return true;
+}
+// CPU mirror of the GPU apex guard (Change::apex).
+inline bool LightAtVolumeOrigin(std::span<const uint8_t> centerPixel,std::span<const uint8_t> eyeVertex,const Change& change) {
+    if(centerPixel.size()<44 || eyeVertex.size()!=192 || !change.valid)return false;
+    std::array<float,3> light{},origin{};memcpy(light.data(),centerPixel.data()+32,12);memcpy(origin.data(),eyeVertex.data()+176,12);
+    for(size_t c=0;c<3;++c) {
+        double moved=change.centerToEye[12+c];
+        for(size_t k=0;k<3;++k)moved+=double(light[k])*change.centerToEye[k*4+c];
+        if(!std::isfinite(moved) || !std::isfinite(origin[c]) || std::abs(moved-origin[c])>.001+std::abs(moved)*2e-6)return false;
     }
     return true;
 }

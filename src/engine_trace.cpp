@@ -34,6 +34,7 @@
 #include "headset_visibility_candidate.h"
 #include "transient_refusal.h"
 #include "frame_timing.h"
+#include "spotlight_projection.h"
 #include <intrin.h>
 #include <MinHook.h>
 #include <array>
@@ -474,6 +475,27 @@ struct NativeEyeSwap {
 } nativeEye;
 uint64_t nativeEyeFrames{},nativeEyeRefusals{};
 const char* nativeEyeRefusal="none";
+// Faster stereo light camera. The game's light producer builds its camera from
+// the view at main+0x5f0, not main+0x680: both callers (RVA 0x64e210, 0x117540)
+// call the camera builder with main+0x5f0 and then prepare lights (0x224170).
+// The swap below changes only main+0x680, so the native pass's spotlight
+// constants are in the unposed center camera, as on the replayed center pass.
+struct {uint64_t scene{};bool valid{};std::array<uint8_t,512> camera{};} nativeLightCamera;
+uint64_t nativeLightCameras{},nativeLightRefusals{},producerViewChecks{},producerViewMismatches{};
+double producerViewDelta{};
+// Passive: does the producer's view equal the unposed center this frame?
+void CheckProducerView(const SceneView& center) {
+    SceneView producer{};
+    if (!ReadMemory(reinterpret_cast<void*>(mainObject+0x5f0),producer.data(),producer.size())) return;
+    double delta{};
+    for (size_t offset:{0x10u,0x20u,0x30u,0x40u}) for (size_t i=0;i<3;++i) {
+        float a{},b{};memcpy(&a,producer.data()+offset+4*i,4);memcpy(&b,center.data()+offset+4*i,4);
+        const double difference=std::isfinite(a) && std::isfinite(b)?std::abs(double(a)-b):1e30;
+        delta=std::max(delta,difference);
+    }
+    ++producerViewChecks;producerViewDelta=std::max(producerViewDelta,delta);
+    if (delta>.001) ++producerViewMismatches;
+}
 // Only the posed camera fields (up, negative right, forward, position) are
 // swapped; any other SceneView bytes the game updates stay as it wrote them.
 constexpr std::array<size_t,4> viewPoseOffsets{0x10,0x20,0x30,0x40};
@@ -1057,6 +1079,7 @@ void BeginNativeEye() {
     if (!refusal) {
         if (WriteViewPose(view,left)) {
             nativeEye={current,true,true,0,center,left,{ScenePose{},relative},rear};
+            CheckProducerView(center);
             if (++nativeEyeFrames<=8 || nativeEyeFrames%600==0)
                 Log("native_eye begin frame=%llu count=%llu relative_x=%.9g relative_y=%.9g relative_z=%.9g",
                     current,nativeEyeFrames,relative.position[0],relative.position[1],relative.position[2]);
@@ -2348,11 +2371,30 @@ const SceneViews* NativeEyeViews() {
 const SceneViews* CurrentReplayViews() {
     return inReplay && dualEyes && fullEyePose && asymmetricEyeFov ? frozenViews.Get(frame.load()):nullptr;
 }
-bool CurrentLightCameras(std::array<uint8_t,512>& center,std::array<uint8_t,512>& eye) {
-    if (GetCurrentThreadId()!=renderThread || !CurrentReplayViews() ||
-        !pendingScene.valid || pendingScene.frame!=frame.load() || !pendingScene.replayInputsSaved ||
-        !replayMainCameraValid || replayPass<1 || replayPass>2) return false;
-    center=pendingScene.context;eye=replayMainCamera;return true;
+bool CurrentLightCameras(std::array<uint8_t,512>& light,std::array<uint8_t,512>& vertex,std::array<uint8_t,512>& eye) {
+    if (GetCurrentThreadId()!=renderThread || !pendingScene.valid || pendingScene.frame!=frame.load() ||
+        !pendingScene.replayInputsSaved) return false;
+    if (inReplay) {
+        if (!CurrentReplayViews() || !replayMainCameraValid || replayPass<1 || replayPass>2) return false;
+        eye=replayMainCamera;
+    } else if (NativeEyeViews()) eye=pendingScene.context; // the native pass draws the left eye
+    else return false;
+    vertex=pendingScene.context;
+    if (!NativeLeftEye()) {light=pendingScene.context;return true;}
+    if (nativeLightCamera.scene!=pendingScene.id) {
+        // Once per scene: the recorded native camera must be the swapped-in left
+        // view's camera before the unposed center is derived beside it.
+        nativeLightCamera.scene=pendingScene.id;
+        nativeLightCamera.valid=spotlightprojection::CameraMatchesView(pendingScene.context,nativeEye.left) &&
+            spotlightprojection::ViewCamera(pendingScene.context,nativeEye.center,nativeLightCamera.camera);
+        if (nativeLightCamera.valid) ++nativeLightCameras;
+        else if (++nativeLightRefusals<=8) Log("native_light_camera refused frame=%llu scene=%llu",frame.load(),pendingScene.id);
+    }
+    if (!nativeLightCamera.valid) return false;
+    light=nativeLightCamera.camera;return true;
+}
+NativeLightCameraStats NativeLightCameras() {
+    return {nativeLightCameras,nativeLightRefusals,producerViewChecks,producerViewMismatches,producerViewDelta};
 }
 bool CurrentCockpitCamera() {
     // Original scene identity is shared by center/left/right. Do not classify

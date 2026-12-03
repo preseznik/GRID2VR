@@ -10,7 +10,7 @@ cbuffer EyePixel:register(b0){uint4 eyePixel[PIXEL_ROWS];};
 cbuffer CenterPixel:register(b1){uint4 centerPixel[PIXEL_ROWS];};
 cbuffer EyeVertex:register(b2){float4 eyeVertex[12];};
 cbuffer CenterVertex:register(b3){float4 centerVertex[12];};
-cbuffer Parameters:register(b4){float4 T[4];float4 Q[4];uint4 layout;};
+cbuffer Parameters:register(b4){float4 T[4];float4 Q[4];float4 V[4];uint4 layout;};
 RWByteAddressBuffer output:register(u0);
 RWByteAddressBuffer status:register(u1);
 float4 RowTimes(float4 v,float4 a,float4 b,float4 c,float4 d){return v.x*a+v.y*b+v.z*c+v.w*d;}
@@ -18,7 +18,7 @@ float4 RowTimes(float4 v,float4 a,float4 b,float4 c,float4 d){return v.x*a+v.y*b
     uint reason=0;
     for(uint i=0;i<layout.x;++i)if(any(eyePixel[i]!=centerPixel[i]))reason=1;
     for(uint r=0;r<4;++r){
-        float4 expected=RowTimes(centerVertex[8+r],T[0],T[1],T[2],T[3]);
+        float4 expected=RowTimes(centerVertex[8+r],V[0],V[1],V[2],V[3]);
         float4 actual=eyeVertex[8+r];
         if(!all(isfinite(expected)) || !all(isfinite(actual)) ||
            any(abs(expected-actual)>.001+abs(expected)*.000002))if(reason==0)reason=2;
@@ -29,6 +29,8 @@ float4 RowTimes(float4 v,float4 a,float4 b,float4 c,float4 d){return v.x*a+v.y*b
     if(!all(isfinite(position)) || !all(isfinite(direction)) || !isfinite(length2) || length2<1e-12)
         if(reason==0)reason=3;
     direction*=rsqrt(length2);
+    // Change::apex: the eye volume's native origin (modelView row 3) is the light.
+    if(layout.w && reason==0 && any(!(abs(position-eyeVertex[11].xyz)<=.001+abs(position)*.000002)))reason=2;
     // Validate every transformed matrix before changing any output bytes.
     for(uint m=0;m<(layout.z?2:1);++m){
         uint start=m?9:layout.y;
@@ -88,7 +90,7 @@ bool SpotlightCorrection::Initialize(ID3D11DeviceContext* context) {
         auto& out=output_[i];const UINT bytes=i?464:432;
         if(!RawBuffer(device_.Get(),bytes,out.raw,out.view) || !Buffer(out.constant,bytes))return false;
     }
-    if(!Buffer(parameters_,144) || !RawBuffer(device_.Get(),16,status_,statusView_))return false;
+    if(!Buffer(parameters_,208) || !RawBuffer(device_.Get(),16,status_,statusView_))return false;
     owner_=context;thread_=GetCurrentThreadId();return true;
 }
 bool SpotlightCorrection::BeginScene(uint64_t scene) {
@@ -152,19 +154,25 @@ SpotlightCorrection::Result SpotlightCorrection::BeforeDraw(ID3D11DeviceContext*
         context_->CopyResource(snapshot.pixel.Get(),pixel.Get());context_->CopyResource(snapshot.vertex.Get(),vertex.Get());
         context_->SwapDeviceContextState(previous.Get(),nullptr);
         if(FAILED(device_->GetDeviceRemovedReason()))return Result::Failed;
-        snapshot.key=key;++count_;++statistics_.captures;return Result::Captured;
+        snapshot.key=key;++count_;++statistics_.captures;
+        // A native eye pass (Faster stereo) is corrected from its own snapshot.
+        if(!change)return Result::Captured;
     }
-    if(!change || !change->valid || !spotlightprojection::detail::Affine(change->centerToEye) ||
-        !spotlightprojection::detail::Affine(change->eyeToCenter))return Result::Skipped;
+    const bool usable=change && change->valid && spotlightprojection::detail::Affine(change->centerToEye) &&
+        spotlightprojection::detail::Affine(change->eyeToCenter) && spotlightprojection::detail::Affine(change->vertexToEye);
+    if(!usable)return pass==0?Result::Captured:Result::Skipped;
     Snapshot* snapshot=nullptr;
     for(unsigned i=0;i<count_;++i)if(snapshots_[i].key==key){snapshot=&snapshots_[i];break;}
     if(!snapshot){++statistics_.missingCenter;return Result::Skipped;}
-    struct Parameters {float t[16],q[16];uint32_t layout[4];} parameters{};
+    struct Parameters {float t[16],q[16],v[16];uint32_t layout[4];} parameters{};
     for(unsigned i=0;i<16;++i){
         parameters.t[i]=float(change->centerToEye[i]);parameters.q[i]=float(change->eyeToCenter[i]);
-        if(!std::isfinite(parameters.t[i]) || !std::isfinite(parameters.q[i]))return Result::Skipped;
+        parameters.v[i]=float(change->vertexToEye[i]);
+        if(!std::isfinite(parameters.t[i]) || !std::isfinite(parameters.q[i]) || !std::isfinite(parameters.v[i]))
+            return pass==0?Result::Captured:Result::Skipped;
     }
     parameters.layout[0]=UINT(layout.bytes/16);parameters.layout[1]=UINT(layout.mapping/16);parameters.layout[2]=layout.shadow;
+    parameters.layout[3]=change->apex;
     activeOutput_=layout.bytes==464;auto& out=output_[activeOutput_];
     ComPtr<ID3DDeviceContextState> previous;context_->SwapDeviceContextState(state_.Get(),&previous);
     context_->SetPredication(nullptr,FALSE);

@@ -39,7 +39,7 @@ ScreenUi screenUi;
 SpotlightCorrection spotlightCorrection;
 std::filesystem::path output;
 bool spotlightEnabled{};
-uint64_t spotlightCaptured{},spotlightScene{},spotlightProofPair{};
+uint64_t spotlightCaptured{},spotlightScene{},spotlightProofPair{},spotlightNative{},spotlightNativeRestored{};
 std::array<uint64_t,2> spotlightSubmitted{},spotlightRestored{},spotlightSkipped{};
 void WriteSpotlightProof() {
     if (!spotlightEnabled) return;
@@ -48,8 +48,15 @@ void WriteSpotlightProof() {
     proof << "{\"scene\":" << spotlightScene << ",\"captured\":" << spotlightCaptured
         << ",\"submitted\":[" << spotlightSubmitted[0] << ',' << spotlightSubmitted[1]
         << "],\"restored\":[" << spotlightRestored[0] << ',' << spotlightRestored[1]
-        << "],\"skipped\":[" << spotlightSkipped[0] << ',' << spotlightSkipped[1]
-        << "],\"sampledGpuGuard\":{\"samples\":" << stats.samples << ",\"corrected\":" << stats.corrected
+        << "],\"skipped\":[" << spotlightSkipped[0] << ',' << spotlightSkipped[1];
+    // Faster stereo: native left-eye draws corrected from the unposed center
+    // camera, and whether the producer's view equalled that center.
+    const auto native=engine::NativeLightCameras();
+    proof << "],\"nativeLeft\":{\"submitted\":" << spotlightNative << ",\"restored\":" << spotlightNativeRestored
+        << ",\"lightCameras\":" << native.cameras << ",\"lightCameraRefusals\":" << native.refusals
+        << ",\"producerViewChecks\":" << native.producerChecks << ",\"producerViewMismatches\":" << native.producerMismatches
+        << ",\"producerViewMaxDelta\":" << native.producerDelta
+        << "},\"sampledGpuGuard\":{\"samples\":" << stats.samples << ",\"corrected\":" << stats.corrected
         << ",\"pixelMismatch\":" << stats.pixelMismatch << ",\"vertexMismatch\":" << stats.vertexMismatch
         << ",\"invalidConstants\":" << stats.invalidConstants << "},\"missingCenter\":" << stats.missingCenter
         << ",\"overflow\":" << stats.overflow
@@ -199,6 +206,14 @@ unsigned lastComputeCount=UINT_MAX,computeScheduleReceipts{};
 bool NoAoSchedule(unsigned pass) {
     return runtimeSession && pass<3 && (computeOrdinal[pass]==0 ||
         (computeOrdinal[pass]==1 && computeSchedule[pass][0].shader==lightCullShader && lightCullSorted[pass]));
+}
+// Advanced Lighting off removes the tiled light culler, the fourth dispatch:
+// AO is then the guarded producer plus GRID 2's soft-AO blur pair only
+// (run 20261203-111918-967). BeforeCompute checks the producer.
+constexpr std::array<uint64_t,2> aoBlurShaders{0x61019449458a5f9aull,0xcdec2217978f1855ull};
+bool AoWithoutLightCull(unsigned pass) {
+    return runtimeSession && pass<3 && computeOrdinal[pass]==3 &&
+        computeSchedule[pass][1].shader==aoBlurShaders[0] && computeSchedule[pass][2].shader==aoBlurShaders[1];
 }
 void RecordComputeSchedule(unsigned pass,bool healthy) {
     if (!runtimeSession || pass>=3 || (healthy && (computeScheduleReceipts>=32 ||
@@ -639,7 +654,7 @@ void SceneBoundary(ID3D11DeviceContext* context,const char* phase) {
         // Unknown shaders and partial AO sequences remain failures.
         const bool absent=NoAoSchedule(0) && !aoIncomingSaved && !aoCompletedSaved;
         if (absent && pairHealthy) ClearAoHistory();
-        if (!absent && (!aoCompletedSaved || (engine::RepeatingEyes() && computeOrdinal[0]!=4))) pairHealthy=false;
+        if (!absent && (!aoCompletedSaved || (engine::RepeatingEyes() && computeOrdinal[0]!=4 && !AoWithoutLightCull(0)))) pairHealthy=false;
         RecordComputeSchedule(0,pairHealthy);
         if (compact && engine::RepeatingEyes()) {
             if (!pairHealthy && !centerFailureDumped) {
@@ -697,9 +712,11 @@ void SceneBoundary(ID3D11DeviceContext* context,const char* phase) {
             (!aoIncomingSaved && !aoCompletedSaved && !aoPrepared && NoAoSchedule(0));
         if (engine::RepeatingEyes()) {
             const auto pass=engine::CurrentScene().pass;
-            pairHealthy&=pass>0 && pass<3 && (computeOrdinal[0]==4 || NoAoSchedule(0)) &&
+            pairHealthy&=pass>0 && pass<3 && (computeOrdinal[0]==4 || NoAoSchedule(0) || AoWithoutLightCull(0)) &&
                 computeOrdinal[pass]==computeOrdinal[0];
             if (computeOrdinal[0]==1) pairHealthy&=computeSchedule[pass]==computeSchedule[0];
+            // Each eye repeats the center's exact producer and blur dispatches.
+            if (AoWithoutLightCull(0)) pairHealthy&=std::equal(computeSchedule[pass].begin(),computeSchedule[pass].begin()+3,computeSchedule[0].begin());
             if (!pairHealthy) RecordComputeSchedule(pass,false);
             log << "pair_gpu scene=" << engine::CurrentScene().id << " pass=" << pass << " healthy=" << pairHealthy
                 << " dispatch0=" << computeOrdinal[0] << " dispatch1=" << computeOrdinal[pass]
@@ -856,6 +873,7 @@ void AfterDraw(ID3D11DeviceContext* context) {
         const bool restored=spotlightCorrection.AfterDraw(context);pairHealthy&=restored;
         const auto pass=engine::CurrentScene().pass;
         if (restored && pass>0 && pass<3) ++spotlightRestored[pass-1];
+        if (restored && pass==0) ++spotlightNativeRestored;
         if (!restored) {log << "spotlight restored=0\n";log.FlushNow();}
     }
     if (cockpitExposure.Pending() && GetCurrentThreadId()==ownerThread) {
@@ -1037,12 +1055,14 @@ std::string Work(ID3D11DeviceContext* context,const char* kind,std::span<const U
             key.argCount=static_cast<UINT>(args.size());std::copy(args.begin(),args.end(),key.args.begin());
             key.vsHash=vsHash;key.psHash=psHash;
             spotlightprojection::Change change{};
-            std::array<uint8_t,512> center{},eye{};
-            const bool posed=scene.replay && engine::CurrentLightCameras(center,eye) &&
-                spotlightprojection::MakeChange(center,eye,change);
+            std::array<uint8_t,512> light{},vertex{},eye{};
+            // Replays, and the native pass when it draws the Faster stereo left eye.
+            const bool posed=(scene.replay || pass==0) && engine::CurrentLightCameras(light,vertex,eye) &&
+                spotlightprojection::MakeChange(light,vertex,eye,change);
             const auto result=spotlightCorrection.BeforeDraw(context,key,pass,posed?&change:nullptr);
             spotlightScene=scene.id;
-            if (result==SpotlightCorrection::Result::Captured) ++spotlightCaptured;
+            if (pass==0 && result==SpotlightCorrection::Result::Applied) ++spotlightNative;
+            if (result==SpotlightCorrection::Result::Captured || (pass==0 && result==SpotlightCorrection::Result::Applied)) ++spotlightCaptured;
             if (pass>0 && pass<3) {
                 if (result==SpotlightCorrection::Result::Applied) ++spotlightSubmitted[pass-1];
                 if (result==SpotlightCorrection::Result::Skipped) ++spotlightSkipped[pass-1];

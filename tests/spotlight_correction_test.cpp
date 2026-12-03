@@ -177,6 +177,76 @@ bool LayoutsAndImages(){
     std::printf("Six layouts: %u GPU images / %u pixel components match the independent world-space light oracle; stale constants visibly differ.\n",compared,compared*ImageFixture::Width*ImageFixture::Height*4);
     return true;
 }
+// Faster stereo: pass 0 draws the left eye natively, with left-eye vertex
+// constants but light constants from the unposed center camera; pass 2 replays
+// the right eye from pass 0's capture.
+bool NativeLeftEye(){
+    Gpu gpu;CHECK(gpu.Open());ImageFixture image;CHECK(image.Open(gpu));SpotlightCorrection helper;helper.Configure(Native);
+    // The spotlight volume's model origin is its light.
+    const auto center=Pose(.17,-.04,{1,2,3,1}),model=Pose(.3,.1,light),head=Pose(.5,-.2,{0,0,0,1});
+    const auto left=Product(Product(Pose(0,0,{-.032,.05,-.02,1}),head),center),right=Product(Product(Pose(0,0,{.032,.05,-.02,1}),head),center);
+    const auto leftVertex=Vertex(model,Inverse(left)),rightVertex=Vertex(model,Inverse(right));
+    Change leftChange{},rightChange{},former{};
+    CHECK(MakeChange(Camera(center),Camera(left),Camera(left),leftChange));
+    CHECK(MakeChange(Camera(center),Camera(left),Camera(right),rightChange));
+    CHECK(MakeChange(Camera(left),Camera(right),former));
+    unsigned compared{};bool formerDiffers=false;
+    for(unsigned variant=0;variant<6;++variant){
+        const auto key=Key(variant);const auto layout=PixelLayout(key.vsHash,key.psHash);const auto source=Pixel(layout,center);
+        ComPtr<ID3D11Buffer> nativePixel,nativeVertex;CHECK(gpu.Buffer(source,nativePixel));CHECK(gpu.Buffer(leftVertex,nativeVertex));
+        CHECK(helper.BeginScene(variant+10));
+        for(unsigned pass:{0u,2u}){
+            const auto& change=pass?rightChange:leftChange;const auto eyeView=Inverse(pass?right:left);
+            gpu.context->UpdateSubresource(nativeVertex.Get(),0,nullptr,(pass?rightVertex:leftVertex).data(),0,0);
+            gpu.Bind(nativePixel.Get(),nativeVertex.Get());
+            CHECK(helper.BeforeDraw(gpu.context.Get(),key,pass,&change)==Result::Applied);
+            ComPtr<ID3D11Buffer> corrected;gpu.context->PSGetConstantBuffers(0,1,&corrected);CHECK(corrected!=nativePixel);
+            Bytes actual,expected(source.size()),unchanged;CHECK(gpu.Read(corrected.Get(),actual));
+            CHECK(CorrectPixelConstants(key.vsHash,key.psHash,source,change,expected));CHECK(EqualConstants(actual,expected,layout));
+            CHECK(gpu.Read(nativePixel.Get(),unchanged));CHECK(unchanged==source);
+            std::vector<float> pixels;CHECK(image.Render(gpu,eyeView,layout,pixels));CHECK(image.Oracle(pixels,layout.shadow));
+            CHECK(helper.AfterDraw(gpu.context.Get()) && !helper.Pending());
+            ComPtr<ID3D11Buffer> restored;gpu.context->PSGetConstantBuffers(0,1,&restored);CHECK(restored==nativePixel);
+            if(pass==2){
+                // The former path paired the left camera with center-space constants.
+                Bytes stale(source.size());CHECK(CorrectPixelConstants(key.vsHash,key.psHash,source,former,stale));
+                ComPtr<ID3D11Buffer> staleBuffer;CHECK(gpu.Buffer(stale,staleBuffer));auto* binding=staleBuffer.Get();
+                gpu.context->PSSetConstantBuffers(0,1,&binding);std::vector<float> wrong;CHECK(image.Render(gpu,eyeView,layout,wrong));
+                for(size_t i=0;i<wrong.size();++i)if(std::abs(wrong[i]-pixels[i])>.05)formerDiffers=true;
+                gpu.Bind(nativePixel.Get(),nativeVertex.Get());
+            }
+            ++compared;
+        }
+        // A right eye whose native volume was not rebuilt fails the left-to-right
+        // vertex guard and keeps its native constants.
+        gpu.context->UpdateSubresource(nativeVertex.Get(),0,nullptr,leftVertex.data(),0,0);gpu.Bind(nativePixel.Get(),nativeVertex.Get());
+        CHECK(helper.BeforeDraw(gpu.context.Get(),key,2,&rightChange)==Result::Applied);
+        ComPtr<ID3D11Buffer> output;gpu.context->PSGetConstantBuffers(0,1,&output);Bytes got;CHECK(gpu.Read(output.Get(),got));CHECK(got==source);
+        CHECK(helper.AfterDraw(gpu.context.Get()));
+        // Light constants already in the left camera fail the apex guard in
+        // both eyes and keep their native bytes.
+        const auto leftSpace=Pixel(layout,left);CHECK(helper.BeginScene(variant+30));
+        gpu.context->UpdateSubresource(nativePixel.Get(),0,nullptr,leftSpace.data(),0,0);
+        for(unsigned pass:{0u,2u}){
+            gpu.context->UpdateSubresource(nativeVertex.Get(),0,nullptr,(pass?rightVertex:leftVertex).data(),0,0);gpu.Bind(nativePixel.Get(),nativeVertex.Get());
+            CHECK(helper.BeforeDraw(gpu.context.Get(),key,pass,pass?&rightChange:&leftChange)==Result::Applied);
+            gpu.context->PSGetConstantBuffers(0,1,output.ReleaseAndGetAddressOf());CHECK(gpu.Read(output.Get(),got));CHECK(got==leftSpace);
+            CHECK(helper.AfterDraw(gpu.context.Get()));
+        }
+    }
+    // Without cameras the native pass is only captured, as on a center pass.
+    const auto key=Key(3);const auto source=Pixel(PixelLayout(key.vsHash,key.psHash),center);
+    ComPtr<ID3D11Buffer> pixel,vertex;CHECK(gpu.Buffer(source,pixel));CHECK(gpu.Buffer(leftVertex,vertex));gpu.Bind(pixel.Get(),vertex.Get());
+    Change invalid{};CHECK(helper.BeginScene(50));CHECK(helper.BeforeDraw(gpu.context.Get(),key,0,&invalid)==Result::Captured && !helper.Pending());
+    ComPtr<ID3D11Buffer> bound;gpu.context->PSGetConstantBuffers(0,1,&bound);CHECK(bound==pixel);
+    CHECK(helper.BeforeDraw(gpu.context.Get(),key,0,&leftChange)==Result::Skipped && !helper.Pending()); // one capture per key
+    CHECK(helper.BeginScene(51));CHECK(helper.BeforeDraw(gpu.context.Get(),key,0)==Result::Captured && !helper.Pending());
+    CHECK(helper.BeginScene(99));const auto& stats=helper.Stats();
+    CHECK(stats.corrected>0 && stats.vertexMismatch>0 && !stats.pixelMismatch && !stats.invalidConstants && stats.samples<=32);
+    CHECK(compared==12 && formerDiffers && helper.ResetResources());
+    std::printf("Faster stereo: %u native-left/right GPU images match the world-space light oracle; the former left-to-right pairing visibly differs.\n",compared);
+    return true;
+}
 bool GuardsAndLifecycle(){
     Gpu gpu;CHECK(gpu.Open());SpotlightCorrection helper;helper.Configure(Native);
     const auto center=Pose(.1,.03,{1,2,3,1}),eye=Pose(.4,-.07,{1.032,2.2,2.8,1}),model=Pose(.2,.1,{0,1,-5,1});
@@ -274,7 +344,7 @@ RWStructuredBuffer<float> data:register(u0);
 }
 }
 int main(){
-    if(!LayoutsAndImages() || !GuardsAndLifecycle() || !StateRestoration())return 1;
+    if(!LayoutsAndImages() || !NativeLeftEye() || !GuardsAndLifecycle() || !StateRestoration())return 1;
     std::printf("Spotlight GPU guards, unchanged native resources, same-scene pairing, state/class-instance/predicate/counter restoration, bounded snapshots and second-device reset pass; native dispatch calls=%u.\n",dispatches);
     return 0;
 }

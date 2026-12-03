@@ -676,7 +676,8 @@ foreach(shadow_case normal-transitions strict-zero normal-offline-zero normal-ex
         "${CMAKE_BINARY_DIR}/session-history-fixture" "${shadow_case}")
 endforeach()
 foreach(quality_case quality-transitions quality-resource-replace quality-extra-left quality-extra-right
-    quality-missing-left quality-missing-right quality-unknown-compute quality-resource-eye quality-duplicate-ao quality-partial-center)
+    quality-missing-left quality-missing-right quality-unknown-compute quality-resource-eye quality-duplicate-ao quality-partial-center
+    quality-no-light-cull quality-no-light-cull-eye)
     add_test(NAME gpu_quality_schedule_${quality_case} COMMAND session_gpu_history_test
         "${CMAKE_BINARY_DIR}/session-history-fixture" "${quality_case}")
 endforeach()
@@ -811,3 +812,8 @@ add_executable(rear_mirror_test tests/rear_mirror_test.cpp src/rear_mirror.cpp)
 target_include_directories(rear_mirror_test PRIVATE src)
 target_link_libraries(rear_mirror_test PRIVATE d3dcompiler)
 add_test(NAME rear_mirror_cube COMMAND rear_mirror_test)
+# Diagnostic recording of the presented frame to a named pipe (promo/evidence footage).
+target_sources(d3d11 PRIVATE src/video_record.cpp)
+add_executable(video_record_test tests/video_record_test.cpp)
+target_include_directories(video_record_test PRIVATE src)
+add_test(NAME video_record_model COMMAND video_record_test)

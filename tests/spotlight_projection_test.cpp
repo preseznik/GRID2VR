@@ -123,5 +123,69 @@ int main(){
     for(int c=0;c<3;++c){inverse[12+c]=0;for(int k=0;k<3;++k)inverse[12+c]-=contracted[12+k]*inverse[k*4+c];}
     Camera contractedCamera{};PutMatrix(contractedCamera.data()+0x70,contracted);PutMatrix(contractedCamera.data()+0x150,inverse);
     CHECK(MakeChange(contractedCamera,centerCamera,change));
+    // Faster stereo: pass 0 draws the left eye natively while the light producer
+    // keeps the unposed center camera. Fixture SceneViews store -right, up,
+    // forward and position at 0x20, 0x10, 0x30 and 0x40.
+    auto Scene=[](const Matrix& world){
+        grid2vr::SceneView view{};memset(view.data(),0x3c,view.size());
+        const size_t offsets[]{0x20,0x10,0x30};const double signs[]{-1,1,-1};float values[3]{};
+        for(int row=0;row<3;++row){for(int i=0;i<3;++i)values[i]=float(signs[row]*world[row*4+i]);memcpy(view.data()+offsets[row],values,12);}
+        for(int i=0;i<3;++i)values[i]=float(world[12+i]);memcpy(view.data()+0x40,values,12);return view;
+    };
+    auto Template=[](const Matrix& world){Camera c{};for(size_t i=0;i<c.size();++i)c[i]=uint8_t(i*7);
+        PutMatrix(c.data()+0x70,world);PutMatrix(c.data()+0x150,InverseRigid(world));return c;};
+    const auto head=Pose(.52,-.26,.1,{0,0,0,1});
+    const auto leftWorld=Product(Product(Pose(0,0,0,{-.032,.05,-.02,1}),head),centerWorld);
+    const auto rightWorld=Product(Product(Pose(0,0,0,{.032,.05,-.02,1}),head),centerWorld);
+    const auto leftCamera=Template(leftWorld),rightCamera=Template(rightWorld);
+    CHECK(CameraMatchesView(leftCamera,Scene(leftWorld)));
+    CHECK(!CameraMatchesView(leftCamera,Scene(centerWorld)) && !CameraMatchesView(std::span(leftCamera).first(511),Scene(leftWorld)));
+    Camera lightCamera{};CHECK(ViewCamera(leftCamera,Scene(centerWorld),lightCamera));
+    for(size_t i=0;i<lightCamera.size();++i)if((i<0x70 || i>=0xb0) && (i<0x150 || i>=0x190))CHECK(lightCamera[i]==leftCamera[i]);
+    CHECK(Error(Transform({0,0,0,1},GetMatrix(lightCamera.data()+0x70)),Transform({0,0,0,1},centerWorld))<1e-6);
+    CHECK(Error(Transform({1,2,3,1},GetMatrix(lightCamera.data()+0x150)),Transform({1,2,3,1},centerView))<1e-5);
+    {Camera far{};CHECK(ViewCamera(leftCamera,Scene(farWorld),far));Change check{};CHECK(MakeChange(far,farCamera,check));}
+    auto nonFinite=Scene(centerWorld);memcpy(nonFinite.data()+0x30,&nan,4);
+    CHECK(!ViewCamera(leftCamera,nonFinite,bad) && !ViewCamera(std::span(leftCamera).first(511),Scene(centerWorld),bad));
+    Change leftChange{},rightChange{},oldRight{};
+    CHECK(ViewCamera(leftCamera,Scene(centerWorld),lightCamera));
+    CHECK(MakeChange(lightCamera,leftCamera,leftCamera,leftChange) && MakeChange(lightCamera,leftCamera,rightCamera,rightChange));
+    CHECK(MakeChange(leftCamera,rightCamera,oldRight) && oldRight.vertexToEye==oldRight.centerToEye && !oldRight.apex);
+    CHECK(leftChange.apex && rightChange.apex);
+    for(int i=0;i<16;++i)CHECK(std::abs(leftChange.vertexToEye[i]-Identity()[i])<1e-5);
+    // The spotlight volume's model origin is its light.
+    std::array<uint8_t,192> leftVs{},rightVs{};const auto model=Pose(.3,.2,-.1,light);
+    PutMatrix(leftVs.data()+128,Product(model,InverseRigid(leftWorld)));PutMatrix(rightVs.data()+128,Product(model,InverseRigid(rightWorld)));
+    CHECK(VertexViewMatches(leftVs,leftVs,leftChange) && VertexViewMatches(leftVs,rightVs,rightChange));
+    CHECK(!VertexViewMatches(leftVs,leftVs,rightChange));
+    const auto layout=PixelLayout(VertexShader,PixelShaders[5]);std::vector<uint8_t> source(layout.bytes,0x5a),output(layout.bytes);
+    PutVector(source.data()+32,Transform(light,centerView));PutVector(source.data()+48,Transform(direction,centerView));
+    PutMatrix(source.data()+layout.mapping,Product(centerWorld,projector));PutMatrix(source.data()+144,Product(centerWorld,shadow));
+    CHECK(LightAtVolumeOrigin(source,leftVs,leftChange) && LightAtVolumeOrigin(source,rightVs,rightChange));
+    CHECK(!LightAtVolumeOrigin(source,rightVs,leftChange) && !LightAtVolumeOrigin(source,leftVs,rightChange));
+    // Light constants already in the left camera fail the apex guard.
+    auto leftSpace=source;PutVector(leftSpace.data()+32,Transform(light,InverseRigid(leftWorld)));
+    CHECK(!LightAtVolumeOrigin(leftSpace,leftVs,leftChange) && !LightAtVolumeOrigin(leftSpace,rightVs,rightChange));
+    unsigned nativeComparisons=0;double oldError=0;
+    for(unsigned eye=0;eye<3;++eye){
+        const auto& eyeChange=eye==0?leftChange:eye==1?rightChange:oldRight;
+        const auto eyeView=InverseRigid(eye==0?leftWorld:rightWorld);
+        CHECK(CorrectPixelConstants(VertexShader,PixelShaders[5],source,eyeChange,output));
+        for(int z=-2;z>=-18;z-=4)for(int x=-3;x<=4;x+=2){
+            const Vec worldPoint{double(x),0,double(z),1};
+            const auto expected=Evaluate(worldPoint,normal,light,direction,projector,shadow);
+            const auto actual=Evaluate(Transform(worldPoint,eyeView),Transform(normal,eyeView),GetVector(output.data()+32),
+                GetVector(output.data()+48),GetMatrix(output.data()+layout.mapping),GetMatrix(output.data()+144));
+            if(eye==2){oldError=std::max(oldError,std::abs(actual.cone-expected.cone));continue;}
+            CHECK(std::abs(actual.distance-expected.distance)<.00003 && std::abs(actual.cone-expected.cone)<.000003);
+            CHECK(std::abs(actual.diffuse-expected.diffuse)<.000003);
+            CHECK(Error(actual.clip,expected.clip,4)<.00002 && Error(actual.shadow,expected.shadow,4)<.00002);
+            ++nativeComparisons;
+        }
+    }
+    // A left-to-right change applied to center-space constants (the former
+    // Faster stereo path) leaves the pool turned with the head.
+    std::printf("Faster stereo: former left-to-right cone error %.3f.\n",oldError);
+    CHECK(nativeComparisons==40 && oldError>.05);
     puts("Spotlight correction: six shader layouts, 600 world-point pixel invariants, stale counterexample, both-eye transforms, exact unchanged bytes and invalid-input refusal pass.");
 }

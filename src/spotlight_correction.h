@@ -28,6 +28,8 @@ public:
     };
     void Configure(NativeDispatch dispatch) { dispatch_=dispatch; }
     bool BeginScene(uint64_t scene);
+    // Pass 0 captures the native draw. With a change it is also an eye (the
+    // Faster stereo left eye) and is corrected from that capture: Applied.
     Result BeforeDraw(ID3D11DeviceContext* context,const DrawKey& key,unsigned pass,
                       const spotlightprojection::Change* change=nullptr);
     bool AfterDraw(ID3D11DeviceContext* context);

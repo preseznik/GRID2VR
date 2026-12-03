@@ -44,6 +44,7 @@
 #include "stop_receipt.h"
 #include "scene_resolution.h"
 #include "frontend_video_resize.h"
+#include "video_record.h"
 #include "startup_movies.h"
 #include "exposure_audit.h"
 #include "frame_timing.h"
@@ -121,6 +122,12 @@ uint64_t skippedLeftDraws{},keptReplayDraws{},skippedRearUi{};
 // Diagnostic logging: rear-pass draws per engine stage slot (15 = other).
 std::array<uint32_t,16> rearStageDraws{};
 bool SkipDriverDraw(ID3D11DeviceContext* c) {
+    // Promo/evidence footage without the HUD (video_record.h): the same screen-UI
+    // programs the rear mirrors drop, plus the observed ui.pssg overlay programs.
+    if (videorecord::HideHud()) {
+        ComPtr<ID3D11VertexShader> vs;c->VSGetShader(&vs,nullptr,nullptr);
+        if (vs && ScreenUiWitnessShader(replaytrace::ShaderFingerprint(vs.Get()))) return true;
+    }
     if (!engine::ReplayingEye()) return false;
     // The rear mirror camera never shows the HUD: its screen-UI draws keep
     // every binding step (the UI placement still applies and restores) but
@@ -856,6 +863,27 @@ HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* chain,UINT sync,UINT flags) {
     backgroundplay::ObserveWindow(windowState);
     dlccockpit::Present();
     if(runtimeSession)seat::Present(chain,realDraw);
+    if(runtimeSession) {
+        // Lab promo footage: hold one named car camera view (camera-view.request), polled
+        // every 15 frames; results go to camera-view.log (at most 64 lines).
+        static std::string wantedView;static int lastViewResult=-100;static unsigned viewLines{};
+        if(f%15==0) {
+            std::error_code ignored;wantedView.clear();
+            if(std::filesystem::is_regular_file(output/L"camera-view.request",ignored)) {
+                std::ifstream in(output/L"camera-view.request");std::getline(in,wantedView);
+                if(!wantedView.empty() && wantedView.back()=='\r')wantedView.pop_back();
+                if(wantedView.size()>31)wantedView.clear();
+            }
+            if(!wantedView.empty()) {
+                std::string names;const int result=dlccockpit::DiagnosticSelectView(wantedView,names);
+                if(result!=lastViewResult && viewLines<64) {
+                    ++viewLines;static std::ofstream viewLog(output/L"camera-view.log",std::ios::binary|std::ios::trunc);
+                    viewLog << "frame=" << f << " wanted=" << wantedView << " result=" << result << " views=" << names << "\n";viewLog.flush();
+                }
+                lastViewResult=result;
+            }
+        }
+    }
     if(runtimeSession && diagnosticLogging) {
         // Diagnostic Look Back hold for unattended xr-sim checks (dlccockpit::DiagnosticLookBack).
         // Polled every 15 frames; removing the request releases the byte once.
@@ -1146,6 +1174,9 @@ HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* chain,UINT sync,UINT flags) {
     startupmovies::RestoreAfterStartup();
     // Polls, recenter/suspension, stop, shutdown and preview decisions are final.
     PublishOpponentWorld();
+    // Promo/evidence footage of the presented frame only, on an explicit run-folder
+    // request written by lab tooling (video_record.h).
+    if (runtimeSession || diagnosticLogging) videorecord::Present(chain,f,output);
     const auto presentStarted=frametiming::Now();
     const auto hr=realPresent(chain,sync,flags);
     frametiming::Present(presentStarted);
@@ -1168,6 +1199,7 @@ HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* chain,UINT sync,UINT flags) {
 
 void PrepareSwapchainChange(bool nativeResize) {
     opponentlod::host::RevokeWorld();
+    videorecord::Stop("swapchain_change");
     // The native resize event is queued after DXGI returns. Its owned callback
     // corrects the video size without modifying integrity-checked game code.
     if (nativeResize && runtimeSession && std::filesystem::is_regular_file(output/L"scene-size.request") && !frontendvideo::Install(gameBase,output))

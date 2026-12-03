@@ -70,6 +70,15 @@ bool RearMirrorCamera(std::array<float,16>& viewProjection);
 bool NativeSeatView(std::array<float,12>& seat);
 // The immutable pair during the native left-eye pass only, for its screen UI.
 const SceneViews* NativeEyeViews();
-// Immutable original/main-eye contexts, never an auxiliary camera or live pointer.
-bool CurrentLightCameras(std::array<uint8_t,512>& center,std::array<uint8_t,512>& eye);
+// Immutable original/main-eye contexts, never an auxiliary camera or live pointer:
+// the light producer's camera, the camera of pass 0's native draws and this
+// eye's camera. Replays of a center pass have light==vertex; Faster stereo has
+// the unposed center as light and the native left eye as vertex (and as the
+// eye during pass 0).
+bool CurrentLightCameras(std::array<uint8_t,512>& light,std::array<uint8_t,512>& vertex,std::array<uint8_t,512>& eye);
+struct NativeLightCameraStats {
+    uint64_t cameras{},refusals{},producerChecks{},producerMismatches{};
+    double producerDelta{};
+};
+NativeLightCameraStats NativeLightCameras();
 }

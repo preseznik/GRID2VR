@@ -19,6 +19,11 @@ void Stop();
 // view without game input. Only while the selected camera is the identified local cockpit's
 // bonnet view whose +0x70 alternate is its bonnet_reverse. Returns the byte now held, or -1.
 int DiagnosticLookBack(bool hold);
+// Lab footage only (camera-view.request): make the local car's camera manager select its own
+// view named `wanted` (a car camera such as a chase, bumper or bonnet view). Only switches
+// between views in this car's verified view list and never while Look Back is held. `names`
+// receives the car's view names. Returns 1 already selected, 2 switched, negative if refused.
+int DiagnosticSelectView(std::string_view wanted,std::string& names);
 #ifdef GRID2VR_DLC_COCKPIT_TEST
 struct Request;
 bool TestCodeMatches(uintptr_t image);

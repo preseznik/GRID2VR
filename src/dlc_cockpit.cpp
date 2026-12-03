@@ -300,6 +300,38 @@ int DiagnosticLookBack(bool hold) {
     if(flag!=wanted && !Store(manager+0x759,&wanted,1))return -1;
     return wanted;
 }
+int DiagnosticSelectView(std::string_view wanted,std::string& names) {
+    std::lock_guard lock(mutex);
+    names.clear();
+    // The instruction guard is verified once; repeating it on every poll stalled frames.
+    static bool verified=false;
+    if(!base || stopped)return -1;
+    if(!verified && !(verified=CodeMatches(base)))return -1;
+    uintptr_t root{},state{},owner{},manager{},selected{};uint8_t flag{};
+    if(!Pointer(base+0xdef810,root) || !Pointer(root+0x10,state) || !Pointer(state+0x14fc,owner) ||
+       !Pointer(owner+0x33c,manager) || !Pointer(manager+0x748,selected) || !Read(manager+0x759,flag) || flag>1)return -3;
+    // The selected view's own car (view+0x60 provider, provider+0xc car, as the chase
+    // camera reads it) and that car's loader manager view list (car+0x148, +0x5f0/+0x5f4).
+    uintptr_t provider{},car{},carManager{},begin{},end{};
+    if(!Pointer(selected+0x60,provider) || !Pointer(provider+0xc,car) || !Word(car,base+0xcdfeb4) ||
+       !Pointer(car+0x148,carManager) || !Pointer(carManager+0x5f0,begin) || !Pointer(carManager+0x5f4,end) ||
+       end<=begin || (end-begin)%4 || end-begin>64*4)return -2;
+    uintptr_t target{};bool owned=false;
+    for(auto address=begin;address<end;address+=4) {
+        uintptr_t view{};std::array<char,32> name{};
+        if(!Pointer(address,view) || !Read(view+0x19,name))return -4;
+        name.back()=0;const std::string_view text(name.data(),strnlen(name.data(),name.size()-1));
+        names.append(text);names.push_back(' ');
+        if(view==selected)owned=true;
+        if(text==wanted)target=view;
+    }
+    if(!owned)return -5;      // The selection is not one of this car's views (intro, replay).
+    if(!target)return -6;
+    if(flag)return -7;        // Look Back holds the alternate view.
+    if(selected==target)return 1;
+    const uint32_t value=static_cast<uint32_t>(target);
+    return Store(manager+0x748,&value,4)?2:-8;
+}
 void Stop() {
     stopped=true;enabled=false;std::lock_guard lock(mutex);if(!requested || finished)return;finished=true;
     // Objects belong to the game and may already have been released. Stop
