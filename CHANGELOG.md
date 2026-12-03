@@ -1,3 +1,9 @@
+# GRID2VR 0.2.29 — Experimental
+
+- **Night headlights with Faster stereo.** With **Advanced lighting** off and **Faster stereo** on (the default), the patch of road lit by your headlights at night turned with your head instead of staying ahead of the car. It now stays ahead of the car in both eyes, as it already did with Faster stereo off.
+
+- **VR with Advanced lighting off.** With **Advanced lighting** off and **Soft ambient occlusion** on, the race could stay on the monitor instead of starting in VR. It now starts in VR.
+
 # GRID2VR 0.2.28 — Experimental
 
 - **VR with SteamVR 2.19.** With SteamVR 2.19, the game could stay on the monitor instead of starting in VR (reported with a Pico Neo 3 and a PSVR2). SteamVR can suggest a different picture size to the game than to the launcher's headset check, and GRID2VR refused VR when the two differed. VR now starts at the size the launcher set up.
