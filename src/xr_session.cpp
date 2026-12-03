@@ -394,21 +394,26 @@ bool XrSessionProbe::FinishFrame(uint64_t frame,bool rendererAccepted,ID3D11Text
 }
 bool XrSessionProbe::PresentScreen(uint64_t frame,ID3D11Texture2D* backbuffer) {
     if (!BeginFrame(frame)) return false;
-    const XrCompositionLayerQuad* layer=nullptr;
+    const XrCompositionLayerProjection* layer=nullptr;
     if (Visible() && located_.tracked && located_.shouldRender && !failed_) {
         if (!screenAnchorReady_) {
             screenAnchorReady_=LevelScreenAnchor(located_.head,screenAnchor_);
             if (screenAnchorReady_) Log("screen anchor local=1 yaw_only=1 x=%.9g y=%.9g z=%.9g qy=%.9g qw=%.9g",
                 screenAnchor_.position.x,screenAnchor_.position.y,screenAnchor_.position.z,screenAnchor_.orientation.y,screenAnchor_.orientation.w);
         }
-        if (!imagesReady_ || !screenAnchorReady_ || !images_.CopyScreen(frame,local_,screenAnchor_,backbuffer)) {
+        // Drawn into both eye images, not a runtime quad layer (VirtualScreen).
+        if (!imagesReady_ || !screenAnchorReady_ || !images_.CopyScreen(frame,local_,located_.eyes,screenAnchor_,backbuffer)) {
             failed_=true;
             Log("screen copy=0 failure=%s result=%d",images_.Failure()?images_.Failure():"not_initialized",images_.LastResult());
-        } else layer=images_.Screen(frame);
+        } else {
+            layer=images_.Screen(frame);
+            if (!screensSubmitted_) Log("screen layer=projection drawn_into_eyes=1 width=%.3g height=%.3g",
+                images_.LastScreen().size.width,images_.LastScreen().size.height);
+        }
     }
-    const bool ended=EndFrame(reinterpret_cast<const XrCompositionLayerBaseHeader*>(layer));return ended && !failed_;
+    const bool ended=EndFrame(reinterpret_cast<const XrCompositionLayerBaseHeader*>(layer),layer!=nullptr);return ended && !failed_;
 }
-bool XrSessionProbe::EndFrame(const XrCompositionLayerBaseHeader* layer) {
+bool XrSessionProbe::EndFrame(const XrCompositionLayerBaseHeader* layer,bool screenFrame) {
     if (!OnThread() || !frameOpen_) return false;
     XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};end.displayTime=displayTime_;end.environmentBlendMode=XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
     std::array<const XrCompositionLayerBaseHeader*,3> layers{layer,nullptr,nullptr};
@@ -432,7 +437,7 @@ bool XrSessionProbe::EndFrame(const XrCompositionLayerBaseHeader* layer) {
         }
     }
     end.layerCount=layerCount;end.layers=layer?layers.data():nullptr;
-    const bool screen=layer && layer->type==XR_TYPE_COMPOSITION_LAYER_QUAD;
+    const bool screen=layer && screenFrame;
     const bool ok=Check(xrEndFrame(session_,&end),layer?(screen?"end_frame_screen":"end_frame_projection"):"end_frame_zero_layers");
     if (ok && layer) { if(screen)++screensSubmitted_;else ++imagesSubmitted_;performance_.Submitted(GetTickCount64());frametiming::Submitted(!screen); }
     if (layer) Log("%s submitted=%u frame=%llu display_time=%lld",screen?"screen":"images",ok,frame_,displayTime_);

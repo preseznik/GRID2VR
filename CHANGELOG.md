@@ -2,6 +2,8 @@
 
 - **VR with SteamVR 2.19.** With SteamVR 2.19, the game could stay on the monitor instead of starting in VR (reported with a Pico Neo 3 and a PSVR2). SteamVR can suggest a different picture size to the game than to the launcher's headset check, and GRID2VR refused VR when the two differed. VR now starts at the size the launcher set up.
 
+- **Flat screens shaking in the headset.** After the SteamVR 2.19 update, menus, loading screens and other flat pictures shook inside their panel when you moved your head. GRID2VR now draws the flat screen into the headset picture itself, the same way as the race, instead of handing it to SteamVR as a separate panel. The screen keeps its place and size.
+
 # GRID2VR 0.2.27 — Experimental
 
 - **Custom tracks: Misty Loch (Experimental).** With **CUSTOM tracks** on, **Build and install…** converts Misty Loch, a 6.4 km lakeside road circuit in the Scottish mountains, from your own Assetto Corsa copy of the free Misty Loch 1.4 add-on (Reboot Team). It builds both directions, **Misty Loch** and **Misty Loch Reverse**, for Practice and Race, in VR and Desktop, with moving lake water, sailing boats and a turning helicopter rotor. AI pace is approximate.

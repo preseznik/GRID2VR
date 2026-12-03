@@ -126,14 +126,7 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession,const XrFrameEndInfo* info) 
     lastLayerCount=info->layerCount;
     if (info->layerCount) {
         if (info->layerCount>3 || !info->layers || hidden || invalidTracking) protocolError=true;
-        else if(info->layers[0]->type==XR_TYPE_COMPOSITION_LAYER_QUAD) {
-            const auto* q=reinterpret_cast<const XrCompositionLayerQuad*>(info->layers[0]);
-            if(q->space!=4 || q->eyeVisibility!=XR_EYE_VISIBILITY_BOTH || q->subImage.swapchain!=10 ||
-                q->pose.orientation.x!=0 || q->pose.orientation.z!=0 || !Near(q->pose.orientation.y*q->pose.orientation.y+q->pose.orientation.w*q->pose.orientation.w,1) ||
-                q->size.width!=2.4f || q->size.height<=0 || imagePhases[0] || imagePhases[1]) protocolError=true;
-            lastScreenPose=q->pose;lastScreenSize=q->size;
-            ++screenEnds;
-        } else {
+        else {
             const auto* p=reinterpret_cast<const XrCompositionLayerProjection*>(info->layers[0]);
             if (p->type!=XR_TYPE_COMPOSITION_LAYER_PROJECTION || p->space!=4 || p->viewCount!=2 || !p->views || imagePhases[0] || imagePhases[1]) protocolError=true;
             else for (unsigned i=0;i<2;++i) if (p->views[i].subImage.swapchain!=10+i || p->views[i].pose.position.x!=(i?.032f:-.032f)) protocolError=true;
@@ -212,6 +205,20 @@ XRAPI_ATTR XrResult XRAPI_CALL xrDestroySpace(XrSpace) {if(!spaces) protocolErro
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroySession(XrSession) {if(spaces || !sessions || phase || swapchains) protocolError=true;--sessions;return XR_SUCCESS;}
 XRAPI_ATTR XrResult XRAPI_CALL xrDestroyInstance(XrInstance) {if(spaces || sessions || !instances) protocolError=true;--instances;return XR_SUCCESS;}
 
+// Flat-screen frames are stereo projection frames drawn into both eyes (VirtualScreen), so
+// the runtime cannot tell them from game frames by layer type: count them apart here, and
+// keep the former quad checks on the screen's level LOCAL pose and 2.4 m width.
+bool PresentScreen(grid2vr::XrSessionProbe& probe,uint64_t frame,ID3D11Texture2D* backbuffer) {
+    const auto before=probe.ScreensSubmitted();
+    const bool ok=probe.PresentScreen(frame,backbuffer);
+    if(probe.ScreensSubmitted()!=before) {
+        const auto& q=probe.LastScreen();
+        if(probe.ScreensSubmitted()!=before+1 || !projectionEnds || q.pose.orientation.x!=0 || q.pose.orientation.z!=0 ||
+            !Near(q.pose.orientation.y*q.pose.orientation.y+q.pose.orientation.w*q.pose.orientation.w,1) || q.size.width!=2.4f || q.size.height<=0) protocolError=true;
+        ++screenEnds;--projectionEnds;lastScreenPose=q.pose;lastScreenSize=q.size;
+    }
+    return ok;
+}
 int main(int argc,char** argv) {
     if(argc!=2) return 1;
     auto module=LoadLibraryExW(L"d3d11.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -254,7 +261,7 @@ int main(int argc,char** argv) {
             ComPtr<ID3D11Texture2D> menu;
             if(FAILED(device->CreateTexture2D(&menuDesc,nullptr,&menu))) return 104;
             eventState=XR_SESSION_STATE_FOCUSED;
-            if(!probe.Poll() || !probe.PresentScreen(1,menu.Get()) || screenEnds!=1 ||
+            if(!probe.Poll() || !PresentScreen(probe,1,menu.Get()) || screenEnds!=1 ||
                 !Near(lastScreenSize.width,2.4f) || !Near(lastScreenSize.height,1.35f)) return 105;
         }
         if(test==5 && (probe.InitializeImages(DrawNative,400,450) || !probe.Failed())) return 102;
@@ -478,33 +485,33 @@ int main(int argc,char** argv) {
     // stereo race, a native menu, an invisible headset and stereo resumption.
     Reset();grid2vr::XrSessionProbe menus;
     if (!menus.Initialize(device.Get(),manifest,folder) || !menus.InitializeImages(DrawNative,2,2) || !menus.Poll()) return 45;
-    if (!menus.PresentScreen(1,left.Get()) || menus.LastFrame()!=1 || screenEnds || menus.ReadyForViews(true)) return 46;
+    if (!PresentScreen(menus,1,left.Get()) || menus.LastFrame()!=1 || screenEnds || menus.ReadyForViews(true)) return 46;
     eventState=XR_SESSION_STATE_FOCUSED;
     constexpr float pi=3.14159265358979323846f;
     headPose={Orientation(pi/2,pi/6,pi/4),{1,1.6f,3}};
-    if (!menus.Poll() || !menus.PresentScreen(2,left.Get()) || screenEnds!=1 || !menus.ReadyForViews(true) ||
+    if (!menus.Poll() || !PresentScreen(menus,2,left.Get()) || screenEnds!=1 || !menus.ReadyForViews(true) ||
         menus.BeginFrame(2) || !menus.BeginFrame(3) || !menus.FinishFrame(3,true,left.Get(),right.Get()) || projectionEnds!=1) return 47;
     if (!Near(lastScreenPose.position.x,-1) || !Near(lastScreenPose.position.y,1.6f) || !Near(lastScreenPose.position.z,3) ||
         !Near(lastScreenPose.orientation.y,std::sqrt(.5f)) || !Near(lastScreenPose.orientation.w,std::sqrt(.5f))) return 52;
     const auto anchored=lastScreenPose;
     headPose={Orientation(-pi/3,-pi/9,pi*.4f),{8,2,-4}};
-    if (!menus.PresentScreen(4,left.Get()) || screenEnds!=2 || projectionEnds!=1 || menus.Views() || menus.Failed()) return 48;
+    if (!PresentScreen(menus,4,left.Get()) || screenEnds!=2 || projectionEnds!=1 || menus.Views() || menus.Failed()) return 48;
     if (memcmp(&anchored,&lastScreenPose,sizeof(anchored))) return 53;
     hidden=true;
-    if (!menus.PresentScreen(5,left.Get()) || screenEnds!=2 || menus.Failed()) return 49;
+    if (!PresentScreen(menus,5,left.Get()) || screenEnds!=2 || menus.Failed()) return 49;
     hidden=false;
-    if (!menus.PresentScreen(6,left.Get()) || screenEnds!=3 || !menus.ReadyForViews(true) ||
+    if (!PresentScreen(menus,6,left.Get()) || screenEnds!=3 || !menus.ReadyForViews(true) ||
         !menus.BeginFrame(7) || !menus.FinishFrame(7,true,left.Get(),right.Get()) || projectionEnds!=2 || menus.Failed() || waits!=ends) return 50;
     if (memcmp(&anchored,&lastScreenPose,sizeof(anchored))) return 54;
     std::thread foreignRecenter([&]{menus.ResetScreenAnchor();});foreignRecenter.join();
-    if (!menus.PresentScreen(8,left.Get()) || memcmp(&anchored,&lastScreenPose,sizeof(anchored))) return 55;
+    if (!PresentScreen(menus,8,left.Get()) || memcmp(&anchored,&lastScreenPose,sizeof(anchored))) return 55;
     menus.ResetScreenAnchor();
-    if (!menus.PresentScreen(9,left.Get()) || !Near(lastScreenPose.position.x,8+std::sqrt(3.f)) ||
+    if (!PresentScreen(menus,9,left.Get()) || !Near(lastScreenPose.position.x,8+std::sqrt(3.f)) ||
         !Near(lastScreenPose.position.y,2) || !Near(lastScreenPose.position.z,-5) ||
         !Near(lastScreenPose.orientation.y,-.5f) || !Near(lastScreenPose.orientation.w,std::sqrt(.75f))) return 56;
     // A near-vertical initial view must still produce a level, finite screen.
     headPose={Orientation(0,pi/2,0),{0,1,0}};menus.ResetScreenAnchor();
-    if (!menus.PresentScreen(10,left.Get()) || !Near(lastScreenPose.position.x,0) ||
+    if (!PresentScreen(menus,10,left.Get()) || !Near(lastScreenPose.position.x,0) ||
         !Near(lastScreenPose.position.y,1) || !Near(lastScreenPose.position.z,-2) ||
         !Near(lastScreenPose.orientation.y,0) || !Near(lastScreenPose.orientation.w,1)) return 57;
     menus.Shutdown();
@@ -519,7 +526,7 @@ int main(int argc,char** argv) {
         eventState=XR_SESSION_STATE_FOCUSED;
         if(!metered.Poll() || !metered.BeginFrame(1) || !metered.FinishFrame(1,false) ||
             lastLayerCount || performanceAcquires || performanceEnds) return 59;
-        if(!metered.PresentScreen(2,left.Get()) || screenEnds!=1 || metered.Failed()) return 60;
+        if(!PresentScreen(metered,2,left.Get()) || screenEnds!=1 || metered.Failed()) return 60;
         if(test==0) {
             if(lastLayerCount!=2 || performanceEnds!=1 || performanceAcquires!=1) return 61;
         } else if(lastLayerCount!=1 || performanceEnds || performanceAcquires!=(test==1?0u:1u)) return 62;
@@ -547,7 +554,7 @@ int main(int argc,char** argv) {
         !Near(lastPerformancePose.position.x,-.9f) || !Near(lastPerformancePose.position.y,1.43f) || !Near(lastPerformancePose.position.z,3))return 69;
     const auto placed=lastPerformancePose;
     headPose={Orientation(-.7f,-.3f,.5f),{2,1,4}};
-    if(!fixed.PresentScreen(2,left.Get()) || memcmp(&placed,&lastPerformancePose,sizeof(placed)))return 70;
+    if(!PresentScreen(fixed,2,left.Get()) || memcmp(&placed,&lastPerformancePose,sizeof(placed)))return 70;
     invalidTracking=true;
     if(!fixed.BeginFrame(3) || !fixed.FinishFrame(3,true,left.Get(),right.Get()) || lastLayerCount)return 71;
     invalidTracking=false;
@@ -556,7 +563,7 @@ int main(int argc,char** argv) {
     if(!fixed.BeginFrame(5) || !fixed.FinishFrame(5,true,left.Get(),right.Get()) ||
         !Near(lastPerformancePose.position.x,0) || !Near(lastPerformancePose.position.y,.43f) || !Near(lastPerformancePose.position.z,-1.9f) ||
         !Near(lastPerformancePose.orientation.y,0) || !Near(lastPerformancePose.orientation.w,1))return 73;
-    if(!fixed.PresentScreen(6,left.Get()) || protocolError || fixed.Failed())return 74;
+    if(!PresentScreen(fixed,6,left.Get()) || protocolError || fixed.Failed())return 74;
     fixed.Shutdown();
     if(!fixed.Closed() || instances || sessions || spaces || phase || swapchains || protocolError)return 75;
     std::filesystem::remove(fixedRequest);

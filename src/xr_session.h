@@ -48,13 +48,16 @@ public:
     bool Focused() const { return running_ && state_==XR_SESSION_STATE_FOCUSED && !failed_; }
     bool ReadyForViews(bool requireFocus=false) const { return running_ && Visible() && sampledVisible_ && !failed_ && !frameOpen_ && located_.tracked && located_.shouldRender && (!requireFocus || (Focused() && sampledFocused_)); }
     unsigned Samples() const { return samples_; }
+    unsigned ScreensSubmitted() const { return screensSubmitted_; }
+    // The flat virtual screen last drawn into the eyes (LOCAL space).
+    const XrEyeImages::ScreenQuad& LastScreen() const { return images_.LastScreen(); }
     XrSessionProbe()=default;
     XrSessionProbe(const XrSessionProbe&)=delete;
     XrSessionProbe& operator=(const XrSessionProbe&)=delete;
 private:
     void Log(const char* format,...);
     bool Check(XrResult result,const char* operation);
-    bool EndFrame(const XrCompositionLayerBaseHeader* layer=nullptr);
+    bool EndFrame(const XrCompositionLayerBaseHeader* layer=nullptr,bool screenFrame=false);
     bool OnThread() const { return thread_==GetCurrentThreadId(); }
     void ReportWait(bool shouldRender,XrViewStateFlags view,XrSpaceLocationFlags head);
     bool Visible() const { return state_==XR_SESSION_STATE_VISIBLE || state_==XR_SESSION_STATE_FOCUSED; }

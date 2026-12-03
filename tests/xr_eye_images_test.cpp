@@ -1,4 +1,5 @@
 #include "xr_eye_images.h"
+#include "virtual_screen_math.h"
 #include <map>
 #include <cstdio>
 using Microsoft::WRL::ComPtr;
@@ -131,27 +132,56 @@ int main() {
     const auto* projection=headset.Projection(1);
     if (!projection || projection->views[0].subImage.imageRect.extent.width!=2304 || projection->views[1].subImage.imageRect.extent.height!=2560 ||
         !headset.Shutdown() || !chains.empty() || protocolError) return 31;
+    // The screen's corners in an eye's clip space: straight ahead, 2 m away, a 2x2 m quad fills
+    // the middle half of a 90-degree eye; an eye 0.1 m to the right sees it shifted left.
+    {
+        XrView eye{XR_TYPE_VIEW};eye.pose.orientation.w=1;eye.fov={-.785398163f,.785398163f,.785398163f,-.785398163f};
+        const XrPosef ahead{{0,0,0,1},{0,0,-2}};std::array<XrVector4f,4> c{};
+        auto ndc=[&](unsigned i,float x,float y) { return std::abs(c[i].x/c[i].w-x)<1e-4f && std::abs(c[i].y/c[i].w-y)<1e-4f && c[i].z/c[i].w>0 && c[i].z/c[i].w<1; };
+        if (!grid2vr::virtualscreen::QuadClipCorners(eye,ahead,{2,2},c) || !ndc(0,-.5f,.5f) || !ndc(1,.5f,.5f) || !ndc(2,-.5f,-.5f) || !ndc(3,.5f,-.5f)) return 39;
+        // Turned 90 degrees left, the eye sees a screen 2 m to its left, facing it, exactly as
+        // the one straight ahead: the screen stays in the room while the head turns.
+        const XrQuaternionf left{0,std::sqrt(.5f),0,std::sqrt(.5f)};
+        auto turned=eye;turned.pose.orientation=left;const XrPosef side{left,{-2,0,0}};
+        if (!grid2vr::virtualscreen::QuadClipCorners(turned,side,{2,2},c) || !ndc(0,-.5f,.5f) || !ndc(1,.5f,.5f) || !ndc(2,-.5f,-.5f) || !ndc(3,.5f,-.5f)) return 42;
+        // The unturned screen straight ahead then lies to the turned eye's right, out of view.
+        if (!grid2vr::virtualscreen::QuadClipCorners(turned,{{0,0,0,1},{0,0,-2.5f}},{2,2},c) || c[0].x/c[0].w<1) return 43;
+        eye.pose.position.x=.1f;
+        if (!grid2vr::virtualscreen::QuadClipCorners(eye,ahead,{2,2},c) || !ndc(0,-.55f,.5f) || !ndc(3,.45f,-.5f)) return 40;
+        auto wide=eye;wide.fov.angleRight=1.56f;auto unturned=ahead;unturned.orientation.w=0;
+        if (grid2vr::virtualscreen::QuadClipCorners(wide,ahead,{2,2},c) || grid2vr::virtualscreen::QuadClipCorners(eye,ahead,{0,2},c) ||
+            grid2vr::virtualscreen::QuadClipCorners(eye,unturned,{2,2},c)) return 41;
+    }
+    D3D11_TEXTURE2D_DESC read=desc;read.Width=read.Height=1;read.Format=DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    read.BindFlags=0;read.Usage=D3D11_USAGE_STAGING;read.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
+    ComPtr<ID3D11Texture2D> staging;if (FAILED(device->CreateTexture2D(&read,nullptr,&staging))) return 24;
+    auto pixel=[&](XrSwapchain chain,unsigned x,unsigned y) {
+        const D3D11_BOX box{x,y,0,x+1,y+1,1};
+        context->CopySubresourceRegion(staging.Get(),0,0,0,0,chains[chain].textures[0].Get(),0,&box);
+        D3D11_MAPPED_SUBRESOURCE map{};if (FAILED(context->Map(staging.Get(),0,D3D11_MAP_READ,0,&map))) return 0u;
+        const UINT value=*static_cast<const UINT*>(map.pData);context->Unmap(staging.Get(),0);return value;
+    };
+    // A flat-screen frame is a stereo frame: the menu image is drawn into both eye images at the
+    // screen's place (VirtualScreen), not handed to the runtime as a quad layer.
     Reset(0);grid2vr::XrEyeImages menu;
-    const XrPosef anchor{{0,0,0,1},{1,1.6f,-2}};
+    const XrPosef anchor{{0,0,0,1},{0,0,-2}};
     D3D11_TEXTURE2D_DESC backDesc=desc;backDesc.Width=4;backDesc.Height=2;backDesc.BindFlags=D3D11_BIND_RENDER_TARGET;
     const UINT red[8]{0xc00003ff,0xc00003ff,0xc00003ff,0xc00003ff,0xc00003ff,0xc00003ff,0xc00003ff,0xc00003ff};
     const D3D11_SUBRESOURCE_DATA backData{red,16,0};ComPtr<ID3D11Texture2D> back;
-    if (FAILED(device->CreateTexture2D(&backDesc,&backData,&back)) || !menu.Initialize(3,device.Get(),DrawNative,2,2) ||
-        !menu.CopyScreen(1,4,anchor,back.Get())) return 22;
-    const auto* screen=menu.Screen(1);
-    if (!screen || menu.Projection(1) || screen->eyeVisibility!=XR_EYE_VISIBILITY_BOTH || screen->space!=4 ||
-        screen->subImage.swapchain!=10 || memcmp(&screen->pose,&anchor,sizeof(anchor)) || screen->size.width!=2.4f || screen->size.height!=1.2f ||
-        acquires!=1 || releases!=1 || draws!=1) return 23;
-    D3D11_TEXTURE2D_DESC read=desc;read.Format=DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;read.BindFlags=0;read.Usage=D3D11_USAGE_STAGING;read.CPUAccessFlags=D3D11_CPU_ACCESS_READ;
-    ComPtr<ID3D11Texture2D> staging;D3D11_MAPPED_SUBRESOURCE mapped{};
-    if (FAILED(device->CreateTexture2D(&read,nullptr,&staging))) return 24;
-    context->CopyResource(staging.Get(),chains[10].textures[0].Get());
-    if (FAILED(context->Map(staging.Get(),0,D3D11_MAP_READ,0,&mapped))) return 25;
-    const UINT pixel=*static_cast<const UINT*>(mapped.pData);context->Unmap(staging.Get(),0);
-    if (pixel!=0xff0000ff || !menu.Copy(2,4,views,sources[0].Get(),sources[1].Get()) || menu.Screen(2) || !menu.Projection(2) ||
-        !menu.CopyScreen(3,4,anchor,back.Get()) || !menu.Screen(3) || menu.Projection(3) || !menu.Shutdown() || !chains.empty() || protocolError) return 26;
-    // A Quest-like portrait texture still carries the game's complete 16:9
-    // menu canvas. Check both edge bands at 100% and 150%, not just its center.
+    if (FAILED(device->CreateTexture2D(&backDesc,&backData,&back)) || !menu.Initialize(3,device.Get(),DrawNative,64,64) ||
+        !menu.CopyScreen(1,4,views,anchor,back.Get())) return 22;
+    const auto* screen=menu.Screen(1);const auto& placed=menu.LastScreen();
+    if (!screen || menu.Projection(1) || screen->space!=4 || screen->viewCount!=2 || screen->views[0].subImage.swapchain!=10 ||
+        screen->views[1].subImage.swapchain!=11 || screen->views[0].pose.position.x!=-.032f || screen->views[1].pose.position.x!=.032f ||
+        screen->views[1].subImage.imageRect.extent.width!=64 || memcmp(&placed.pose,&anchor,sizeof(anchor)) ||
+        placed.size.width!=2.4f || placed.size.height!=1.2f || acquires!=2 || releases!=2 || draws!=3) return 23;
+    // 2.4 x 1.2 m at 2 m covers the middle of each eye (about 58% by 36% of the half-widths).
+    for (XrSwapchain chain:{XrSwapchain(10),XrSwapchain(11)})
+        if (pixel(chain,32,32)!=0xff0000ff || pixel(chain,0,0)!=0xff000000 || pixel(chain,4,32)!=0xff000000 || pixel(chain,32,6)!=0xff000000) return 25;
+    if (!menu.Copy(2,4,views,sources[0].Get(),sources[1].Get()) || menu.Screen(2) || !menu.Projection(2) ||
+        !menu.CopyScreen(3,4,views,anchor,back.Get()) || !menu.Screen(3) || menu.Projection(3) || !menu.Shutdown() || !chains.empty() || protocolError) return 26;
+    // A Quest-like portrait eye still shows the game's complete 16:9 menu canvas: the left,
+    // middle and right bands of the image in order, its top and bottom edges inside the eye.
     for (unsigned scale:{100u,150u}) {
         Reset(0);grid2vr::XrEyeImages portraitMenu;
         auto sourceDesc=backDesc;sourceDesc.Width=96*scale/100;sourceDesc.Height=102*scale/100;
@@ -160,19 +190,15 @@ int main() {
             if (x<sourceDesc.Width/4 || x>=sourceDesc.Width*3/4) pixels[y*sourceDesc.Width+x]=x<sourceDesc.Width/4?0xc00003ff:0xfff00000;
         const D3D11_SUBRESOURCE_DATA data{pixels.data(),sourceDesc.Width*4,0};ComPtr<ID3D11Texture2D> portraitSource;
         if (FAILED(device->CreateTexture2D(&sourceDesc,&data,&portraitSource)) ||
-            !portraitMenu.Initialize(3,device.Get(),DrawNative,96,102,true) || !portraitMenu.CopyScreen(1,4,anchor,portraitSource.Get())) return 32;
+            !portraitMenu.Initialize(3,device.Get(),DrawNative,96,102,true) || !portraitMenu.CopyScreen(1,4,views,anchor,portraitSource.Get())) return 32;
         const auto* quad=portraitMenu.Screen(1);
-        if (!quad || quad->size.width!=2.4f || quad->size.height!=1.35f ||
-            quad->subImage.imageRect.offset.x || quad->subImage.imageRect.offset.y ||
-            quad->subImage.imageRect.extent.width!=96 || quad->subImage.imageRect.extent.height!=102) return 33;
-        auto pixelDesc=read;pixelDesc.Width=pixelDesc.Height=1;ComPtr<ID3D11Texture2D> pixelRead;
-        if (FAILED(device->CreateTexture2D(&pixelDesc,nullptr,&pixelRead))) return 34;
-        for (unsigned y:{0u,51u,101u}) for (unsigned x:{0u,48u,95u}) {
-            const D3D11_BOX box{x,y,0,x+1,y+1,1};
-            context->CopySubresourceRegion(pixelRead.Get(),0,0,0,0,chains[10].textures[0].Get(),0,&box);
-            D3D11_MAPPED_SUBRESOURCE map{};if (FAILED(context->Map(pixelRead.Get(),0,D3D11_MAP_READ,0,&map))) return 35;
-            const UINT value=*static_cast<const UINT*>(map.pData);context->Unmap(pixelRead.Get(),0);
-            if (value!=(x==0?0xff0000ff:x==48?0xff00ff00:0xffff0000)) return 36;
+        if (!quad || portraitMenu.LastScreen().size.width!=2.4f || portraitMenu.LastScreen().size.height!=1.35f ||
+            quad->views[0].subImage.imageRect.offset.x || quad->views[0].subImage.imageRect.offset.y ||
+            quad->views[0].subImage.imageRect.extent.width!=96 || quad->views[0].subImage.imageRect.extent.height!=102) return 33;
+        for (XrSwapchain chain:{XrSwapchain(10),XrSwapchain(11)}) {
+            if (pixel(chain,27,51)!=0xff0000ff || pixel(chain,48,51)!=0xff00ff00 || pixel(chain,68,51)!=0xffff0000) return 36;
+            if (pixel(chain,5,51)!=0xff000000 || pixel(chain,90,51)!=0xff000000 || pixel(chain,48,20)!=0xff000000 || pixel(chain,48,82)!=0xff000000 ||
+                pixel(chain,48,34)!=0xff00ff00 || pixel(chain,48,68)!=0xff00ff00) return 34;
         }
         if (!portraitMenu.Copy(2,4,views,sources[0].Get(),sources[1].Get()) || portraitMenu.Screen(2)) return 37;
         const auto* stereo=portraitMenu.Projection(2);
@@ -181,13 +207,13 @@ int main() {
     }
     for (int mode=7;mode<=9;++mode) {
         Reset(mode);grid2vr::XrEyeImages failedMenu;
-        if (!failedMenu.Initialize(3,device.Get(),DrawNative,2,2) || failedMenu.CopyScreen(1,4,anchor,back.Get()) ||
+        if (!failedMenu.Initialize(3,device.Get(),DrawNative,2,2) || failedMenu.CopyScreen(1,4,views,anchor,back.Get()) ||
             failedMenu.Screen(1) || !failedMenu.Failure() || (mode==8 && releases)) return 27;
         if (!failedMenu.Shutdown() || !chains.empty() || protocolError) return 28;
     }
     Reset(0);grid2vr::XrEyeImages invalidMenu;
     auto invalidAnchor=anchor;invalidAnchor.orientation.w=0;
-    if (!invalidMenu.Initialize(3,device.Get(),DrawNative,2,2) || invalidMenu.CopyScreen(1,4,invalidAnchor,back.Get()) ||
+    if (!invalidMenu.Initialize(3,device.Get(),DrawNative,2,2) || invalidMenu.CopyScreen(1,4,views,invalidAnchor,back.Get()) ||
         invalidMenu.Screen(1) || acquires || !invalidMenu.Shutdown() || protocolError) return 29;
-    puts("XR eye images: headset scales, stereo pixels, complete widescreen menus from portrait sources, transitions, protocol and cleanup passed without a runtime.");
+    puts("XR eye images: headset scales, stereo pixels, menus drawn into both eyes (complete widescreen canvas from portrait sources), screen corners, transitions, protocol and cleanup passed without a runtime.");
 }

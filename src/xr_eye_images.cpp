@@ -1,6 +1,7 @@
 #include "xr_eye_images.h"
 #include "tracked_views.h"
 #include "resolution_limits.h"
+#include "virtual_screen_math.h"
 #include <algorithm>
 namespace grid2vr {
 bool XrEyeImages::Check(XrResult result,const char* operation) {
@@ -21,7 +22,7 @@ bool XrEyeImages::Initialize(XrSession session,ID3D11Device* device,NativeEyeDra
     int64_t format{};
     for (auto preferred:{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,DXGI_FORMAT_B8G8R8A8_UNORM_SRGB})
         if (!format && std::find(formats.begin(),formats.end(),preferred)!=formats.end()) format=preferred;
-    if (!format || !blit_.Initialize(device,draw)) return Refuse("srgb_or_blit_unavailable");
+    if (!format || !blit_.Initialize(device,draw) || !screen_.Initialize(device,draw)) return Refuse("srgb_or_blit_unavailable");
     device->GetImmediateContext(&context_);
     const D3D11_QUERY_DESC completion{D3D11_QUERY_EVENT,0};
     if (FAILED(device->CreateQuery(&completion,&completion_))) return Refuse("completion_query");
@@ -57,11 +58,7 @@ bool XrEyeImages::Release() {
     }
     return ok;
 }
-bool XrEyeImages::Copy(uint64_t frame,XrSpace space,const std::array<XrView,2>& views,ID3D11Texture2D* left,ID3D11Texture2D* right) {
-    if (thread_!=GetCurrentThreadId()) return false;
-    ready_=screenReady_=false;
-    if (!initialized_ || failure_ || !frame || frame<=frame_ || !space || !left || !right || left==right) return Refuse("frame_or_eye_pair");
-    frame_=frame;
+bool XrEyeImages::ValidViews(const std::array<XrView,2>& views) {
     for (const auto& view:views) {
         std::array<double,4> q;
         if (view.type!=XR_TYPE_VIEW || !TrackingPosition(view.pose.position) || !TrackingOrientation(view.pose.orientation,q)) return Refuse("view_pose");
@@ -69,6 +66,14 @@ bool XrEyeImages::Copy(uint64_t frame,XrSpace space,const std::array<XrView,2>& 
             if (!std::isfinite(a) || std::abs(a)>=1.326f || std::abs(std::tan(a))>4) return Refuse("view_fov");
         if (view.fov.angleLeft>=0 || view.fov.angleRight<=0 || view.fov.angleDown>=0 || view.fov.angleUp<=0) return Refuse("view_fov");
     }
+    return true;
+}
+bool XrEyeImages::Copy(uint64_t frame,XrSpace space,const std::array<XrView,2>& views,ID3D11Texture2D* left,ID3D11Texture2D* right) {
+    if (thread_!=GetCurrentThreadId()) return false;
+    ready_=screenReady_=false;
+    if (!initialized_ || failure_ || !frame || frame<=frame_ || !space || !left || !right || left==right) return Refuse("frame_or_eye_pair");
+    frame_=frame;
+    if (!ValidViews(views)) return false;
     const std::array<ID3D11Texture2D*,2> sources{left,right};
     for (unsigned i=0;i<2;++i) {
         auto& eye=eyes_[i];uint32_t index{};
@@ -87,13 +92,14 @@ bool XrEyeImages::Copy(uint64_t frame,XrSpace space,const std::array<XrView,2>& 
     if (!Release()) return false;
     layer_.space=space;layer_.viewCount=2;layer_.views=projections_.data();ready_=true;return true;
 }
-bool XrEyeImages::CopyScreen(uint64_t frame,XrSpace localSpace,const XrPosef& anchor,ID3D11Texture2D* backbuffer) {
+bool XrEyeImages::CopyScreen(uint64_t frame,XrSpace localSpace,const std::array<XrView,2>& views,const XrPosef& anchor,ID3D11Texture2D* backbuffer) {
     if (thread_!=GetCurrentThreadId()) return false;
     ready_=screenReady_=false;
     std::array<double,4> normalized{};
     if (!initialized_ || failure_ || !frame || frame<=frame_ || !localSpace || !backbuffer ||
         !TrackingPosition(anchor.position) || !TrackingOrientation(anchor.orientation,normalized)) return Refuse("screen_frame_or_source");
     frame_=frame;
+    if (!ValidViews(views)) return false;
     D3D11_TEXTURE2D_DESC desc{};backbuffer->GetDesc(&desc);
     Microsoft::WRL::ComPtr<ID3D11Device> device,sourceDevice;
     context_->GetDevice(&device);backbuffer->GetDevice(&sourceDevice);
@@ -108,30 +114,34 @@ bool XrEyeImages::CopyScreen(uint64_t frame,XrSpace localSpace,const XrPosef& an
         if (FAILED(device->CreateTexture2D(&copy,nullptr,&replacement))) return Refuse("screen_source_copy");
         screenSource_=std::move(replacement);
     }
+    // Headset-relative pixels are not the menu canvas aspect. The launcher
+    // keeps the native profile at 16:9 even when the per-eye texture is portrait.
+    // Map the entire image to that canvas; never crop it to the headset shape.
+    const ScreenQuad quad{anchor,{2.4f,widescreenMenus_?1.35f:2.4f*static_cast<float>(desc.Height)/static_cast<float>(desc.Width)}};
+    std::array<std::array<XrVector4f,4>,2> corners{};
+    for (unsigned i=0;i<2;++i) if (!virtualscreen::QuadClipCorners(views[i],quad.pose,quad.size,corners[i])) return Refuse("screen_view");
     // Never retain the swapchain backbuffer: ResizeBuffers must be able to
     // release it. Copy under neutral predication, then restore native state.
     Microsoft::WRL::ComPtr<ID3D11Predicate> predicate;BOOL predicateValue{};
     context_->GetPredication(&predicate,&predicateValue);context_->SetPredication(nullptr,FALSE);
     context_->CopyResource(screenSource_.Get(),backbuffer);
     context_->SetPredication(predicate.Get(),predicateValue);
-    auto& eye=eyes_[0];uint32_t index{};
-    const XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
-    if (!Check(xrAcquireSwapchainImage(eye.chain,&acquire,&index),"acquire_screen")) return false;
-    const XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,nullptr,100000000};
-    if (!Check(xrWaitSwapchainImage(eye.chain,&wait),"wait_screen")) return false;
-    eye.waited=true;gpuUsed_=true;
-    if (index>=eye.targets.size() || !blit_.Draw(0,screenSource_.Get(),index<eye.targets.size()?eye.targets[index].Get():nullptr)) {
-        Refuse("copy_screen");Release();return false;
+    for (unsigned i=0;i<2;++i) {
+        auto& eye=eyes_[i];uint32_t index{};
+        const XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+        if (!Check(xrAcquireSwapchainImage(eye.chain,&acquire,&index),"acquire_screen")) {Release();return false;}
+        const XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO,nullptr,100000000};
+        if (!Check(xrWaitSwapchainImage(eye.chain,&wait),"wait_screen")) {Release();return false;}
+        eye.waited=true;gpuUsed_=true;
+        // The mip chain is built once per frame, while the first eye image is held.
+        if (i==0 && !screen_.Update(screenSource_.Get())) {Refuse("screen_mipmaps");Release();return false;}
+        if (index>=eye.targets.size() || !screen_.Draw(eye.targets[index].Get(),corners[i])) {Refuse("copy_screen");Release();return false;}
+        projections_[i]={XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW};projections_[i].pose=views[i].pose;projections_[i].fov=views[i].fov;
+        projections_[i].subImage.swapchain=eye.chain;projections_[i].subImage.imageRect.extent={static_cast<int32_t>(width_),static_cast<int32_t>(height_)};
     }
     if (!Release()) return false;
-    screen_={XR_TYPE_COMPOSITION_LAYER_QUAD};screen_.space=localSpace;screen_.eyeVisibility=XR_EYE_VISIBILITY_BOTH;
-    screen_.subImage.swapchain=eye.chain;screen_.subImage.imageRect.extent={static_cast<int32_t>(width_),static_cast<int32_t>(height_)};
-    screen_.pose=anchor;
-    // Headset-relative pixels are not the menu canvas aspect. The launcher
-    // keeps the native profile at 16:9 even when the per-eye texture is portrait.
-    // Map the entire image to that canvas; never crop it to the headset shape.
-    screen_.size={2.4f,widescreenMenus_?1.35f:2.4f*static_cast<float>(desc.Height)/static_cast<float>(desc.Width)};
-    ready_=screenReady_=true;return true;
+    layer_.space=localSpace;layer_.viewCount=2;layer_.views=projections_.data();
+    screenQuad_=quad;ready_=screenReady_=true;return true;
 }
 bool XrEyeImages::Shutdown() {
     if (thread_!=GetCurrentThreadId()) return false;
