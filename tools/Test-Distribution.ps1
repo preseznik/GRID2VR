@@ -81,6 +81,18 @@ foreach($car in @('ind','240','mpg')) {
     $last=Get-Content -LiteralPath (Join-Path $data 'user-session-last.json') -Raw | ConvertFrom-Json
     if($last.cockpitMode -ne 'HeadOnly' -or (Get-Content -LiteralPath $last.log -Raw) -notmatch 'dlc-cockpit-v1 head-only') { throw "DLC cockpit request was lost: $car" }
 }
+# The optional cockpit texture pack, from this release's own asset, through the installed tools.
+# Install and Verify both check the earlier-pack list; 0.2.29 shipped a copy that failed it.
+$texturePack=@(Get-ChildItem -LiteralPath $package -Filter 'GRID2VR-CockpitTextures-*.zip' -File)
+if($texturePack.Count -gt 1) { throw 'More than one cockpit texture pack in the package.' }
+if($texturePack) {
+    foreach($action in @('Install','Verify','Remove')) {
+        $arguments=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $mod 'tools/Cockpit-TexturePack.ps1'),'-Action',$action,'-GameRoot',$game)
+        if($action -eq 'Install') { $arguments+=@('-ZipPath',$texturePack[0].FullName) }
+        Run $shell $arguments ('texture-pack-'+$action.ToLowerInvariant())
+    }
+    if(Test-Path -LiteralPath (Join-Path $mod 'addons')) { throw 'Cockpit texture pack removal left files behind.' }
+}
 Run $shell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $root 'tests/Test-InstalledRecovery.ps1'),'-ModRoot',$mod) 'recovery'
 # Refusals must leave foreign files and interrupted-session receipts intact.
 $foreign=Join-Path $game 'd3d11.dll'
@@ -122,5 +134,5 @@ if(!$KeepInstalled) {
     foreach($path in $original.Keys){if((Get-FileHash -LiteralPath $path).Hash -ne $original[$path]){throw "Uninstall changed game fixture: $path"}}
     foreach($path in $preserved.Keys){if((Get-FileHash -LiteralPath $path).Hash -ne $preserved[$path]){throw "Uninstall changed user file: $path"}}
 }
-@{passed=$true;package=$package;gameFixture=$game;gameFiles=$original.Count;userFiles=$preserved.Count;installed=$true;upgraded=$true;uninstalled=(!$KeepInstalled);preflightModes=@('Normal VR','Practice VR','Race VR','Practice Desktop');renderScale=300;headsetScale=200;msaa='4xmsaa';gameLaunched=$false;headsetUsed=$false} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $test 'verification.json') -Encoding utf8
+@{passed=$true;package=$package;gameFixture=$game;gameFiles=$original.Count;userFiles=$preserved.Count;installed=$true;upgraded=$true;uninstalled=(!$KeepInstalled);preflightModes=@('Normal VR','Practice VR','Race VR','Practice Desktop');texturePack=[bool]$texturePack;renderScale=300;headsetScale=200;msaa='4xmsaa';gameLaunched=$false;headsetUsed=$false} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $test 'verification.json') -Encoding utf8
 Write-Output 'Installer, setup, all launch preflights, upgrade and preservation checks passed.'

@@ -1,2 +1,5 @@
 # The optional pack catalog is hash pinned; preserve its exact bytes.
 /tools/data/cockpit-texture-pack.json -text whitespace=cr-at-eol
+# Also hash pinned (Cockpit-TexturePack.ps1). Without this, a checkout with
+# core.autocrlf writes CRLF, and 0.2.29 shipped a copy its own check refused.
+/tools/data/cockpit-texture-pack-previous.json -text

@@ -85,6 +85,25 @@ class PackageDependencies(unittest.TestCase):
                     self.assertIn(dependency, shipped, f'{name} requires {dependency}')
 
 
+class PinnedDataBytes(unittest.TestCase):
+    # A checkout with core.autocrlf rewrites LF text as CRLF. A data file whose SHA-256
+    # a script pins must come out of a fresh checkout (packaging uses one) byte for byte,
+    # or the package ships a copy its own check refuses (0.2.29: cockpit-texture-pack-previous.json).
+    def test_hash_pinned_data_files_survive_a_fresh_checkout(self):
+        scripts=''.join(p.read_text(encoding='utf-8-sig') for p in (ROOT/'tools').glob('*.ps1'))
+        pinned=set(re.findall(r'[0-9a-f]{64}',scripts))
+        checked=[]
+        for name in DATA_FILES:
+            path=ROOT/'tools/data'/name;expected=hashlib.sha256(path.read_bytes()).hexdigest()
+            if expected not in pinned: continue
+            # The staged copy as this repository's checkout writes it; stage a changed pinned file first.
+            checkout=subprocess.run(['git','cat-file','--filters',f':tools/data/{name}'],cwd=ROOT,capture_output=True,check=True).stdout
+            self.assertEqual(hashlib.sha256(checkout).hexdigest(),expected,f'A fresh checkout changes the pinned {name}')
+            checked.append(name)
+        self.assertIn('cockpit-texture-pack.json',checked)
+        self.assertIn('cockpit-texture-pack-previous.json',checked)
+
+
 class FakeGithub:
     """Models drafts being absent from the by-tag endpoint, plus upload failures."""
     def __init__(self, plan, out):
