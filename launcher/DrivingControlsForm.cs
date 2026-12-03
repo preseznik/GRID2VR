@@ -8,6 +8,7 @@ internal sealed class DrivingControlsForm : LauncherForm
     private readonly string root;
     private DrivingControls settings;
     private readonly CheckBox enabled = new() { Text = "Launcher driving bindings", AutoSize = true };
+    private readonly CheckBox warnMissing = new() { Name = "DrivingWarnMissing", Text = "Warn at launch when a bound controller is not connected", AutoSize = true };
     private readonly ComboBox transmission = new() { Name = "DrivingTransmission", AccessibleName = "Transmission", DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly TrackBar steeringLinearity = new() { Name = "SteeringLinearitySlider", AccessibleName = "Wheel steering linearity", Minimum = -10, Maximum = 10,
         SmallChange = 1, LargeChange = 1, TickFrequency = 1, TickStyle = TickStyle.BottomRight, AutoSize = false, Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -27,6 +28,7 @@ internal sealed class DrivingControlsForm : LauncherForm
         Text = "GRID2VR — Driving controls"; ClientSize = new(980, 740); MinimumSize = new(760, 580);
         StartPosition = FormStartPosition.CenterParent; AutoScaleMode = AutoScaleMode.Dpi;
         enabled.Checked = settings.Enabled;
+        warnMissing.Checked = settings.WarnMissingDevices;
         transmission.Items.AddRange(["Use game setting", "Automatic", "Manual sequential", "Manual H-pattern", "Manual H-pattern + clutch"]);
         transmission.SelectedIndex = Array.IndexOf(DrivingControls.Transmissions, settings.Transmission);
         steeringLinearity.ValueChanged += (_, _) => linearityValue.Text = steeringLinearity.Value.ToString();
@@ -46,6 +48,8 @@ internal sealed class DrivingControlsForm : LauncherForm
         options.Controls.Add(transmission);
         options.Controls.Add(new Label { Text = "Driving device", AutoSize = true, Margin = new(14, 6, 6, 0) });
         options.Controls.Add(directDevice);
+        // Wraps after the device list; at 760 px it shares that line, so the binding list keeps its height.
+        warnMissing.Margin = new(14, 3, 3, 3); options.Controls.Add(warnMissing);
         var linearity = new TableLayoutPanel { Dock = DockStyle.Fill, Height = 42, MinimumSize = new(0, 42), ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
         linearity.ColumnStyles.Add(new(SizeType.AutoSize)); linearity.ColumnStyles.Add(new(SizeType.Percent, 100)); linearity.ColumnStyles.Add(new(SizeType.AutoSize));
         linearity.RowStyles.Add(new(SizeType.Percent, 100));
@@ -195,6 +199,8 @@ internal sealed class DrivingControlsForm : LauncherForm
     private void ReadOptions()
     {
         settings.Enabled = enabled.Checked;
+        // A loaded profile keeps this PC's warning choice: the checkbox is not reloaded.
+        settings.WarnMissingDevices = warnMissing.Checked;
         settings.Transmission = DrivingControls.Transmissions[transmission.SelectedIndex];
         settings.SteeringLinearity = steeringLinearity.Value;
         settings.ClutchShiftThreshold = clutchShiftThreshold.Value;

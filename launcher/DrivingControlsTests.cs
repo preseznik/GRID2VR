@@ -11,7 +11,7 @@ internal static class DrivingControlsTests
         static void Check(bool condition) { if (!condition) throw new Exception("Driving controls regression failed."); }
         static void Reject(Action action) { try { action(); } catch (IOException) { return; } throw new Exception("Invalid driving controls were accepted."); }
         var root = Path.Combine(fixture, "driving-controls");
-        var initial = DrivingControls.Load(root); Check(!initial.Enabled && initial.Bindings.Count == 0 && initial.ListenAllDevices && initial.Transmission == "game" && initial.SteeringLinearity == 0 && initial.ClutchShiftThreshold == 50);
+        var initial = DrivingControls.Load(root); Check(!initial.Enabled && initial.Bindings.Count == 0 && initial.ListenAllDevices && initial.Transmission == "game" && initial.SteeringLinearity == 0 && initial.ClutchShiftThreshold == 50 && initial.WarnMissingDevices);
         var client = new SessionClient(root);
         Check(client.ExportDrivingControls() is null);
         // A wheel Windows re-registered keeps its bindings; a missing one is reported.
@@ -41,7 +41,19 @@ internal static class DrivingControlsTests
         var preset = new DrivingControls { Enabled = true, Bindings = DrivingControls.XboxPreset() };
         Check(preset.Bindings.All(b => b.DeadZone == 0 && b.Saturation == 1));
         preset.Save(root); var roundtrip = DrivingControls.Load(root);
-        Check(roundtrip.Enabled && roundtrip.Bindings.SequenceEqual(preset.Bindings));
+        Check(roundtrip.Enabled && roundtrip.Bindings.SequenceEqual(preset.Bindings) && roundtrip.WarnMissingDevices);
+        // Don't ask again on the missing-controller warning persists, and only that.
+        roundtrip.WarnMissingDevices = false; roundtrip.Save(root);
+        var quiet = DrivingControls.Load(root); Check(!quiet.WarnMissingDevices && quiet.Enabled && quiet.Bindings.SequenceEqual(preset.Bindings));
+        preset.Save(root); Check(DrivingControls.Load(root).WarnMissingDevices);
+        foreach (string[] names in new[] { new[] { "G29" }, new[] { "G29", "Pedals" } })
+        {
+            var page = MainForm.MissingDevicesPage(names);
+            Check(page.Verification is { Text: "Don't ask again", Checked: false } && page.Buttons.Count == 2 &&
+                page.Buttons[0].Text == "Launch anyway" && page.Buttons[1].Text == "Cancel launch" && page.DefaultButton == page.Buttons[1]);
+            Check(page.Heading!.StartsWith(names.Length == 1 ? "A controller " : "Controllers ", StringComparison.Ordinal) &&
+                page.Text!.StartsWith("Not connected: " + string.Join(", ", names) + ".", StringComparison.Ordinal));
+        }
         var export = client.ExportDrivingControls()!;
         Check(Path.GetDirectoryName(export) == client.Artifacts);
         Check(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XDocument.Load(export), preset.ToXml()));
@@ -173,10 +185,12 @@ internal static class DrivingControlsTests
                 Check(threshold.Enabled == (mode == "hpattern_clutch") && threshold.Value == 65);
             }
             threshold.Value = 50; Check(thresholdValue.Text == "50%");
+            var warnMissing = (CheckBox)form.Controls.Find("DrivingWarnMissing", true).Single();
+            Check(warnMissing.Checked); warnMissing.Checked = false;
             const System.Reflection.BindingFlags privateInstance = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             typeof(DrivingControlsForm).GetMethod("ReadOptions", privateInstance)!.Invoke(form, null);
             var editing = (DrivingControls)typeof(DrivingControlsForm).GetField("settings", privateInstance)!.GetValue(form)!;
-            Check(editing.ClutchShiftThreshold == 50 && editing.Transmission == "hpattern_clutch" && editing.Bindings.SequenceEqual(multi.Bindings));
+            Check(editing.ClutchShiftThreshold == 50 && editing.Transmission == "hpattern_clutch" && editing.Bindings.SequenceEqual(multi.Bindings) && !editing.WarnMissingDevices);
             var list = form.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<ListView>().Single();
             var throttleRows = list.Items.Cast<ListViewItem>().Where(r => r.Text == "Accelerate").ToArray();
             Check(!form.Visible && throttleRows.Length == 4 && throttleRows.All(r => r.Tag is DrivingBinding));
@@ -290,7 +304,7 @@ internal static class DrivingControlsTests
             Check(File.ReadAllBytes(profile).SequenceEqual(savedProfile));
             File.WriteAllText(legacy, JsonSerializer.Serialize(invalid)); Reject(() => DrivingControls.LoadFile(legacy));
         }
-        File.WriteAllText(legacy, "{\"Version\":2,\"Bindings\":[]}"); Check(DrivingControls.LoadFile(legacy) is { Transmission: "game", SteeringLinearity: 0, ClutchShiftThreshold: 50 });
+        File.WriteAllText(legacy, "{\"Version\":2,\"Bindings\":[]}"); Check(DrivingControls.LoadFile(legacy) is { Transmission: "game", SteeringLinearity: 0, ClutchShiftThreshold: 50, WarnMissingDevices: true });
         foreach (var malformed in new[] { "{", "null", "{\"Version\":3}", "{\"Bindings\":null}", "{\"Transmission\":null}", "{\"Transmission\":\"manual\"}",
             "{\"SteeringLinearity\":null}", "{\"SteeringLinearity\":0.5}", "{\"SteeringLinearity\":-11}", "{\"SteeringLinearity\":\"0\"}",
             "{\"ClutchShiftThreshold\":null}", "{\"ClutchShiftThreshold\":50.5}", "{\"ClutchShiftThreshold\":9}", "{\"ClutchShiftThreshold\":101}", "{\"ClutchShiftThreshold\":\"50\"}" })

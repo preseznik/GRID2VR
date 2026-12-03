@@ -38,6 +38,9 @@ internal sealed class DrivingControls
     // "auto" claims the steering-binding device, then an Xbox pad; "keyboard"
     // claims nothing; "xinput_pad" or a DirectInput product GUID names one family.
     public string DirectLaunchDevice { get; set; } = "auto";
+    // The launch warning about a bound controller that is not connected. Its
+    // "Don't ask again" clears this; the Driving controls window sets it again.
+    public bool WarnMissingDevices { get; set; } = true;
     public List<DrivingBinding> Bindings { get; set; } = [];
     internal static readonly string[] Transmissions = ["game", "automatic", "sequential", "hpattern", "hpattern_clutch"];
     public static readonly string[] Actions = ["Steer Left", "Steer Right", "Accelerate", "Brake", "Clutch", "Handbrake",
@@ -94,7 +97,7 @@ internal sealed class DrivingControls
         Validate();
         if (Enabled && Problems() is { Count: > 0 } problems) throw new IOException(string.Join(Environment.NewLine, problems));
         var value = new DrivingControls { Enabled = Enabled, ListenAllDevices = ListenAllDevices, Transmission = Transmission, SteeringLinearity = SteeringLinearity,
-            ClutchShiftThreshold = ClutchShiftThreshold, DirectLaunchDevice = DirectLaunchDevice, Bindings = [.. Bindings] };
+            ClutchShiftThreshold = ClutchShiftThreshold, DirectLaunchDevice = DirectLaunchDevice, WarnMissingDevices = WarnMissingDevices, Bindings = [.. Bindings] };
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
         if (bytes.Length > MaxFileBytes) throw new IOException("Driving controls file is too large.");
         path = Path.GetFullPath(path);

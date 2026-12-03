@@ -60,6 +60,10 @@ internal static class DrivingControlsLayoutTests
                             Check(child.Left >= 0 && child.Top >= 0 && child.Right <= threshold.ClientSize.Width && child.Bottom <= threshold.ClientSize.Height,
                                 "Clutch threshold editor or readout clipped at scaled DPI.");
                         Check(footer.Bottom <= layout.Height && footer.Right <= layout.Width, "Dialog footer escaped the window.");
+                        var warnMissing = layout.Controls.Find("DrivingWarnMissing", true).Single();
+                        Check(warnMissing.Left >= 0 && warnMissing.Right <= warnMissing.Parent!.ClientSize.Width && warnMissing.Bottom <= warnMissing.Parent.ClientSize.Height &&
+                            !warnMissing.Bounds.IntersectsWith(layout.Controls.Find("DrivingDirectLaunchDevice", true).Single().Bounds),
+                            $"Missing-controller warning option clipped or overlapping: {warnMissing.Bounds} at {size.Width}px / {dpi} DPI / modern={modern}.");
                         var save = layout.Controls.Find("DrivingSave", true).Single(); var cancel = layout.Controls.Find("DrivingCancel", true).Single();
                         Check(save.Top == cancel.Top && save.Right <= cancel.Left && save.Parent == cancel.Parent, "Save and Cancel must stay together.");
                         Check(layout.Controls.OfType<ListView>().Single().Height >= 60 * scale,

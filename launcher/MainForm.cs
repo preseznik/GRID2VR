@@ -674,12 +674,32 @@ internal sealed partial class MainForm : LauncherForm
             notice.Text = "Driving controls now use " + string.Join(", ", retargeted) + ": Windows re-registered it since your bindings were made.";
         }
         if (missing.Count == 0) return true;
-        // Named buttons: the choice is launching without the controller or stopping to connect it.
-        var launchAnyway = new TaskDialogButton("Launch anyway");
-        var cancel = new TaskDialogButton("Cancel launch");
         var names = missing.Distinct().ToList();
+        if (!controls.WarnMissingDevices)
+        {
+            notice.Text = "Not connected: " + string.Join(", ", names) + ". Launching without " + (names.Count == 1 ? "it" : "them") +
+                "; Driving controls can turn this warning back on.";
+            return true;
+        }
+        var page = MissingDevicesPage(names);
+        if (TaskDialog.ShowDialog(this, page) != page.Buttons[0])
+        {
+            notice.Text = "Launch cancelled. Connect the controller, then launch again.";
+            return false;
+        }
+        if (!page.Verification!.Checked) return true;
+        controls.WarnMissingDevices = false;
+        try { controls.Save(client.Root); notice.Text = "This warning is off now. Driving controls can turn it back on."; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "Don't ask again was not saved: " + error.Message; }
+        return true;
+    }
+    // Named buttons: the choice is launching without the controller or stopping to connect it.
+    // Don't ask again is kept only with Launch anyway; a cancelled launch asks again next time.
+    internal static TaskDialogPage MissingDevicesPage(IReadOnlyList<string> names)
+    {
         var one = names.Count == 1;
-        var answer = TaskDialog.ShowDialog(this, new TaskDialogPage
+        var cancel = new TaskDialogButton("Cancel launch");
+        return new TaskDialogPage
         {
             Caption = "Driving controls",
             Heading = one ? "A controller from Driving controls is not connected" : "Controllers from Driving controls are not connected",
@@ -687,12 +707,10 @@ internal sealed partial class MainForm : LauncherForm
                 (one ? "If you launch anyway, its bindings and force feedback will not work in this session. To use it, cancel, connect it, then launch again."
                      : "If you launch anyway, their bindings and force feedback will not work in this session. To use them, cancel, connect them, then launch again."),
             Icon = TaskDialogIcon.Warning,
-            Buttons = { launchAnyway, cancel },
+            Buttons = { new TaskDialogButton("Launch anyway"), cancel },
             DefaultButton = cancel,
-        });
-        if (answer == launchAnyway) return true;
-        notice.Text = "Launch cancelled. Connect the controller, then launch again.";
-        return false;
+            Verification = new TaskDialogVerificationCheckBox("Don't ask again"),
+        };
     }
 
     private async Task Launch(bool inVr)

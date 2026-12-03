@@ -4,6 +4,8 @@
 
 - **VR with Advanced lighting off.** With **Advanced lighting** off and **Soft ambient occlusion** on, the race could stay on the monitor instead of starting in VR. It now starts in VR.
 
+- **Don't ask again for a disconnected controller.** The warning that a controller from **Driving controls** is not connected now has a **Don't ask again** box. Tick it and choose **Launch anyway**, and later launches go ahead without asking. To get the warning back, turn on **Warn at launch when a bound controller is not connected** in **Driving controls**.
+
 # GRID2VR 0.2.28 — Experimental
 
 - **VR with SteamVR 2.19.** With SteamVR 2.19, the game could stay on the monitor instead of starting in VR (reported with a Pico Neo 3 and a PSVR2). SteamVR can suggest a different picture size to the game than to the launcher's headset check, and GRID2VR refused VR when the two differed. VR now starts at the size the launcher set up.
