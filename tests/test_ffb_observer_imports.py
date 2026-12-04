@@ -44,6 +44,8 @@ while True:
 # XInputGetState (2) and XInputSetState (3) are ordinal imports from XINPUT1_3.
 assert imports['xinput1_3.dll'] == [('ordinal', 3), ('ordinal', 4), ('ordinal', 2)], imports['xinput1_3.dll']
 assert imports['dinput8.dll'] == [('name', 'DirectInput8Create')]
+# Controller rumble reads the motion telemetry through WS2_32 sendto (ordinal 20).
+assert ('ordinal', 20) in imports['ws2_32.dll'] and ('name', 'sendto') not in imports['ws2_32.dll'], imports['ws2_32.dll']
 # AttachEarly's fingerprint: SizeOfImage and the DirectInput8Create IAT slot RVA.
 image_size = struct.unpack_from('<I', data, optional + 56)[0]
 at = offset(struct.unpack_from('<I', data, optional + 104)[0])
@@ -56,4 +58,4 @@ while True:
         slot = first
     at += 20
 assert (image_size, slot) == (0x100e000, 0xb16070), (hex(image_size), slot and hex(slot))
-print('PASS: exact PE imports XINPUT1_3 ordinals 2/3 and dinput8!DirectInput8Create for the observer; no execution')
+print('PASS: exact PE imports XINPUT1_3 ordinals 2/3, WS2_32 ordinal 20 and dinput8!DirectInput8Create for the observer; no execution')

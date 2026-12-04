@@ -53,6 +53,15 @@ internal sealed record Choices(string Car = "pag", string Track = "p2p/okutama/r
     public int ForceFeedbackStrength { get; init; } = 100;
     public int ForceFeedbackWeight { get; init; } = 100;
     public int ForceFeedbackEffects { get; init; } = 100;
+    // Controller rumble (ControllerRumblePanel, src/controller_rumble.h): the strength of GRID 2's own
+    // Xbox controller rumble (100% is the game's own), and engine and braking rumble from its motion telemetry.
+    public const int MinControllerRumble = 100, MaxControllerRumble = 400, ControllerRumbleStep = 10, RumbleEffectStep = 5;
+    public const int DefaultControllerRumble = 300, DefaultRumbleEngine = 40, DefaultRumbleBraking = 60;
+    public int ControllerRumble { get; init; } = DefaultControllerRumble;
+    public int RumbleEngine { get; init; } = DefaultRumbleEngine;
+    public int RumbleBraking { get; init; } = DefaultRumbleBraking;
+    internal static bool ValidControllerRumble(int value) => value is >= MinControllerRumble and <= MaxControllerRumble && value % ControllerRumbleStep == 0;
+    internal static bool ValidRumbleEffect(int value) => value is >= 0 and <= 100 && value % RumbleEffectStep == 0;
     // CUSTOM tracks (Launcher tab): Practice and Race use CustomTrack instead of Track.
     public bool CustomTracks { get; init; }
     public string CustomTrack { get; init; } = "circuits/g2vr_nordschleife/route_0";
@@ -115,6 +124,8 @@ internal sealed class SessionClient(string root)
         if (value.ChaseMouseSensitivity is < 25 or > 300 || value.ChaseStickSensitivity is < 25 or > 300) throw new ArgumentException("Choose chase-camera sensitivity between 25% and 300%.");
         if (value.ForceFeedbackStrength is < 0 or > 100 || value.ForceFeedbackWeight is < 1 or > 100 || value.ForceFeedbackEffects is < 0 or > 100)
             throw new ArgumentException("Choose force feedback strength and vibration between 0% and 100%, and wheel weight between 1% and 100%.");
+        if (!Choices.ValidControllerRumble(value.ControllerRumble) || !Choices.ValidRumbleEffect(value.RumbleEngine) || !Choices.ValidRumbleEffect(value.RumbleBraking))
+            throw new ArgumentException("Choose controller rumble between 100% and 400% in 10% steps, and engine and braking rumble between 0% and 100% in 5% steps.");
         value.Graphics.Validate();
         if (value.RecenterDevice is not null) DeviceRecenter.Validate(value.RecenterDevice);
     }
@@ -140,6 +151,10 @@ internal sealed class SessionClient(string root)
             if (legacy.Value.ValueKind == JsonValueKind.String)
                 value = value with { CockpitTextures = legacy.Value.GetString() == "Replace" ? "Replace" : "Off" };
         }
+        // An invalid rumble value falls back to its default instead of discarding every setting.
+        if (!Choices.ValidControllerRumble(value.ControllerRumble)) value = value with { ControllerRumble = Choices.DefaultControllerRumble };
+        if (!Choices.ValidRumbleEffect(value.RumbleEngine)) value = value with { RumbleEngine = Choices.DefaultRumbleEngine };
+        if (!Choices.ValidRumbleEffect(value.RumbleBraking)) value = value with { RumbleBraking = Choices.DefaultRumbleBraking };
         Validate(value);
         return value;
     }
@@ -304,6 +319,13 @@ internal sealed class SessionClient(string root)
         {
             command.ArgumentList.Add("-ForceFeedback");
             command.ArgumentList.Add(string.Join(',', new[] { value.ForceFeedbackStrength, value.ForceFeedbackWeight, value.ForceFeedbackEffects }
+                .Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        }
+        // Only when it differs from off: 100% strength, no engine and no braking rumble.
+        if (value.ControllerRumble != Choices.MinControllerRumble || value.RumbleEngine > 0 || value.RumbleBraking > 0)
+        {
+            command.ArgumentList.Add("-Rumble");
+            command.ArgumentList.Add(string.Join(',', new[] { value.ControllerRumble, value.RumbleEngine, value.RumbleBraking }
                 .Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         }
         if (value.SkipIntro) command.ArgumentList.Add("-SkipIntro");

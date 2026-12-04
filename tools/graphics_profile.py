@@ -15,13 +15,57 @@ DETAIL = {'medium': '1.0', 'high': '1.25', 'ultra': '1.5'}
 CROWD = {'off': '0', 'low': '0', 'medium': '1', 'high': '2', 'ultra': '3'}
 FILTERING = {'off': ('1', '1'), 'low': ('1', '2'), 'high': ('1', '8'), 'ultra': ('4', '16')}
 MAX_RECEIPT_BYTES = 32768
+# Controller rumble's engine and braking come from GRID 2's motion telemetry (<motion extradata="3">,
+# one UDP packet per frame). The session port is kept on this PC by the renderer; 20777 is the
+# usual SimHub/D-BOX port, so it is never used for the session.
+MOTION_ATTRIBUTES = ('enabled', 'ip', 'port', 'delay', 'extradata')
+SESSION_MOTION_PORT = 20799
+SESSION_MOTION = dict(enabled='true', ip='127.0.0.1', port=str(SESSION_MOTION_PORT), delay='1', extradata='3')
+MAX_PLAYER_SETTINGS_BYTES = 65536
+
+
+def motion_plan(player):
+    """Choose the session's <motion> from the player's own hardware settings bytes (None: no file).
+
+    Off, missing, the D-BOX default, unreadable, or a copy left by an earlier session: the session
+    sends extradata 3 to 127.0.0.1:20799 ("session"). The player's own UDP telemetry is kept as it is:
+    with extradata 3 the renderer reads it on its way out ("own"); below 3 there is no engine or
+    braking rumble ("none")."""
+    def session(reason):
+        return dict(mode='session', port=SESSION_MOTION_PORT, attributes=dict(SESSION_MOTION), reason=reason)
+    if player is None:
+        return session('no hardware settings file')
+    try:
+        if len(player) > MAX_PLAYER_SETTINGS_BYTES:
+            raise ValueError('oversized')
+        node = ET.fromstring(player).find('motion')
+    except (ValueError, ET.ParseError):
+        return session('hardware settings unreadable')
+    if node is None:
+        return session('no motion setting')
+    values = {key: node.get(key, '').strip() for key in MOTION_ATTRIBUTES}
+    if values['enabled'].lower() != 'true':
+        return session('motion telemetry off')
+    if values['ip'].lower() in ('', 'dbox'):
+        return session('motion telemetry set to D-BOX (the game default)')
+    if values == SESSION_MOTION:
+        return session('left from an earlier session')
+    attributes = {key: node.get(key) for key in MOTION_ATTRIBUTES if node.get(key) is not None}
+    port = int(values['port']) if values['port'].isdigit() and len(values['port']) <= 5 else 0
+    extradata = int(values['extradata']) if values['extradata'].isdigit() and len(values['extradata']) <= 3 else 0
+    if not 1 <= port <= 65535:
+        return dict(mode='none', port=0, attributes=attributes, reason='your motion telemetry has no valid port')
+    if extradata < 3:
+        return dict(mode='none', port=port, attributes=attributes,
+                    reason='your motion telemetry sends extradata %d; engine and braking rumble need extradata 3' % extradata)
+    return dict(mode='own', port=port, attributes=attributes, reason='your motion telemetry, read and still sent')
 
 
 def prepare(output, mode='VR', render_scale=100, desktop_vsync=1, desktop_msaa='off',
             tree_detail='ultra', object_detail='ultra', crowd_detail='ultra', texture_filtering='ultra',
             source=Path(__file__).with_name('practice-settings.xml'),
             game_root=None, vr_msaa='off', scene_width=0, scene_height=0,
-            quality_base64=''):
+            quality_base64='', rumble_telemetry_from=None):
     if any(type(value) is not str for value in (mode, desktop_msaa, vr_msaa, tree_detail, object_detail,
                                                crowd_detail, texture_filtering)):
         raise ValueError('Unsupported graphics choice')
@@ -90,6 +134,26 @@ def prepare(output, mode='VR', render_scale=100, desktop_vsync=1, desktop_msaa='
         for target, value in choice['attributes'].items():
             path, attribute = target.split('@')
             change(path, **{attribute: value})
+    telemetry = None
+    if rumble_telemetry_from is not None:
+        # The player's own file, read only, before the session replaces it.
+        player_path = plain_path(rumble_telemetry_from)
+        try:
+            with player_path.open('rb') as stream:
+                player = stream.read(MAX_PLAYER_SETTINGS_BYTES + 1)
+        except FileNotFoundError:
+            player = None
+        plan = motion_plan(player)
+        node = root.find('motion')
+        if node is None or any(key not in node.attrib for key in MOTION_ATTRIBUTES):
+            raise ValueError('Baseline is missing motion')
+        for key, value in plan['attributes'].items():
+            if node.get(key) != value:
+                # The player's own address stays out of receipts and logs.
+                shown = value if key != 'ip' or plan['mode'] == 'session' else 'yours'
+                changes.append(dict(path='motion', attribute=key, before=node.get(key), after=shown))
+                node.set(key, value)
+        telemetry = dict(mode=plan['mode'], port=plan['port'], reason=plan['reason'])
     # Preserve the exact accepted profile bytes when all effective settings match.
     payload = ET.tostring(root, encoding='utf-8', xml_declaration=True) + b'\n' if changes else original
     receipt = dict(schema=1, configuration=str(output), sha256=hashlib.sha256(payload).hexdigest(),
@@ -97,6 +161,8 @@ def prepare(output, mode='VR', render_scale=100, desktop_vsync=1, desktop_msaa='
                 catalogSha256=catalog_sha256, qualityChoices=choices,
                 resolution=dict(root.find('graphics_card/resolution').attrib),
                 installed=False, limits='Configuration preparation only; non-default graphics require game/headset acceptance.')
+    if telemetry is not None:
+        receipt['rumbleTelemetry'] = telemetry
     if len(json.dumps(receipt, indent=2).encode('utf-8')) > MAX_RECEIPT_BYTES:
         raise ValueError('Oversized graphics receipt')
     with output.open('xb') as stream:
@@ -120,6 +186,8 @@ def main():
     parser.add_argument('--crowd-detail', choices=CROWD, default='ultra')
     parser.add_argument('--texture-filtering', choices=FILTERING, default='ultra')
     parser.add_argument('--quality-base64', default='')
+    parser.add_argument('--rumble-telemetry-from', type=Path,
+                        help="the player's hardware_settings_config.xml: stage <motion> for engine and braking rumble")
     try:
         result = prepare(**vars(parser.parse_args()))
     except (ValueError, OSError, ET.ParseError) as error:

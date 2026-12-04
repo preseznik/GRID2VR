@@ -42,6 +42,8 @@ param(
     [ValidateSet(0,1)][int]$ChaseHorizontalOnly=0,
     [string]$DrivingControls='',
     [ValidatePattern('^$|^\d{1,3},\d{1,3},\d{1,3}$')][string]$ForceFeedback='',
+    # Controller rumble: strength (100-400), engine and braking (0-100) percent.
+    [ValidatePattern('^$|^\d{3},\d{1,3},\d{1,3}$')][string]$Rumble='',
     [string]$DeviceClaim='',
     [ValidateSet('Off','HeadOnly','HideDriver')][string]$CockpitS2000='Off',
     [ValidateSet('Off','HeadOnly','HideDriver')][string]$CockpitMode='Off',
@@ -148,6 +150,11 @@ try {
     $receipt.hideLensDust=($Mode -eq 'VR' -and [bool]$HideLensDust)
     $receipt.rearMirrors=($Mode -eq 'VR' -and [bool]$RearMirrors -and [bool]$NativeLeftEye)
     $receipt.forceFeedback=if($ForceFeedback){$ForceFeedback}else{$null}
+    $rumbleValues=@()
+    if($Rumble) {
+        $rumbleValues=@($Rumble.Split(',') | ForEach-Object { [int]$_ })
+        if($rumbleValues[0] -lt 100 -or $rumbleValues[0] -gt 400 -or $rumbleValues[1] -gt 100 -or $rumbleValues[2] -gt 100) { throw 'Controller rumble settings are out of range.' }
+    }
     $receipt.vrReplayCameras=[bool]$VrReplayCameras
     $receipt.vrGarageMenus=[bool]$VrGarageMenus
     $receipt.nativeLeftEye=($Mode -eq 'VR' -and [bool]$NativeLeftEye)
@@ -204,10 +211,33 @@ try {
     Write-UserSessionStatus $root $receipt
     $qualityArguments=@()
     if($GraphicsQualityBase64) { $qualityArguments=@('--quality-base64',$GraphicsQualityBase64) }
+    # Engine and braking rumble read GRID 2's motion telemetry: the player's own <motion>, as it is
+    # now, decides whether the session sends it to its own port or keeps the player's.
+    if($rumbleValues.Count -and ($rumbleValues[1] -or $rumbleValues[2])) {
+        $playerSettings=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\GRID 2\hardwaresettings\hardware_settings_config.xml'
+        Assert-HardwareSettingsPath $playerSettings | Out-Null
+        $qualityArguments+=@('--rumble-telemetry-from',$playerSettings)
+    }
     $graphics=& $python (Join-Path $PSScriptRoot 'graphics_profile.py') --output $hardware --game-root (Get-Grid2GameRoot $root) --mode $Mode --render-scale $RenderScale --desktop-vsync $DesktopVSync --desktop-msaa $DesktopMsaa --vr-msaa $VrMsaa --tree-detail $TreeDetail --object-detail $ObjectDetail --crowd-detail $CrowdDetail --texture-filtering $TextureFiltering @sceneArguments @qualityArguments
     if($LASTEXITCODE) { throw 'Graphics profile could not be prepared; nothing deployed.' }
     $receipt.graphics=$graphics | ConvertFrom-Json
     $graphics | Set-Content -LiteralPath (Join-Path $selection 'graphics-profile.json') -Encoding utf8
+    $rumbleRequest=''
+    if($rumbleValues.Count) {
+        $telemetry=$receipt.graphics.rumbleTelemetry
+        $receipt.rumble=[ordered]@{strength=$rumbleValues[0];engine=$rumbleValues[1];braking=$rumbleValues[2];telemetry=$null;port=$null;note=$null}
+        if($telemetry -and $telemetry.mode -in @('session','own')) {
+            $rumbleRequest=($rumbleValues -join ',')+",$($telemetry.port),$($telemetry.mode)"
+            $receipt.rumble.telemetry=$telemetry.mode; $receipt.rumble.port=$telemetry.port
+        } else {
+            $rumbleRequest="$($rumbleValues[0]),0,0"
+            if($telemetry) {
+                $receipt.rumble.telemetry='none'
+                $receipt.rumble.note="No engine or braking rumble: $($telemetry.reason)."
+                [IO.File]::AppendAllText($log,"Controller rumble: $($receipt.rumble.note)"+[Environment]::NewLine)
+            }
+        }
+    }
     $parameters=@{Mode=$(if($Preflight){'Preflight'}elseif($Mode -eq 'VR'){'Headset'}else{'Desktop'});XrRuntime=$XrRuntime;
         RunLogDirectory=$runLogs;RuntimeSession=$true;UntilExit=$true;BackgroundPlay='Suppress';RecenterKey=$RecenterKey;RecenterModifiers=$RecenterModifiers;
         # Request early; the native owner waits for its live renderer, camera,
@@ -248,6 +278,7 @@ try {
     $parameters.HideLensDust=[bool]$HideLensDust
     $parameters.RearMirrors=[bool]$RearMirrors
     $parameters.ForceFeedback=$ForceFeedback
+    $parameters.Rumble=$rumbleRequest
     $parameters.CockpitTextures=$CockpitTextures
     if($Mode -eq 'VR') { $parameters.RecenterDeviceBase64=$RecenterDeviceBase64; $parameters.RecenterTilt=[bool]$RecenterTilt }
     $parameters.CareerProfile=$career.id

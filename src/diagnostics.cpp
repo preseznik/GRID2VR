@@ -199,7 +199,8 @@ void Log(const char* format, ...) {
     va_list args; va_start(args,format); vsnprintf_s(line,sizeof(line),_TRUNCATE,format,args); va_end(args);
     if (runtimeSession && !diagnosticLogging && !strstr(line,"session ") && !strstr(line,"refused") &&
         !strstr(line,"failed") && !strstr(line,"initialized") && !strstr(line,"requested") &&
-        !strstr(line,"configured") && !strstr(line,"shortcut") && !strstr(line,"CreateSwapChain") && !strstr(line,"ResizeBuffers")) return;
+        !strstr(line,"configured") && !strstr(line,"shortcut") && !strstr(line,"CreateSwapChain") && !strstr(line,"ResizeBuffers") &&
+        strncmp(line,"Rumble",6)) return;
     std::lock_guard lock(logMutex);
     static BoundedLog file(output/L"trace.log",runtimeSession?sessionLogSegmentBytes:0);
     file << GetTickCount64() << " tid=" << GetCurrentThreadId() << ' ' << line << '\n';
@@ -798,6 +799,12 @@ HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* chain,UINT sync,UINT flags) {
                 forcefeedback::Settings settings;
                 if(forcefeedback::ReadRequest(request,settings))ffbobserver::ConfigureShaping(settings);
                 else Log("force feedback request refused");
+            }
+            // Launcher Controller rumble: strength, and engine and braking from motion telemetry.
+            if(std::ifstream request(output/L"rumble.request");request) {
+                rumble::Settings settings;
+                if(rumble::ReadRequest(request,settings))ffbobserver::ConfigureRumble(settings,Log,diagnosticLogging);
+                else Log("Rumble request refused");
             }
             // Flashback monitor sampling for every launch mode; in -benchmarkAttract
             // (direct) launches the benchmark mode word is cleared only while racing.

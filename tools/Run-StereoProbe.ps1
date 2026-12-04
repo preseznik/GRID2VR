@@ -28,6 +28,8 @@ param(
     [ValidateSet(0,1)][int]$ChaseHorizontalOnly=0,
     [string]$DrivingControls='',
     [ValidatePattern('^$|^\d{1,3},\d{1,3},\d{1,3}$')][string]$ForceFeedback='',
+    # Controller rumble: STRENGTH,ENGINE,BRAKE[,PORT,session|own] (Start-UserSession decides the telemetry).
+    [ValidatePattern('^$|^\d{3},\d{1,3},\d{1,3}(,\d{1,5},(session|own))?$')][string]$Rumble='',
     [string]$DeviceClaim='',
     [ValidateSet('Off','HeadOnly','HideDriver')][string]$CockpitS2000='Off',
     [ValidateSet('Off','HeadOnly','HideDriver')][string]$CockpitMode='Off',
@@ -251,6 +253,7 @@ $preflight.hideImpactGlitch=($Mode -eq 'Headset' -and !$NativeImpactEffect)
 $preflight.hideLensDust=($Mode -eq 'Headset' -and [bool]$HideLensDust)
 $preflight.rearMirrors=($Mode -eq 'Headset' -and [bool]$RearMirrors)
 $preflight.forceFeedback=if($ForceFeedback){$ForceFeedback}else{$null}
+$preflight.rumble=if($Rumble){$Rumble}else{$null}
 $preflight.exposureAudit=[bool]$ExposureAudit
 $preflight.cockpitAssets=$cockpitAssets
 $preflight.skipIntro=[bool]$SkipIntro
@@ -395,7 +398,7 @@ try {
         SessionDirectory=$SessionDirectory;NormalLaunch=[bool]$NormalLaunch;OnlineLaunch=[bool]$OnlineLaunch;HeadMotion=[bool]$HeadMotion
         NativeCockpitExposure=[bool]$NativeCockpitExposure;NativeImpactEffect=[bool]$NativeImpactEffect;HideLensDust=[bool]$HideLensDust;RearMirrors=[bool]$RearMirrors
         RuntimeSession=[bool]$RuntimeSession
-        SkipIntro=[bool]$SkipIntro;RemoveCinemaMatte=[bool]$RemoveCinemaMatte;DiagnosticLogging=[bool]$DiagnosticLogging;MsaaAudit=[bool]$MsaaAudit;ExposureAudit=[bool]$ExposureAudit;DrivingControls=$DrivingControls;ForceFeedback=$ForceFeedback;DeviceClaim=$DeviceClaim;CockpitS2000=$CockpitS2000;CockpitMode=$CockpitMode
+        SkipIntro=[bool]$SkipIntro;RemoveCinemaMatte=[bool]$RemoveCinemaMatte;DiagnosticLogging=[bool]$DiagnosticLogging;MsaaAudit=[bool]$MsaaAudit;ExposureAudit=[bool]$ExposureAudit;DrivingControls=$DrivingControls;ForceFeedback=$ForceFeedback;Rumble=$Rumble;DeviceClaim=$DeviceClaim;CockpitS2000=$CockpitS2000;CockpitMode=$CockpitMode
         HudDistance=$HudDistance;HudFollowView=$HudFollowView;HudHiddenElements=$HudHiddenElements;PerformanceDisplay=[bool]$PerformanceDisplay;PerformanceFollowView=$PerformanceFollowView
         VrReplayCameras=$VrReplayCameras;VrGarageMenus=$VrGarageMenus;FrontendSceneAudit=[bool]$FrontendSceneAudit
         SceneWidth=$sceneWidth;SceneHeight=$sceneHeight
@@ -422,7 +425,7 @@ try {
     if($PlayerControlOnly) {
         $parameters=@{
             RuntimeSession=$true;PlayerControlProbe=$PlayerControlProbe;PlayerControlOnly=$true
-            SkipIntro=[bool]$SkipIntro;DiagnosticLogging=[bool]$DiagnosticLogging;DrivingControls=$DrivingControls;ForceFeedback=$ForceFeedback;DeviceClaim=$DeviceClaim;CockpitS2000=$CockpitS2000
+            SkipIntro=[bool]$SkipIntro;DiagnosticLogging=[bool]$DiagnosticLogging;DrivingControls=$DrivingControls;ForceFeedback=$ForceFeedback;Rumble=$Rumble;DeviceClaim=$DeviceClaim;CockpitS2000=$CockpitS2000
             CockpitMode=$CockpitMode;DesktopSeatPosition=$DesktopSeatPosition;DesktopCockpitFov=$DesktopCockpitFov
             RecenterKey=$RecenterKey;RecenterModifiers=$RecenterModifiers
             UntilExit=[bool]$UntilExit

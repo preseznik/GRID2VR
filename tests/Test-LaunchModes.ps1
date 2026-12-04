@@ -54,6 +54,8 @@ if($desktopCall.Count -ne 1) { throw 'Missing Desktop diagnostic call.' }
 foreach($call in $diagnosticCalls) {
     $entry=@($call.KeyValuePairs | Where-Object { $_.Item1.Extent.Text -eq 'ForceFeedback' })
     if($entry.Count -ne 1 -or $entry[0].Item2.Extent.Text -ne '$ForceFeedback' -or 'ForceFeedback' -notin $forwarded) { throw 'Force feedback settings lost in a VR or Desktop session chain.' }
+    $entry=@($call.KeyValuePairs | Where-Object { $_.Item1.Extent.Text -eq 'Rumble' })
+    if($entry.Count -ne 1 -or $entry[0].Item2.Extent.Text -ne '$Rumble' -or 'Rumble' -notin $forwarded) { throw 'Controller rumble settings lost in a VR or Desktop session chain.' }
 }
 foreach($name in @('CockpitMode','DesktopSeatPosition','DesktopCockpitFov')) {
     $entry=@($desktopCall[0].KeyValuePairs | Where-Object { $_.Item1.Extent.Text -eq $name })
@@ -394,6 +396,38 @@ try {
     foreach($bad in @('100,0,50','101,50,50','100,50,101')) {
         $refused=$false; try { & { $RuntimeSession=$true;$ForceFeedback=$bad; . $ffbStatement } } catch { $refused=$true }
         if(!$refused -or (Test-Path -LiteralPath $ffbRequest)) { throw "Force feedback accepted out-of-range settings: $bad" }
+    }
+    # Launcher Controller rumble reaches every runtime mode; engine and braking only with a telemetry port.
+    $rumbleStatement=Find-TestStatement $diagnostic "'rumble.request'"
+    $rumbleRequest=Join-Path $run 'rumble.request'
+    foreach($case in @(@{runtime=$true;value='300,40,60,20799,session';expected='300 40 60 20799 session'},@{runtime=$true;value='250,0,60,20777,own';expected='250 0 60 20777 own'},
+        @{runtime=$true;value='300,0,0';expected='300 0 0'},@{runtime=$true;value='';expected=$null},@{runtime=$false;value='300,40,60,20799,session';expected=$null})) {
+        & { $RuntimeSession=$case.runtime;$Rumble=$case.value; . $rumbleStatement }
+        $written=if(Test-Path -LiteralPath $rumbleRequest){[IO.File]::ReadAllText($rumbleRequest)}else{$null}
+        if($written -cne $case.expected) { throw "Controller rumble request routing changed: '$($case.value)' runtime=$($case.runtime) wrote '$written'" }
+        if(Test-Path -LiteralPath $rumbleRequest) { Remove-Item -LiteralPath $rumbleRequest }
+    }
+    foreach($bad in @('099,0,0','401,0,0','300,101,0','300,0,101','300,40,60','300,40,60,0,session','300,40,60,70000,own')) {
+        $refused=$false; try { & { $RuntimeSession=$true;$Rumble=$bad; . $rumbleStatement } } catch { $refused=$true }
+        if(!$refused -or (Test-Path -LiteralPath $rumbleRequest)) { throw "Controller rumble accepted invalid settings: $bad" }
+    }
+    # Start-UserSession: the motion staging decides the telemetry part; with none, the strength alone.
+    $rumbleChoice=$start.Find({param($node) $node -is [Management.Automation.Language.IfStatementAst] -and $node.Extent.Text.StartsWith('if($rumbleValues.Count) {')},$true)
+    if(!$rumbleChoice) { throw 'Missing controller rumble telemetry decision.' }
+    $rumbleChoice=[scriptblock]::Create($rumbleChoice.Extent.Text)
+    $rumbleLog=Join-Path $run 'user-session-rumble.log'
+    foreach($case in @(@{values=@(300,40,60);telemetry=[pscustomobject]@{mode='session';port=20799;reason='D-BOX'};expected='300,40,60,20799,session';note=$null},
+        @{values=@(300,40,60);telemetry=[pscustomobject]@{mode='own';port=20777;reason='yours'};expected='300,40,60,20777,own';note=$null},
+        @{values=@(300,40,60);telemetry=[pscustomobject]@{mode='none';port=20800;reason='your motion telemetry sends extradata 0; engine and braking rumble need extradata 3'};expected='300,0,0';
+          note='No engine or braking rumble: your motion telemetry sends extradata 0; engine and braking rumble need extradata 3.'},
+        @{values=@(250,0,0);telemetry=$null;expected='250,0,0';note=$null},@{values=@();telemetry=$null;expected='';note=$null})) {
+        $result=& { $rumbleValues=$case.values;$rumbleRequest='';$log=$rumbleLog;$receipt=@{graphics=[pscustomobject]@{rumbleTelemetry=$case.telemetry}}
+            . $rumbleChoice; @{request=$rumbleRequest;receipt=$receipt} }
+        if($result.request -cne $case.expected) { throw "Controller rumble session decision changed: '$($result.request)'" }
+        $note=if($result.receipt.rumble){$result.receipt.rumble.note}else{$null}
+        if($note -cne $case.note -or (Test-Path -LiteralPath $rumbleLog) -ne [bool]$case.note) { throw "Controller rumble session note changed: '$note'" }
+        if($case.note -and [IO.File]::ReadAllText($rumbleLog) -cne "Controller rumble: $($case.note)$([Environment]::NewLine)") { throw 'Controller rumble note missing from the session log.' }
+        if(Test-Path -LiteralPath $rumbleLog) { Remove-Item -LiteralPath $rumbleLog }
     }
     . (Join-Path $root 'tools/Launch-Backend.ps1')
     function Get-Grid2SteamRoot { return 'C:\Fixture Steam' }

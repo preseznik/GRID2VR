@@ -366,6 +366,7 @@ internal static class SelfTests
             DrivingControlsTests.Run(fixture, root);
             ChaseCameraTests.Run(root, client);
             ForceFeedbackTests.Run(root, client);
+            ControllerRumbleTests.Run(root, client);
             ResponsiveLayoutTests.Run(root, client);
             SectionCollapseTests.Run(client);
             NewFeaturesTests.Run(root, client);

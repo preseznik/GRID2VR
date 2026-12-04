@@ -1,3 +1,5 @@
+// sendto's types only; nothing from ws2_32 is linked or called directly.
+#include <winsock2.h>
 #include "ffb_observer.h"
 #include "guarded_hooks.h"
 #include "pe_imports.h"
@@ -18,8 +20,9 @@
 
 namespace grid2vr::ffbobserver {
 namespace {
-// GRID 2 imports XINPUT1_3 by ordinal: 2 XInputGetState, 3 XInputSetState.
-constexpr WORD GetStateOrdinal=2,SetStateOrdinal=3;
+// GRID 2 imports XINPUT1_3 by ordinal: 2 XInputGetState, 3 XInputSetState;
+// and WS2_32 by ordinal: 20 sendto (motion telemetry, controller rumble).
+constexpr WORD GetStateOrdinal=2,SetStateOrdinal=3,SendToOrdinal=20;
 // IDirectInputDevice8 / IDirectInputEffect vtable slots.
 constexpr size_t AcquireSlot=7,CooperativeSlot=13,CreateEffectSlot=18,SendCommandSlot=22;
 constexpr size_t SetParametersSlot=6,StartSlot=7,DownloadSlot=10;
@@ -106,25 +109,68 @@ void Measure(size_t kind,LPCDIEFFECT effect,DWORD flags) {
     Peak(stats.peakMagnitude,magnitude);
 }
 
-DWORD WINAPI ObservedSet(DWORD index,XINPUT_VIBRATION* vibration) {
-    const auto result=originalSet(index,vibration);
-    if(!stopped) {
-        ++setCalls;
-        if(index<setByIndex.size())++setByIndex[index];else ++setOther;
-        if(result!=ERROR_SUCCESS)++setFailures;
-        lastSetResult=result;
-        XINPUT_VIBRATION value{};
-        if(vibration && ReadMemory(vibration,&value,sizeof(value))) {
-            if(value.wLeftMotorSpeed || value.wRightMotorSpeed)++setNonzero;
-            Peak(peakLeft,value.wLeftMotorSpeed);Peak(peakRight,value.wRightMotorSpeed);
-        }
+// Launcher Controller rumble: configured once (ConfigureRumble), then published by rumbleActive.
+rumble::Mixer mixer;
+rumble::Settings rumbleSettings;
+std::atomic<bool> rumbleActive{};
+LogFunction rumbleLog{};bool rumbleSamples{};
+using SendTo=int (WSAAPI*)(SOCKET,const char*,int,int,const sockaddr*,int);
+SendTo originalSendTo{};void** sendSlot{};
+std::atomic<uint32_t> sendToCalls{},telemetrySends{},telemetryKept{};
+
+void CountSet(DWORD index,const XINPUT_VIBRATION* value,DWORD result) {
+    if(stopped)return;
+    ++setCalls;
+    if(index<setByIndex.size())++setByIndex[index];else ++setOther;
+    if(result!=ERROR_SUCCESS)++setFailures;
+    lastSetResult=result;
+    if(value) {
+        if(value->wLeftMotorSpeed || value->wRightMotorSpeed)++setNonzero;
+        Peak(peakLeft,value->wLeftMotorSpeed);Peak(peakRight,value->wRightMotorSpeed);
     }
+}
+// The counters and the log keep the game's own values; the rumble goes out on a private copy.
+DWORD WINAPI ObservedSet(DWORD index,XINPUT_VIBRATION* vibration) {
+    XINPUT_VIBRATION game{};
+    const bool read=vibration && ReadMemory(vibration,&game,sizeof(game));
+    if(!read || stopped || !rumbleActive.load(std::memory_order_acquire)) {
+        const auto result=originalSet(index,vibration);
+        CountSet(index,read?&game:nullptr,result);
+        return result;
+    }
+    const auto now=GetTickCount64();
+    rumble::Extra extra{};
+    XINPUT_VIBRATION sent=mixer.Shape(index,game,now,extra);
+    const auto result=originalSet(index,&sent);
+    CountSet(index,&game,result);
+    mixer.Sent(index,game,sent,extra,result,now);
     return result;
 }
 DWORD WINAPI ObservedGet(DWORD index,XINPUT_STATE* state) {
     const auto result=originalGet(index,state);
-    if(!stopped) {++getCalls;getConnected+=result==ERROR_SUCCESS;}
+    if(!stopped) {
+        ++getCalls;getConnected+=result==ERROR_SUCCESS;
+        XINPUT_STATE value{};
+        if(result==ERROR_SUCCESS && state && rumbleActive.load(std::memory_order_acquire) && mixer.Telemetry() &&
+           ReadMemory(state,&value,sizeof(value))) mixer.Input(index,value.Gamepad,GetTickCount64());
+    }
     return result;
+}
+// Only IPv4 datagrams to the telemetry port are read; a session port's never leave this PC.
+int WSAAPI ObservedSendTo(SOCKET socket,const char* buffer,int length,int flags,const sockaddr* to,int toLength) {
+    if(!stopped && rumbleActive.load(std::memory_order_acquire) && buffer && length>=0 && to && toLength>=static_cast<int>(sizeof(sockaddr_in))) {
+        ++sendToCalls;
+        sockaddr_in address{};
+        if(ReadMemory(to,&address,sizeof(address)) && address.sin_family==AF_INET &&
+           static_cast<uint16_t>((address.sin_port>>8)|(address.sin_port<<8))==rumbleSettings.port) {
+            ++telemetrySends;
+            float floats[rumble::packetFloats]{};
+            const bool whole=length==rumble::packetBytes && ReadMemory(buffer,floats,sizeof(floats));
+            mixer.Packet(whole?floats:nullptr,length,GetTickCount64());
+            if(rumbleSettings.telemetry==rumble::Telemetry::Session) {++telemetryKept;return length;}
+        }
+    }
+    return originalSendTo(socket,buffer,length,flags,to,toLength);
 }
 
 // The ANSI and Unicode device interfaces may have distinct implementations.
@@ -352,7 +398,7 @@ void WriteStatus() {
         "\"xinput\":{\"setPatched\":%s,\"getPatched\":%s,\"getCalls\":%u,\"getConnected\":%u,\"setCalls\":%u,"
         "\"setByIndex\":[%u,%u,%u,%u],\"setOther\":%u,\"setNonzero\":%u,\"setFailures\":%u,\"lastSetResult\":%u,"
         "\"peakLeft\":%u,\"peakRight\":%u},",
-        shapeActive?"false":"true",installed?"true":"false",stopped?"true":"false",reason,setSlot?"true":"false",getSlot?"true":"false",
+        shapeActive || rumbleActive?"false":"true",installed?"true":"false",stopped?"true":"false",reason,setSlot?"true":"false",getSlot?"true":"false",
         getCalls.load(),getConnected.load(),setCalls.load(),setByIndex[0].load(),setByIndex[1].load(),setByIndex[2].load(),
         setByIndex[3].load(),setOther.load(),setNonzero.load(),setFailures.load(),lastSetResult.load(),peakLeft.load(),peakRight.load());
     file<<text;
@@ -401,6 +447,16 @@ void WriteStatus() {
             shapedCalls.load(),shapeSkipped.load(),shapeClipped.load(),shapePeakIn.load(),shapePeakOut.load());
     }
     file<<text;
+    {
+        const auto counts=mixer.Counts();
+        sprintf_s(text,"\"rumble\":{\"active\":%s,\"strength\":%d,\"engine\":%d,\"brake\":%d,\"port\":%d,\"telemetry\":\"%s\",\"telemetryWatched\":%s,"
+            "\"sendToPatched\":%s,\"sends\":%u,\"changed\":%u,\"withEngineOrBraking\":%u,\"sendToCalls\":%u,\"telemetrySends\":%u,\"kept\":%u,"
+            "\"packets\":%u,\"wrongSize\":%u},",
+            rumbleActive?"true":"false",rumbleSettings.strength,rumbleSettings.engine,rumbleSettings.brake,rumbleSettings.port,
+            rumble::TelemetryName(rumbleSettings.telemetry),mixer.Telemetry()?"true":"false",sendSlot?"true":"false",counts.sends,counts.changed,counts.extra,
+            sendToCalls.load(),telemetrySends.load(),telemetryKept.load(),counts.packets,counts.wrongSize);
+    }
+    file<<text;
     WriteResult(file,"cooperativeLevel",cooperative);file<<',';WriteResult(file,"acquire",acquire);file<<',';
     WriteResult(file,"createEffect",createEffect);file<<',';WriteResult(file,"sendCommand",sendCommand);file<<',';
     WriteResult(file,"effectSetParameters",setParameters);file<<',';WriteResult(file,"effectStart",start);file<<',';
@@ -442,6 +498,29 @@ void ConfigureShaping(const forcefeedback::Settings& value) {
     shapeConfigured=true;shapeActive=!(value==forcefeedback::Settings{});
     if(installed)WriteStatus();
 }
+void ConfigureRumble(const rumble::Settings& value,LogFunction log,bool samples) {
+    static bool attempted{};
+    if(attempted || !log)return;
+    if(!rumble::ValidSettings(value) || !installed || stopped) {log("Rumble refused: invalid settings or no XInput observer");return;}
+    attempted=true;
+    // A send before the slot is published goes straight to ws2_32; the detour is
+    // only reachable once the settings it reads are in place.
+    void* current{};void** slot{};
+    if(value.Effects() && (slot=FindImportSlot(base,"WS2_32.dll",SendToOrdinal,nullptr)) && ReadMemory(slot,&current,sizeof(current)) && current)
+        originalSendTo=reinterpret_cast<SendTo>(current);
+    else slot=nullptr;
+    rumbleSettings=value;rumbleLog=log;rumbleSamples=samples;
+    mixer.Configure(value,slot!=nullptr);
+    rumbleActive.store(true,std::memory_order_release);
+    if(slot && SwapGuardedPointer(slot,current,reinterpret_cast<void*>(ObservedSendTo)))sendSlot=slot;
+    log("Rumble configured: strength=%d%% engine=%d%% braking=%d%%, XInputSetState watched=%d, controller input watched=%d",
+        value.strength,value.engine,value.brake,setSlot!=nullptr,getSlot!=nullptr && mixer.Telemetry());
+    if(value.Effects())
+        log("Rumble configured: engine and braking from the game's motion telemetry on port %d (%s), sendto watched=%d%s",value.port,
+            value.telemetry==rumble::Telemetry::Session?"the session's, kept on this PC":"the player's own, passed on",sendSlot!=nullptr,
+            sendSlot?"; only for a controller in use":"; no engine or braking rumble");
+    WriteStatus();lastWrite=GetTickCount64();
+}
 bool AttachEarly(uintptr_t image,uint32_t imageSize,uint32_t slotRva) {
     static bool attempted{};if(attempted || !image)return false;attempted=true;
     const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
@@ -459,6 +538,7 @@ bool AttachEarly(uintptr_t image,uint32_t imageSize,uint32_t slotRva) {
 void Tick() {
     if(!installed || stopped)return;
     const auto now=GetTickCount64();
+    if(rumbleActive)mixer.Report(rumbleLog,now,rumbleSamples);
     if(now-lastWrite<2000)return;
     lastWrite=now;WriteStatus();
 }
@@ -469,6 +549,8 @@ void Stop() {
     if(setSlot)SwapGuardedPointer(setSlot,reinterpret_cast<void*>(ObservedSet),reinterpret_cast<void*>(originalSet));
     if(getSlot)SwapGuardedPointer(getSlot,reinterpret_cast<void*>(ObservedGet),reinterpret_cast<void*>(originalGet));
     if(createSlot)SwapGuardedPointer(createSlot,reinterpret_cast<void*>(ObservedCreate),reinterpret_cast<void*>(originalCreate));
+    if(sendSlot)SwapGuardedPointer(sendSlot,reinterpret_cast<void*>(ObservedSendTo),reinterpret_cast<void*>(originalSendTo));
+    if(rumbleActive)mixer.Report(rumbleLog,GetTickCount64());
     reason="stopped";WriteStatus();
 }
 }

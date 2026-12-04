@@ -41,6 +41,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly CheckBox diagnosticLogging = new() { Name = "DiagnosticLogging", AccessibleName = "Diagnostic logging", Text = "On", AutoSize = true };
     private readonly ChaseCameraPanel chaseCamera = new();
     private readonly ForceFeedbackPanel forceFeedback = new();
+    private readonly ControllerRumblePanel controllerRumble = new();
     private readonly CheckBox performanceFollowView = new() { Name = "PerformanceFollowView", AccessibleName = "Performance display follows view", Text = "Follow view", AutoSize = true };
     private readonly CheckBox performanceDisplay = new() { Name = "PerformanceDisplay", AccessibleName = "Performance display", Text = "FPS + GPU usage (VR)", AutoSize = true };
     private readonly CheckBox replay3d = new() { Name = "VrReplayCameras", AccessibleName = "3D replays", Text = "On", Checked = true, AutoSize = true };
@@ -252,6 +253,8 @@ internal sealed partial class MainForm : LauncherForm
         controls.Controls.Add(HelpLink("Controls"));
         Section(controls, "Force Feedback");
         controls.Controls.Add(forceFeedback);
+        Section(controls, "Controller rumble");
+        controls.Controls.Add(controllerRumble);
         controls = Page(controlTabs, "Seat");
         controls.Controls.Add(seatAlignment);
         controls.Controls.Add(HelpLink("VR cockpit"));
@@ -524,6 +527,7 @@ internal sealed partial class MainForm : LauncherForm
         keepHorizonLevel.Checked = choices.KeepHorizonLevel;
         chaseCamera.LoadChoices(choices);
         forceFeedback.LoadChoices(choices);
+        controllerRumble.LoadChoices(choices);
         customTracks.Load(choices.CustomTracks, choices.CustomTrack, choices.CustomConditions);
         ApplyCustomTrackVisibility();
     }
@@ -551,7 +555,7 @@ internal sealed partial class MainForm : LauncherForm
             vehicle, CustomTrackSelected ? new ContentItem(customTracks.Selected.Id, customTracks.SelectedLabel) : track.SelectedItem as ContentItem, runtime.SelectedItem as string, recenterKey, recenterModifiers, laps.Value,
             mode, opponents.Value, rivals) + (!AppPaths.Packaged(client.Root) && previewVrFixes.Checked ? "\nPreview VR fixes enabled" : "");
     }
-    private Choices Current() => forceFeedback.ApplyTo(chaseCamera.ApplyTo(new(((ContentItem)car.SelectedItem!).Id, ((ContentItem)track.SelectedItem!).Id, (string)runtime.SelectedItem!, recenterKey, recenterModifiers, (int)laps.Value)
+    private Choices Current() => controllerRumble.ApplyTo(forceFeedback.ApplyTo(chaseCamera.ApplyTo(new(((ContentItem)car.SelectedItem!).Id, ((ContentItem)track.SelectedItem!).Id, (string)runtime.SelectedItem!, recenterKey, recenterModifiers, (int)laps.Value)
     {
         Graphics = CurrentGraphics(), ModernInterface = modernInterface.Checked, PreviewVrFixes = previewVrFixes.Checked,
         SkipIntro = skipIntro.Checked, DiagnosticLogging = diagnosticLogging.Checked, PerformanceDisplay = performanceDisplay.Checked, PerformanceFollowView = performanceFollowView.Checked,
@@ -559,7 +563,7 @@ internal sealed partial class MainForm : LauncherForm
         SponsorDepthBias = sponsorDepthBias.Checked, CockpitDepthPrecision = cockpitDepthPrecision.Checked,
         VrCockpit = vrCockpit.Checked, CockpitDriver = ChoiceId(cockpitDriver), CockpitExposureLimit = cockpitExposure.Checked, HideImpactGlitch = impactGlitch.Checked, HideLensDust = lensDust.Checked, RearMirrors = rearMirrors.Checked, Conditions = (conditions.SelectedItem as ContentItem)?.Id ?? TrackNames.Day, CockpitTextures = ChoiceId(cockpitTextures), RecenterDevice = recenterDevice, KeepHorizonLevel = keepHorizonLevel.Checked,
         CustomTracks = customTracks.CustomEnabled, CustomTrack = customTracks.Selected.Id, CustomConditions = customTracks.SelectedCondition
-    }));
+    })));
     private static string ChoiceId(ComboBox box) => ((ContentItem)box.SelectedItem!).Id;
     private static void SelectChoice(ComboBox box, string id) => box.SelectedItem = box.Items.Cast<ContentItem>().Single(x => x.Id == id);
     private GraphicsOptions CurrentGraphics() => CurrentQuality(retainedGraphics with

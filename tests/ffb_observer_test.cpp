@@ -3,6 +3,7 @@
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <MinHook.h>
+#include <cstdarg>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -14,6 +15,8 @@ namespace observer=grid2vr::ffbobserver;
 namespace {
 std::string Read(const std::filesystem::path& path) {std::ifstream f(path);std::stringstream s;s<<f.rdbuf();return s.str();}
 bool Has(const std::string& json,const std::string& text) {return json.find(text)!=std::string::npos;}
+std::string logged;
+void Capture(const char* format,...) {char line[512]{};va_list args;va_start(args,format);vsnprintf(line,sizeof(line),format,args);va_end(args);logged+=line;logged+='\n';}
 }
 
 // The test program stands in for the game image: only calls returning into it
@@ -42,6 +45,19 @@ int main(int,char** argv) {
     CHECK(Has(json,"\"observeOnly\":true") && Has(json,"\"shaping\":{\"configured\":true,\"active\":false,\"strength\":100,\"weight\":100,\"effects\":100,"));
     observer::ConfigureShaping({70,50,20});json=Read(folder/"ffb-observer.json");
     CHECK(Has(json,"\"observeOnly\":false") && Has(json,"\"shaping\":{\"configured\":true,\"active\":true,\"strength\":70,\"weight\":50,\"effects\":20,\"splitHz\":3,\"shaped\":0,"));
+    // Launcher Controller rumble: refused until valid; then configured once. This program imports
+    // neither XINPUT1_3 nor WS2_32, so nothing is routed and no engine or braking rumble is armed.
+    CHECK(Has(json,"\"rumble\":{\"active\":false,\"strength\":100,\"engine\":0,\"brake\":0,\"port\":0,\"telemetry\":\"none\","));
+    observer::ConfigureRumble({300,40,60,0,grid2vr::rumble::Telemetry::Session},Capture,false);
+    CHECK(Has(logged,"Rumble refused") && Has(Read(folder/"ffb-observer.json"),"\"rumble\":{\"active\":false,"));
+    logged.clear();
+    observer::ConfigureRumble({300,40,60,20799,grid2vr::rumble::Telemetry::Session},Capture,false);
+    json=Read(folder/"ffb-observer.json");
+    CHECK(Has(json,"\"rumble\":{\"active\":true,\"strength\":300,\"engine\":40,\"brake\":60,\"port\":20799,\"telemetry\":\"session\",\"telemetryWatched\":false,\"sendToPatched\":false,\"sends\":0,"));
+    CHECK(Has(logged,"Rumble configured: strength=300% engine=40% braking=60%, XInputSetState watched=0, controller input watched=0\n"));
+    CHECK(Has(logged,"Rumble configured: engine and braking from the game's motion telemetry on port 20799 (the session's, kept on this PC), sendto watched=0; no engine or braking rumble\n"));
+    logged.clear();observer::ConfigureRumble({200,0,0,0,grid2vr::rumble::Telemetry::None},Capture,false);
+    CHECK(logged.empty() && Has(Read(folder/"ffb-observer.json"),"\"strength\":300,\"engine\":40,"));
 
     const auto module=GetModuleHandleW(nullptr);
     HWND window=CreateWindowExW(0,L"STATIC",L"ffb-observer-fixture",WS_POPUP,0,0,1,1,nullptr,nullptr,module,nullptr);

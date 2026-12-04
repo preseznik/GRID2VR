@@ -51,6 +51,8 @@ param(
     [ValidateSet(0,1)][int]$ChaseHorizontalOnly=0,
     [string]$DrivingControls='',
     [ValidatePattern('^$|^\d{1,3},\d{1,3},\d{1,3}$')][string]$ForceFeedback='',
+    # Controller rumble: STRENGTH,ENGINE,BRAKE[,PORT,session|own] (Start-UserSession decides the telemetry).
+    [ValidatePattern('^$|^\d{3},\d{1,3},\d{1,3}(,\d{1,5},(session|own))?$')][string]$Rumble='',
     [string]$DeviceClaim='',
     [ValidateSet('Off','HeadOnly','HideDriver')][string]$CockpitS2000='Off',
     [ValidateSet('Off','HeadOnly','HideDriver')][string]$CockpitMode='Off',
@@ -383,6 +385,19 @@ if($RuntimeSession -and $ForceFeedback) {
     if($ffb[0] -gt 100 -or $ffb[1] -lt 1 -or $ffb[1] -gt 100 -or $ffb[2] -gt 100) { throw 'Force feedback settings must be strength 0-100, wheel weight 1-100 and effects 0-100 percent.' }
     [IO.File]::WriteAllText((Join-Path $run 'force-feedback.request'),($ffb -join ' '),[Text.Encoding]::ASCII)
 }
+# Launcher Controller rumble, every runtime mode: strength, engine and braking percent, and the
+# motion telemetry port and owner when engine or braking rumble is on (controller_rumble.h).
+if($RuntimeSession -and $Rumble) {
+    $rumbleParts=$Rumble.Split(',')
+    $rumbleValues=@($rumbleParts[0..2] | ForEach-Object { [int]$_ })
+    if($rumbleValues[0] -lt 100 -or $rumbleValues[0] -gt 400 -or $rumbleValues[1] -gt 100 -or $rumbleValues[2] -gt 100) { throw 'Controller rumble settings must be strength 100-400 and engine and braking 0-100 percent.' }
+    if($rumbleParts.Count -eq 5) {
+        $rumblePort=[int]$rumbleParts[3]
+        if($rumblePort -lt 1 -or $rumblePort -gt 65535) { throw 'Controller rumble telemetry port must be 1-65535.' }
+        $rumbleValues+=@($rumblePort,$rumbleParts[4])
+    } elseif($rumbleValues[1] -or $rumbleValues[2]) { throw 'Engine and braking rumble need a motion telemetry port.' }
+    [IO.File]::WriteAllText((Join-Path $run 'rumble.request'),($rumbleValues -join ' '),[Text.Encoding]::ASCII)
+}
 if($RuntimeSession -and $ReplayStereo -and !$PlayerControlOnly) { [IO.File]::WriteAllText((Join-Path $run 'floor-reflection.request'),'Remove the garage floor reflection in VR; it is drawn for the game camera, not the posed eye.') }
 # Launcher "Hide lens dust" (off by default): the screen-fixed dirty-lens layer is head-locked in VR.
 if($RuntimeSession -and $ReplayStereo -and !$PlayerControlOnly -and $HideLensDust) { [IO.File]::WriteAllText((Join-Path $run 'lens-dust.request'),'Hide the head-locked lens dust layer in VR.') }
@@ -570,6 +585,7 @@ $receipt.hideLensDust=([bool]$RuntimeSession -and [bool]$ReplayStereo -and !$Pla
 $receipt.rearMirrors=([bool]$RuntimeSession -and [bool]$ReplayStereo -and !$PlayerControlOnly -and [bool]$RearMirrors)
 $receipt.introNearPlane=([bool]$RuntimeSession -and [bool]$ReplayStereo -and !$PlayerControlOnly -and !$OnlineLaunch)
 $receipt.forceFeedback=if($RuntimeSession -and $ForceFeedback){$ForceFeedback}else{$null}
+$receipt.rumble=if($RuntimeSession -and $Rumble){$Rumble}else{$null}
 $receipt.exposureAudit=[bool]$ExposureAudit
 $receipt.removeCinemaMatte=[bool]$RemoveCinemaMatte
 $receipt.diagnosticLogging=[bool]$DiagnosticLogging

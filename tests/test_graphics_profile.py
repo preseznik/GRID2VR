@@ -418,6 +418,65 @@ class GraphicsProfileTests(unittest.TestCase):
                 graphics.prepare(output, **options)
             self.assertFalse(output.exists())
 
+    def test_rumble_telemetry_motion_staging(self):
+        """Controller rumble: <motion> from the player's own file as it is before the session."""
+        def player(motion):
+            text = ('<?xml version="1.0" encoding="UTF-8" ?>\n<hardware_settings_config>\n\t<input device_type="auto" />\n'
+                    + (f'\t{motion}\n' if motion else '') + '</hardware_settings_config>\n')
+            path = self.folder / f'player-{self.counter}.xml'
+            path.write_bytes(text.encode('utf-8'))
+            return path, path.read_bytes()
+        session = {('/motion', 'enabled'): 'true', ('/motion', 'ip'): '127.0.0.1', ('/motion', 'port'): '20799',
+                   ('/motion', 'delay'): '1', ('/motion', 'extradata'): '3'}
+        before = attributes(self.baseline)
+        self.assertEqual(before[('/motion', 'ip')], 'dbox')  # The template's: no player telemetry.
+        cases = [
+            ('<motion enabled="true" ip="dbox" port="20777" delay="1" extradata="0" />', 'session', 20799, session),
+            ('<motion enabled="false" ip="192.168.1.20" port="20777" delay="1" extradata="3" />', 'session', 20799, session),
+            (None, 'session', 20799, session),
+            ('<motion enabled="true" ip="127.0.0.1" port="20799" delay="1" extradata="3" />', 'session', 20799, session),
+            ('<motion enabled="true" ip="192.168.1.20" port="20777" delay="1" extradata="3" />', 'own', 20777,
+             {('/motion', 'ip'): '192.168.1.20', ('/motion', 'extradata'): '3'}),
+            ('<motion enabled="true" ip="127.0.0.1" port="20800" delay="2" extradata="1" />', 'none', 20800,
+             {('/motion', 'ip'): '127.0.0.1', ('/motion', 'port'): '20800', ('/motion', 'delay'): '2', ('/motion', 'extradata'): '1'}),
+            ('<motion enabled="true" ip="10.0.0.2" port="none" delay="1" extradata="3" />', 'none', 0,
+             {('/motion', 'ip'): '10.0.0.2', ('/motion', 'port'): 'none', ('/motion', 'extradata'): '3'}),
+        ]
+        for motion, mode, port, expected in cases:
+            with self.subTest(motion=motion):
+                path, original = player(motion)
+                payload, receipt = self.prepare(mode='Desktop', rumble_telemetry_from=path)
+                self.assertEqual(attributes(payload), before | expected)
+                self.assertEqual((receipt['rumbleTelemetry']['mode'], receipt['rumbleTelemetry']['port']), (mode, port))
+                self.assertEqual(path.read_bytes(), original)  # Read only.
+                shown = {change['attribute']: change['after'] for change in receipt['changes'] if change['path'] == 'motion'}
+                if mode != 'session' and 'ip' in shown:
+                    self.assertEqual(shown['ip'], 'yours')  # The player's address is not recorded.
+                self.assertNotIn('192.168.1.20', json.dumps(receipt))
+        # No file, an unreadable or oversized one: the session's own telemetry.
+        for name, payload in (('missing.xml', None), ('broken.xml', b'<hardware_settings_config><motion'),
+                              ('huge.xml', b'<a>' + b' ' * graphics.MAX_PLAYER_SETTINGS_BYTES + b'</a>')):
+            path = self.folder / name
+            if payload is not None:
+                path.write_bytes(payload)
+            with self.subTest(name=name):
+                profile, receipt = self.prepare(mode='Desktop', rumble_telemetry_from=path)
+                self.assertEqual(attributes(profile), before | session)
+                self.assertEqual(receipt['rumbleTelemetry']['mode'], 'session')
+        # Without engine or braking rumble, <motion> stays the template's and the receipt has no entry.
+        profile, receipt = self.prepare(mode='Desktop')
+        self.assertEqual(profile, self.baseline)
+        self.assertNotIn('rumbleTelemetry', receipt)
+        # The command line.
+        path, _ = player('<motion enabled="true" ip="dbox" port="20777" delay="1" extradata="0" />')
+        output = self.folder / 'cli-rumble.xml'
+        result = subprocess.run([sys.executable, str(ROOT / 'tools/graphics_profile.py'), '--output', str(output),
+                                 '--rumble-telemetry-from', str(path)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['rumbleTelemetry'],
+                         dict(mode='session', port=20799, reason='motion telemetry set to D-BOX (the game default)'))
+        self.assertEqual(attributes(output.read_bytes()), before | VR_VSYNC | session)
+
     def test_changed_baseline_and_foreign_output_are_preserved(self):
         output = self.folder / 'foreign.xml'
         output.write_bytes(b'foreign profile')
