@@ -420,12 +420,15 @@ try {
         @{values=@(300,40,60);telemetry=[pscustomobject]@{mode='own';port=20777;reason='yours'};expected='300,40,60,20777,own';note=$null},
         @{values=@(300,40,60);telemetry=[pscustomobject]@{mode='none';port=20800;reason='your motion telemetry sends extradata 0; engine and braking rumble need extradata 3'};expected='300,0,0';
           note='No engine or braking rumble: your motion telemetry sends extradata 0; engine and braking rumble need extradata 3.'},
+        @{values=@(300,40,60);telemetry=[pscustomobject]@{mode='dbox';port=0;reason='the game''s motion output goes to D-BOX (ip="dbox" with D-BOX''s software on this PC), and is left as it is'};expected='300,0,0';
+          note='No engine or braking rumble: the game''s motion output goes to D-BOX (ip="dbox" with D-BOX''s software on this PC), and is left as it is.';owner='dbox'},
         @{values=@(250,0,0);telemetry=$null;expected='250,0,0';note=$null},@{values=@();telemetry=$null;expected='';note=$null})) {
         $result=& { $rumbleValues=$case.values;$rumbleRequest='';$log=$rumbleLog;$receipt=@{graphics=[pscustomobject]@{rumbleTelemetry=$case.telemetry}}
             . $rumbleChoice; @{request=$rumbleRequest;receipt=$receipt} }
         if($result.request -cne $case.expected) { throw "Controller rumble session decision changed: '$($result.request)'" }
         $note=if($result.receipt.rumble){$result.receipt.rumble.note}else{$null}
         if($note -cne $case.note -or (Test-Path -LiteralPath $rumbleLog) -ne [bool]$case.note) { throw "Controller rumble session note changed: '$note'" }
+        if($case.owner -and $result.receipt.rumble.telemetry -cne $case.owner) { throw "Controller rumble telemetry owner changed: '$($result.receipt.rumble.telemetry)'" }
         if($case.note -and [IO.File]::ReadAllText($rumbleLog) -cne "Controller rumble: $($case.note)$([Environment]::NewLine)") { throw 'Controller rumble note missing from the session log.' }
         if(Test-Path -LiteralPath $rumbleLog) { Remove-Item -LiteralPath $rumbleLog }
     }

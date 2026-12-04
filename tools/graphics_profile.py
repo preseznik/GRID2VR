@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -22,13 +23,40 @@ MOTION_ATTRIBUTES = ('enabled', 'ip', 'port', 'delay', 'extradata')
 SESSION_MOTION_PORT = 20799
 SESSION_MOTION = dict(enabled='true', ip='127.0.0.1', port=str(SESSION_MOTION_PORT), delay='1', extradata='3')
 MAX_PLAYER_SETTINGS_BYTES = 65536
+# ip="dbox" is not an address: grid2_avx.exe then loads D-BOX's LiveMotion plug-in from
+# <Program Files>\D-BOX\Gaming\LiveMotion\dbox_grid\ and drives a D-BOX motion rig through it,
+# without UDP. 0.2.31 replaced it with the session's UDP target, which would stop a player's rig
+# (reported for GRID Autosport and DiRT 3 on 4 Dec 2026; GRID 2 loads the same plug-in).
+DBOX_NOTE = "the game's motion output goes to D-BOX (ip=\"dbox\" with D-BOX's software on this PC), and is left as it is"
 
 
-def motion_plan(player):
+def dbox_installed():
+    r"""D-BOX's software on this PC: a D-BOX folder under either Program Files, or HKLM\SOFTWARE\D-BOX
+    in the 32- or 64-bit registry view."""
+    for variable in ('ProgramFiles(x86)', 'ProgramW6432', 'ProgramFiles'):
+        root = os.environ.get(variable, '').strip()
+        if root and Path(root, 'D-BOX').is_dir():
+            return True
+    try:
+        import winreg
+    except ImportError:
+        return False
+    for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\D-BOX', 0, winreg.KEY_READ | view):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def motion_plan(player, dbox=False):
     """Choose the session's <motion> from the player's own hardware settings bytes (None: no file).
 
-    Off, missing, the D-BOX default, unreadable, or a copy left by an earlier session: the session
-    sends extradata 3 to 127.0.0.1:20799 ("session"). The player's own UDP telemetry is kept as it is:
+    Enabled with ip="dbox" while D-BOX's software is installed (dbox): the player's <motion> is kept
+    as it is, and there is no engine or braking rumble ("dbox"). Off, missing, the D-BOX default
+    without D-BOX's software, unreadable, or a copy left by an earlier session: the session sends
+    extradata 3 to 127.0.0.1:20799 ("session"). The player's own UDP telemetry is kept as it is:
     with extradata 3 the renderer reads it on its way out ("own"); below 3 there is no engine or
     braking rumble ("none")."""
     def session(reason):
@@ -46,11 +74,13 @@ def motion_plan(player):
     values = {key: node.get(key, '').strip() for key in MOTION_ATTRIBUTES}
     if values['enabled'].lower() != 'true':
         return session('motion telemetry off')
+    attributes = {key: node.get(key) for key in MOTION_ATTRIBUTES if node.get(key) is not None}
+    if values['ip'].lower() == 'dbox' and dbox:
+        return dict(mode='dbox', port=0, attributes=attributes, reason=DBOX_NOTE)
     if values['ip'].lower() in ('', 'dbox'):
         return session('motion telemetry set to D-BOX (the game default)')
     if values == SESSION_MOTION:
         return session('left from an earlier session')
-    attributes = {key: node.get(key) for key in MOTION_ATTRIBUTES if node.get(key) is not None}
     port = int(values['port']) if values['port'].isdigit() and len(values['port']) <= 5 else 0
     extradata = int(values['extradata']) if values['extradata'].isdigit() and len(values['extradata']) <= 3 else 0
     if not 1 <= port <= 65535:
@@ -65,7 +95,7 @@ def prepare(output, mode='VR', render_scale=100, desktop_vsync=1, desktop_msaa='
             tree_detail='ultra', object_detail='ultra', crowd_detail='ultra', texture_filtering='ultra',
             source=Path(__file__).with_name('practice-settings.xml'),
             game_root=None, vr_msaa='off', scene_width=0, scene_height=0,
-            quality_base64='', rumble_telemetry_from=None):
+            quality_base64='', rumble_telemetry_from=None, dbox=None):
     if any(type(value) is not str for value in (mode, desktop_msaa, vr_msaa, tree_detail, object_detail,
                                                crowd_detail, texture_filtering)):
         raise ValueError('Unsupported graphics choice')
@@ -143,14 +173,15 @@ def prepare(output, mode='VR', render_scale=100, desktop_vsync=1, desktop_msaa='
                 player = stream.read(MAX_PLAYER_SETTINGS_BYTES + 1)
         except FileNotFoundError:
             player = None
-        plan = motion_plan(player)
+        # dbox: for tests; None looks for D-BOX's software on this PC.
+        plan = motion_plan(player, dbox_installed() if dbox is None else dbox)
         node = root.find('motion')
         if node is None or any(key not in node.attrib for key in MOTION_ATTRIBUTES):
             raise ValueError('Baseline is missing motion')
         for key, value in plan['attributes'].items():
             if node.get(key) != value:
                 # The player's own address stays out of receipts and logs.
-                shown = value if key != 'ip' or plan['mode'] == 'session' else 'yours'
+                shown = value if key != 'ip' or plan['mode'] in ('session', 'dbox') else 'yours'
                 changes.append(dict(path='motion', attribute=key, before=node.get(key), after=shown))
                 node.set(key, value)
         telemetry = dict(mode=plan['mode'], port=plan['port'], reason=plan['reason'])

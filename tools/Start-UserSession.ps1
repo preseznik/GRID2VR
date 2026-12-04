@@ -212,7 +212,8 @@ try {
     $qualityArguments=@()
     if($GraphicsQualityBase64) { $qualityArguments=@('--quality-base64',$GraphicsQualityBase64) }
     # Engine and braking rumble read GRID 2's motion telemetry: the player's own <motion>, as it is
-    # now, decides whether the session sends it to its own port or keeps the player's.
+    # now, decides whether the session sends it to its own port or keeps the player's. A D-BOX rig
+    # (ip="dbox" with D-BOX's software installed) keeps the player's <motion>, without engine or braking.
     if($rumbleValues.Count -and ($rumbleValues[1] -or $rumbleValues[2])) {
         $playerSettings=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\GRID 2\hardwaresettings\hardware_settings_config.xml'
         Assert-HardwareSettingsPath $playerSettings | Out-Null
@@ -232,7 +233,7 @@ try {
         } else {
             $rumbleRequest="$($rumbleValues[0]),0,0"
             if($telemetry) {
-                $receipt.rumble.telemetry='none'
+                $receipt.rumble.telemetry=if($telemetry.mode -eq 'dbox'){'dbox'}else{'none'}
                 $receipt.rumble.note="No engine or braking rumble: $($telemetry.reason)."
                 [IO.File]::AppendAllText($log,"Controller rumble: $($receipt.rumble.note)"+[Environment]::NewLine)
             }

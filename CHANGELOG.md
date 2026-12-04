@@ -1,3 +1,7 @@
+# GRID2VR 0.2.32 — Experimental
+
+- **D-BOX motion rigs keep moving.** 0.2.31's engine and braking rumble took over GRID 2's motion output for every session, so a D-BOX rig would stop moving when the game was started from the launcher. With D-BOX's software installed, the session now leaves that output as it is. Engine and braking rumble are then off, and the session log says why. Controller rumble strength still works. Not yet tried with a D-BOX rig.
+
 # GRID2VR 0.2.31 — Experimental
 
 - **Controller rumble.** New in **Controls → Driving → Controller rumble**, for Xbox controllers. GRID 2's own controller rumble is weak, so you mostly feel hard hits. **Controller rumble** makes it stronger (300% by default; 100% is GRID 2's own) while crashes still stand out. **Engine** (40 by default) adds a hum that rises with the revs and a pulse on the rev limiter. **Braking** (60 by default) adds rumble as you brake at speed and a fast pulse when a wheel locks. Set Engine or Braking to 0 to turn it off. The extra rumble only goes to the controller you drive with.

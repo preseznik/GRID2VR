@@ -445,7 +445,7 @@ class GraphicsProfileTests(unittest.TestCase):
         for motion, mode, port, expected in cases:
             with self.subTest(motion=motion):
                 path, original = player(motion)
-                payload, receipt = self.prepare(mode='Desktop', rumble_telemetry_from=path)
+                payload, receipt = self.prepare(mode='Desktop', rumble_telemetry_from=path, dbox=False)
                 self.assertEqual(attributes(payload), before | expected)
                 self.assertEqual((receipt['rumbleTelemetry']['mode'], receipt['rumbleTelemetry']['port']), (mode, port))
                 self.assertEqual(path.read_bytes(), original)  # Read only.
@@ -460,22 +460,94 @@ class GraphicsProfileTests(unittest.TestCase):
             if payload is not None:
                 path.write_bytes(payload)
             with self.subTest(name=name):
-                profile, receipt = self.prepare(mode='Desktop', rumble_telemetry_from=path)
+                profile, receipt = self.prepare(mode='Desktop', rumble_telemetry_from=path, dbox=True)
                 self.assertEqual(attributes(profile), before | session)
                 self.assertEqual(receipt['rumbleTelemetry']['mode'], 'session')
         # Without engine or braking rumble, <motion> stays the template's and the receipt has no entry.
         profile, receipt = self.prepare(mode='Desktop')
         self.assertEqual(profile, self.baseline)
         self.assertNotIn('rumbleTelemetry', receipt)
-        # The command line.
+        # The command line looks for D-BOX's software on this PC itself.
         path, _ = player('<motion enabled="true" ip="dbox" port="20777" delay="1" extradata="0" />')
         output = self.folder / 'cli-rumble.xml'
         result = subprocess.run([sys.executable, str(ROOT / 'tools/graphics_profile.py'), '--output', str(output),
                                  '--rumble-telemetry-from', str(path)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)['rumbleTelemetry'],
-                         dict(mode='session', port=20799, reason='motion telemetry set to D-BOX (the game default)'))
-        self.assertEqual(attributes(output.read_bytes()), before | VR_VSYNC | session)
+        if graphics.dbox_installed():
+            self.assertEqual(json.loads(result.stdout)['rumbleTelemetry'], dict(mode='dbox', port=0, reason=graphics.DBOX_NOTE))
+            self.assertEqual(attributes(output.read_bytes()), before | VR_VSYNC)
+        else:
+            self.assertEqual(json.loads(result.stdout)['rumbleTelemetry'],
+                             dict(mode='session', port=20799, reason='motion telemetry set to D-BOX (the game default)'))
+            self.assertEqual(attributes(output.read_bytes()), before | VR_VSYNC | session)
+
+    def test_rumble_telemetry_keeps_dbox_rigs(self):
+        """ip="dbox" drives a D-BOX rig through D-BOX's plug-in, without UDP (reported 4 Dec 2026)."""
+        def player(motion, name):
+            path = self.folder / name
+            path.write_bytes(('<?xml version="1.0" encoding="UTF-8" ?>\n<hardware_settings_config>\n'
+                              f'\t{motion}\n</hardware_settings_config>\n').encode('utf-8'))
+            return path
+        session = {('/motion', 'enabled'): 'true', ('/motion', 'ip'): '127.0.0.1', ('/motion', 'port'): '20799',
+                   ('/motion', 'delay'): '1', ('/motion', 'extradata'): '3'}
+        before = attributes(self.baseline)
+        cases = [
+            # D-BOX's software installed: the player's <motion> as it is, no engine or braking rumble.
+            ('<motion enabled="true" ip="dbox" port="20777" delay="1" extradata="0" />', True, 'dbox', {}),
+            ('<motion enabled="TRUE" ip=" DBOX " port="20778" delay="2" extradata="0" />', True, 'dbox',
+             {('/motion', 'enabled'): 'TRUE', ('/motion', 'ip'): ' DBOX ', ('/motion', 'port'): '20778', ('/motion', 'delay'): '2'}),
+            # Motion off moves no rig: taken over even with D-BOX installed.
+            ('<motion enabled="false" ip="dbox" port="20777" delay="1" extradata="0" />', True, 'session', session),
+            # Without D-BOX's software, ip="dbox" is just the game's default.
+            ('<motion enabled="true" ip="dbox" port="20777" delay="1" extradata="0" />', False, 'session', session),
+            # D-BOX installed changes nothing for the player's own UDP telemetry.
+            ('<motion enabled="true" ip="127.0.0.1" port="20800" delay="1" extradata="3" />', True, 'own',
+             {('/motion', 'ip'): '127.0.0.1', ('/motion', 'port'): '20800', ('/motion', 'extradata'): '3'}),
+        ]
+        for index, (motion, dbox, mode, expected) in enumerate(cases):
+            with self.subTest(motion=motion, dbox=dbox):
+                path = player(motion, f'dbox-{index}.xml')
+                original = path.read_bytes()
+                for view in ('VR', 'Desktop'):
+                    payload, receipt = self.prepare(mode=view, rumble_telemetry_from=path, dbox=dbox)
+                    self.assertEqual(attributes(payload), before | (VR_VSYNC if view == 'VR' else {}) | expected)
+                    telemetry = receipt['rumbleTelemetry']
+                    self.assertEqual(telemetry['mode'], mode)
+                    if mode == 'dbox':
+                        self.assertEqual(telemetry, dict(mode='dbox', port=0, reason=graphics.DBOX_NOTE))
+                    if mode == 'dbox' and not expected and view == 'Desktop':
+                        self.assertEqual(payload, self.baseline)  # The template already says D-BOX.
+                self.assertEqual(path.read_bytes(), original)
+
+    def test_dbox_installed_detection(self):
+        """D-BOX's folder under either Program Files, or its HKLM key in either registry view."""
+        empty = self.folder / 'programs'
+        (empty / 'Other').mkdir(parents=True)
+        dbox = self.folder / 'programs-x86'
+        (dbox / 'D-BOX' / 'Gaming' / 'LiveMotion').mkdir(parents=True)
+        nothing = {'ProgramFiles(x86)': str(empty), 'ProgramW6432': str(empty), 'ProgramFiles': str(empty)}
+        winreg = mock.Mock(HKEY_LOCAL_MACHINE='HKLM', KEY_READ=1, KEY_WOW64_32KEY=0x200, KEY_WOW64_64KEY=0x100)
+        opened = []
+
+        def absent(root, key, reserved, access):
+            opened.append((root, key, access))
+            raise FileNotFoundError(key)
+        winreg.OpenKey.side_effect = absent
+        with mock.patch.dict(sys.modules, winreg=winreg):
+            with mock.patch.dict(os.environ, nothing):
+                self.assertFalse(graphics.dbox_installed())
+            self.assertEqual(opened, [('HKLM', r'SOFTWARE\D-BOX', 0x201), ('HKLM', r'SOFTWARE\D-BOX', 0x101)])
+            for variable in nothing:
+                with self.subTest(variable=variable), mock.patch.dict(os.environ, nothing | {variable: str(dbox)}):
+                    self.assertTrue(graphics.dbox_installed())
+            for view in (0x200, 0x100):
+                def present(root, key, reserved, access, view=view):
+                    if access & view:
+                        return mock.MagicMock()
+                    raise FileNotFoundError(key)
+                winreg.OpenKey.side_effect = present
+                with self.subTest(view=view), mock.patch.dict(os.environ, nothing):
+                    self.assertTrue(graphics.dbox_installed())
 
     def test_changed_baseline_and_foreign_output_are_preserved(self):
         output = self.folder / 'foreign.xml'
