@@ -1,0 +1,1520 @@
+{
+  "Schema": 1,
+  "Track": "LjubljanaCity",
+  "Layout": "route_0",
+  "GoRacerCommit": "8217cc047f5a294a89ea49cc95530d8a64cf0293",
+  "Files": [
+    {
+      "Path": "Artifacts/LjubljanaCity/road/road-report.json",
+      "Sha256": "6D78FDDE0A2CAFA329080134B590F1874EE4B6D65403A5EC9E517159EE0A2025"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Birch0_LOD1.glb",
+      "Sha256": "37605F589436154B379C3BA9AF0BC164E6D892101DFC651639DBF815DA455222"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Birch0_LOD2.glb",
+      "Sha256": "AB33DFCF4F6653A8F8BDE9F876CE10F71AB45B707B097C7F93A7EE1F71D3C0B3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Birch0.glb",
+      "Sha256": "9F9F4FD9DCA6F9BACF8DBB7DBDAC74CF06B031C73B9FAB9A213EB42CCA8DF88E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_08_06.glb",
+      "Sha256": "BEEFCAD306A480E5A2C35DA980786E7552CB3BA14920840F2F3FE8621C089DB6"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_08_07.glb",
+      "Sha256": "77A1DB8499BCF62EF4C40D68ACA42BBC892406B098C3E62EC6ECFCCE847C6004"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_08_08.glb",
+      "Sha256": "660CC225F06330A9E94C3ED285FE3DBFEE9D57FE598C5E523649377826F56943"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_08_09.glb",
+      "Sha256": "A79E7A91F4EEA5E5A1C53937098A4ECB5066E5D36C7AE7584B2CE5D79778A688"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_08_10.glb",
+      "Sha256": "D6BB0FCEE7FF7E7473DC0A24B981207901B352D7AD62D5622020CA2C2F30A488"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_08_11.glb",
+      "Sha256": "7789E62C4E89018A05E0DD2F7F803300F823E99D124AF3D1385D08F3A2A3C010"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_08_12.glb",
+      "Sha256": "DAC247708D0DC37EF656E5B6F9CAEA6D30FBF4D04F9E654483F36D83FF3AD961"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_09_06.glb",
+      "Sha256": "E55D5224C2B0CFA7B8194E885C936C723426E420070B79DEE10050E1FBA8BF95"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_09_07.glb",
+      "Sha256": "1FA08B54CA4FE1697FF1758BC328D7E873E3B7F308A5C8EF63A94237492A2741"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_09_08.glb",
+      "Sha256": "6904B1EAFCC02FE63ADC3F7DBF1A9432BEC3523C50C6DE76F0F045E2AC09D9A1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_09_09.glb",
+      "Sha256": "B1D8E8B1A8178F9339740E76C8BA5835BC3E0FD76CBDBC54DB5CFEC30EEC83FB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_09_10.glb",
+      "Sha256": "2C6B4F93F5D014178F9BEF2BB557E644CF183C96AE72FE8ABBEA45C19F6E9455"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_09_11.glb",
+      "Sha256": "3A06FB76D1E5BF4F2DB2ECEA56D79827BA61D10F514D9B3E9CFFF97E5FFC27AB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_09_12.glb",
+      "Sha256": "540C5551331162A36DBFEA4F67F7D6CED7E62C8196B24BC2957F282B55015A6B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_10_06.glb",
+      "Sha256": "82A9C6D4EF00019BAFB48737ABA197C672F9590013A38F830EB8EB5FAFBB56D0"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_10_07.glb",
+      "Sha256": "BBA621439C05BBD48AF1B282C563907AA07294121DBE9978D59777A8A99937B8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_10_08.glb",
+      "Sha256": "E472D581CFDD1DEEFF39DAE3EC028570CE7A39DD3CCB3D363691ECE4DFB25AEF"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_10_09.glb",
+      "Sha256": "8107FCF62656472FA4D6A02D9456C1AE0568FCD10C0D39DE88516E50C440031C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_10_10.glb",
+      "Sha256": "A82BFE09C76A93F97D107DBA9DFC9B28CA2AB5C3B944B7E658E9423146D6C060"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_10_11.glb",
+      "Sha256": "5734B1119BBBB394A3DD11762A3D1B71FE4466E0EFC0AE7019137E2855D5FCE9"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_10_12.glb",
+      "Sha256": "D86B02D9B4A5F696BEC80EB7D68C38A535465A8D52F76C8AEFC7E4D9898E3547"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_11_06.glb",
+      "Sha256": "C1AFF078381C277BAAA622CAEF90B8170471257B3ED8EAB2B33804D75DB242E3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_11_07.glb",
+      "Sha256": "F9725991DD5BE95EDDF8A3186E83033E84E8856AF0AA430D5361F9B8D9DCD602"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_11_09.glb",
+      "Sha256": "02BC7228AC1013ACB9C94DD12B74F3DAB8BAF7C3FCD5852BB2A979CF8D153978"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_11_10.glb",
+      "Sha256": "541F274F114356C92BF23372712627EC7CF46780324C19E87CD98AF7D4CD64EB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_11_11.glb",
+      "Sha256": "6A48F6A05F9DD0B77EC7CA9E3F17976C95D0B3867A5E540AD658EDC92927E079"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_11_12.glb",
+      "Sha256": "3825F30B19B95598AF14ECCB7888D323A97013DA7DCBC1F24D152BAFE62323BB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_12_06.glb",
+      "Sha256": "D55822BFEF1956C54173866F778B748EFEE0F4FDC32D9E9CB143349C12A358A1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_12_07.glb",
+      "Sha256": "7757744BF550EC812AA8C4FE31C5DAAFC7154FC727B05059F9F3525F5054C453"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_12_08.glb",
+      "Sha256": "2E31037F0A7E3FB562864FC357109F455C4F2A5296CD510B567322C81C406D5D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_12_09.glb",
+      "Sha256": "1C0F7C8F3B3626AEA564028FD7D8E8DEEEB2A352FD5DB96B751530413C0BF47B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_12_10.glb",
+      "Sha256": "8FCFDB5BED8910A9FB333D98C11D9F118487BD501A8194923FAB729107A42B12"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_12_11.glb",
+      "Sha256": "C62D8FAF455A5411CE073B9E9D40719659DC7B312683FFE7106CF0A06126551C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Block_12_12.glb",
+      "Sha256": "64058D85D5A549625DB0C8A4A3E3C357DCEE043B4736F226A7EE103045EC1465"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_BrBaluster_LOD1.glb",
+      "Sha256": "8F524596C70F58E99C001D8C3026D9A479D805CD5755DD956BCED017E5EC0640"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_BrBaluster_LOD2.glb",
+      "Sha256": "3536A7E2F6D593379FBF91F530773F3D2563D32C4B77D1EC28E6E016F2C488C7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_BrBaluster.glb",
+      "Sha256": "FA946EC1946E20052045FB5037A2D6656867CF8BCF6975A5B0597C541644E82D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_BrLamp_LOD1.glb",
+      "Sha256": "38762EFD7F421B8E20F30D09AE4B7A1D38C2F658E24494FFC183FE6E59680706"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_BrLamp_LOD2.glb",
+      "Sha256": "4C2E94275D48E60428B932866D3B865EDCD3C1FCC923C4BE3F41618176545783"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_BrLamp.glb",
+      "Sha256": "517307058BB32081D80268CF434AE56B577A8F3FBF29DA3070469BFD754CBF51"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Chimney_LOD1.glb",
+      "Sha256": "F0E2B59BA703596C3F46EFEBF2A36924DE62B73200444FE9A0A8D0DB02079681"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Chimney_LOD2.glb",
+      "Sha256": "0F826FA5FE551632665FB2EF2743434BEC515B5C515FA75B09F66E266224408E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Chimney.glb",
+      "Sha256": "5B9533FD5ABACB9503A65FD5CA9006CCD763A8BBC476CE297092EFC3C41F258D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceBaroque_LOD1.glb",
+      "Sha256": "BEECEADAC28814AE82E9A422D542358FDEED40A102CB6752D472F465FCD20C75"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceBaroque_LOD2.glb",
+      "Sha256": "14060B3F14EF8F0C64CB96A02A78A616EA20B395DB8A1A723F2F119BE55E504E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceBaroque.glb",
+      "Sha256": "9ABA40399D8236E56921757DD9C582995E7DA2AE61E1F67E3C74BB8ACC436369"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceHistoricist_LOD1.glb",
+      "Sha256": "81A11BC2F782E496FAC2F3FC78C2718C8E76F2C4B7B27E4E0CD266F09A15D9FD"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceHistoricist_LOD2.glb",
+      "Sha256": "FE79955998C867B110B38BF9D6219551B447E7AA1B164AB319295B249A310E25"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceHistoricist.glb",
+      "Sha256": "75D95E816ED2C84CE373E508D0A4D9FE4BA48AE2CC802C74B23ADBAD0F327877"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceModernist_LOD1.glb",
+      "Sha256": "4EF32D9BFFA74252B056C6E10084F60F474784442B7AF10B8A70B982FD04D4CE"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceModernist_LOD2.glb",
+      "Sha256": "6D28CEA8E4584569E8A6ECFF521320256CE3F62617061D186F511FC69331936A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceModernist.glb",
+      "Sha256": "1908462E2F78FCF47F58608078AFE66053303EC5514E15326C41F2CF664CF52D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceSecession_LOD1.glb",
+      "Sha256": "2465114C97B2189965C53D19CA29D76C8AC978A43D9D64119D5185C955ECE9EB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceSecession_LOD2.glb",
+      "Sha256": "469E679404781B3D7BE61E35067B66044318FA51C0F5ACBACDA713909E451243"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CorniceSecession.glb",
+      "Sha256": "60DD49B0B1EF5EC64F053B563D9C736A216D5442258323160303C7058DAA8E47"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdCheer_LOD1.glb",
+      "Sha256": "5C75AD63413230CFE703DA402837DE6E601E20C16748DFF0E11EBECB90AAE651"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdCheer_LOD2.glb",
+      "Sha256": "03A5C8C04D635609B406BA8CD2E0C71AD76BBCD3517A52A0E3ABC9098F34C9DF"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdCheer.glb",
+      "Sha256": "26B1296928B1C9A9D8D692A472D86315036E6C94B01EAA71B55B11D75423AE85"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdMarshal_LOD1.glb",
+      "Sha256": "3047D1D87B9D89360195BE11AE51B33D3FCB30367F09A8246DD99C97F4F68C76"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdMarshal_LOD2.glb",
+      "Sha256": "CB22352FCA3F13F0EA4AB65B3441401D99E903BA3FF9877907D860E1CDA18FE1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdMarshal.glb",
+      "Sha256": "D00C3887D1269D1606A1B27F65F18F14E189D9C1DAEC1124AA25EFF55EFA8DE8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdSeat_LOD1.glb",
+      "Sha256": "A25BD0E7B4163380696751E1987404559D340D829D11C0EA38766374059EAEB0"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdSeat_LOD2.glb",
+      "Sha256": "34593D1984C7F1C7379D1F0DBEC04B7DD6C48E696ADF52D65EEC87F4B5973700"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdSeat.glb",
+      "Sha256": "DC1052D0D00ADE17BF37CEA7DEE4408B66C029E6EA78303F769A07337195619C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdStand_LOD1.glb",
+      "Sha256": "37ECE5E14C24699DDD047143F1BB56E7541AFEE5A3C584725768D8CF9AE2FA2A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdStand_LOD2.glb",
+      "Sha256": "B14BB8FF7EEEB8DE3F56BB27A8398966CDBD11C2DC28DB9BCEBF6B2489BA8ADD"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_CrowdStand.glb",
+      "Sha256": "4E1A77FDE37F219935F50E3D8FBE564BF24995AAE28782740554F5647E151EE3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Dormer_LOD1.glb",
+      "Sha256": "AD1B9046216B8F4F7AC209C55ADEA5DEAEF6AB68D3D3CCF608AF4ACAB8070B43"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Dormer_LOD2.glb",
+      "Sha256": "353CEFE2FBEC21C7A3C38E2D527BFBE0406F2CCA55D0FB5BB49CC75B30887299"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Dormer.glb",
+      "Sha256": "8C204BDB2B7C9942C988CEA47C610DF35A3EBDD2797E32613D1F08B120FD5F5C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FountainWater.glb",
+      "Sha256": "0A17556200F2A70266463C08AE9FFC1BFC292F85908A9EAEE12B97A773DD9876"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FunicularCabin.glb",
+      "Sha256": "845A567D7CCA601F0A218A9D219320EAEA9BD650848D8C27530B0A9D50F9262B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnBollard_LOD1.glb",
+      "Sha256": "F9BCB349F028AD2E6ADB6C7DD75EBA313111F1A897657158B234A059400ACC2A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnBollard_LOD2.glb",
+      "Sha256": "6FC90A6743890B5843992081850CCDEF9768ECA90C9B4EBCFA1AEF6D8172FEBA"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnBollard.glb",
+      "Sha256": "D65AAF3F1035F6832F36DF3DD05903A10CC12E294B8D403F74CD0C43AA0E335F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnBrakeMarker_LOD1.glb",
+      "Sha256": "E4BD553496DE98547F2E39FDA13BAAF6BC17F8339B5DB739F16517BE85480A10"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnBrakeMarker_LOD2.glb",
+      "Sha256": "B03289377544AE5FD7587D838F96066D4D2CCA47ADAE156123FED1517E851C8F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnBrakeMarker.glb",
+      "Sha256": "9DF11030AC9F933579D118D5150C40D491EAA4997F48854EBDB1D8B953616088"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnChevron_LOD1.glb",
+      "Sha256": "D79D739E0CD14A1B77DBAB11BB253D33063BB95E06530FB2A2E7632EC6B518F1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnChevron_LOD2.glb",
+      "Sha256": "F6BDA759D6EFEB31BEEA09E19CA9320F957932DD795C761E4964C89BA83934AC"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnChevron.glb",
+      "Sha256": "C0F1B8B6B9FC74DA86F587A4B2DBF6C9CC2C1849FFFAA4C718408511E2CACA74"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnMarshalPost_LOD1.glb",
+      "Sha256": "1E895178C95F8EB50B434B16D204DD1B8B3422C081BD1D0D51801E48668C6F53"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnMarshalPost_LOD2.glb",
+      "Sha256": "5844EF20A027B62B60DD55FCCDFA8E4C45ED6D3419FFF2DBB864569F13C70F13"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnMarshalPost.glb",
+      "Sha256": "7257C15C4458F9B85B38F6B67235F1929132C74E834D633B7504F3D4D3D01398"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnSignPost_LOD1.glb",
+      "Sha256": "3D85CBFB383E9AA052EFAA04E87547C4609F1A7F1F51D02B602EB1FF552AF22A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnSignPost_LOD2.glb",
+      "Sha256": "9A0B523AFF6AD9AC4495B2E33A90D7C4786407E420FDCBE8758AE8BACD81E892"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnSignPost.glb",
+      "Sha256": "CFDDF0FCB4B499D0F551523E9581FED13AF75A6C7D6042CE0140E98E25BFAFAA"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnTrafficLight_LOD1.glb",
+      "Sha256": "FB41DDB1C850E914CA5F62B6AE8E4B10205D404D2337044FDD39756FBDCE837A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnTrafficLight_LOD2.glb",
+      "Sha256": "41C0CC1351C694E6778776EEC979669A34897539E52736BB914FAF6A2F98D88D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_FurnTrafficLight.glb",
+      "Sha256": "51B4D3BE92F8D0CE6B5BE43F8A3F38B27C7AACD11AF3570F3595897A0A192A79"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GardenWall0_LOD1.glb",
+      "Sha256": "71001474AD4ADCA8B708EEEB5D23AA5CEEB6C09CE524437A98B1274750C22D5F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GardenWall0_LOD2.glb",
+      "Sha256": "39909F710AB430D00774F0644DC6EECE354C6AE990CFEF0F926A8C808897F08D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GardenWall0.glb",
+      "Sha256": "90FD9948D77AF5B6D293E581F90F3EB91B025D4E57F5359768D555CC5150B859"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GardenWall1_LOD1.glb",
+      "Sha256": "1E63D34EBD3B0B857A1EBC89B08EB5B68743BF598CE145ADF3BDECFB2C7DF1E9"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GardenWall1_LOD2.glb",
+      "Sha256": "CD1528377D67B0240F8BBF279112BCB25AD5E9004EABCC2066887729EFF0D273"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GardenWall1.glb",
+      "Sha256": "C537CF5F62EB82CC4692E0418C148E26A0AFC8E9C85A2866894E1801289A76A3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundDoorBaroque_LOD1.glb",
+      "Sha256": "8C617FA03A48410513F7000793960EDDBCCD61F7AA32FD89CE32FC2A6D0EAFBD"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundDoorBaroque_LOD2.glb",
+      "Sha256": "2092C4DA4B79111894A18048D5E9FD96BCBB74F0CDCE73B08589E80E0AAC80A7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundDoorBaroque.glb",
+      "Sha256": "81A30A1C31DEF8878D2A32F073D2481DECF586AC213A4EF990F0C6DE8B68F2AD"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundDoorHistoricist_LOD1.glb",
+      "Sha256": "A3FCF5A696207848B062D071B556968C899871B55F63EDD23B4019AB5ACB4EC5"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundDoorHistoricist_LOD2.glb",
+      "Sha256": "E63B4ABACE8E136DBA7736C77D8BDA1BB59A5C8DB1DD90EDAB6523A1A4AC4EB0"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundDoorHistoricist.glb",
+      "Sha256": "9965B7F4D9AF2B26C9A7C9EE59A0ED9F3AE2241C02F2ECD773C99DDEBEEC077D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModern_LOD1.glb",
+      "Sha256": "ED243A92D796EDA23B64FE635B6EE768004ACD47EBCBE977751BD5324EE2AA05"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModern_LOD2.glb",
+      "Sha256": "757839B89C60D42BC3E6447162C808CE74E60F1EFD1877471E68FC87D7525232"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModern.glb",
+      "Sha256": "CD55816A8DB6DE71D7E8EF0E1BA593B8BB6FB4890A570BBE35E626E12DDE364C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModernCanopy_LOD1.glb",
+      "Sha256": "F0F9A102388AC08732D18D10598CC5C1822B4B4D0279780D3F3F466F4AC94297"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModernCanopy_LOD2.glb",
+      "Sha256": "87D7F19A46D35C4811792A8A6B12C4794BF3D35F871A3EDB57515F4B3F76A5E7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModernCanopy.glb",
+      "Sha256": "A870A3A25091F27B2F870D2657024728DE61912203F8D5CBDD5B9A12D68EC386"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModernPier_LOD1.glb",
+      "Sha256": "7F4B7149531C5DE641C5DA9D50AEE74B8630FCCFC14F91EEA72423989F0B53F5"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModernPier_LOD2.glb",
+      "Sha256": "EE1ED74235D4A2E03CD6B2A90E5845A139C1B802DF86CFDF7C7CB95B0A9F3E14"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundModernPier.glb",
+      "Sha256": "6CA64C4112EF14C5F784D010F87D6FE7EB9EFDD45B84136FF999837CD3BBC387"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundRustic_LOD1.glb",
+      "Sha256": "983F7B2B0EB0EE925750AA57DD1960DAEF2F15FEB6AE4A5887EE07BDD9432D38"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundRustic_LOD2.glb",
+      "Sha256": "5C6AA21C778CD2CFD3AF1B6DDB8C24A52D1731924CE762057B78B5A714256C4A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundRustic.glb",
+      "Sha256": "589179F3F5A42C3648EE66D13EF85A13F69ACC0AA154BF0138C5259D056C0256"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop0_LOD1.glb",
+      "Sha256": "6B80353A5D93E6A74A6DF3EED5ED2906D622CB98A174EF55D664802C22367018"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop0_LOD2.glb",
+      "Sha256": "4F87153DCAE55367930F184403C1FA690D45F510B90557C3F26896E25A76BF0D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop0.glb",
+      "Sha256": "B57914320AD176A7CC2531D793A7D10F7DA0DE82C8930F41391E89450FDFF753"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop1_LOD1.glb",
+      "Sha256": "376BD82108EECE151EBC2FEF79DD1907FEC799CEC9EAF72E0802F4822A428B4E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop1_LOD2.glb",
+      "Sha256": "4938C53949A16748EAB78A7F90E25147D75F9A6455D7CA0B38CDC51EA2CBFE75"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop1.glb",
+      "Sha256": "0A153FB640822AC9F4EB843DF791C4485C47D13B0C80EB6340C53C3BF3F31DB7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop2_LOD1.glb",
+      "Sha256": "588D09218098ABAC62A853ADBFAAA5746B4815980A110C200703ED767FE8ECB2"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop2_LOD2.glb",
+      "Sha256": "A65C972A9F0ED0E6E54096E53EDB86CC3C8EB6165DF881904520C3D47EB5CF7A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop2.glb",
+      "Sha256": "B6B102F89DDC2CF7D811650F2A4723D2D730D4B27CF1134EC2E045D7CB3567CC"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop3_LOD1.glb",
+      "Sha256": "75F80D9C306BD8079F77472452E33B06F1B4D7913A460F58C25910BB9C5B2781"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop3_LOD2.glb",
+      "Sha256": "C41F699775553704B053D1A564D99B64829B0374B31C56B4EFCB6E2DEC564C60"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundShop3.glb",
+      "Sha256": "E4B98C444BAC602074B47B753AA3CF2F3AC0CB80434A28B1D55167B8EB1AEF99"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundWindowBaroque_LOD1.glb",
+      "Sha256": "5B78151C73253E0FAD0F542D9D0097F8F0571365D3D302DAEF61F7DAE3F9A525"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundWindowBaroque_LOD2.glb",
+      "Sha256": "3A0D9162481253013C75FBD6056CB2AB6126291EE35201D5E771826D66F5D7F9"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundWindowBaroque.glb",
+      "Sha256": "3B63FFE764246A7A848423C89507207E981C93C295B754EFC8B06E3A6461ACBE"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundWindowHistoricist_LOD1.glb",
+      "Sha256": "B175D0C7B4E9CAE827E6B7E4BEAD5887D582BB7734C5091D4BCB10C3E310364F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundWindowHistoricist_LOD2.glb",
+      "Sha256": "49F93E6ABA365C49F389D7B086A82C9048410843647BBDB0ED95A369FD11E944"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_GroundWindowHistoricist.glb",
+      "Sha256": "D7933E51CEBE5BF6CEEC1B9699FBB6194D474A29588B234F7FAE6C5C02ED2C66"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_HillCanopy.glb",
+      "Sha256": "4143D40FD169C5B4DD5A563FBE226794B90F753551800610A0AF259EECBD9C10"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmBridges.glb",
+      "Sha256": "7C694029788864D3033E2ED4F7653F6D963559CFA4EC77BE22958121C8B67004"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCastle.glb",
+      "Sha256": "F110BE94D9632D2912633B205A1E0D103E3C67E520248E6B722294F669D3ABB6"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_09_08.glb",
+      "Sha256": "45B2665E0A9C196EDC5C6DD0C311E2EB020145754639D4B71B04ECB3EAB463A8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_09_09.glb",
+      "Sha256": "ECD5560484881A6A97E83F6456AB22665FD3FFF998B71DECF0BC169D99B598B9"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_09_10.glb",
+      "Sha256": "89EBA1731B97719DDC0812EE3692CA5822AD3ECA17F5BE91B8EBDD70BEBDEF62"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_09_11.glb",
+      "Sha256": "0C4299B1656F301D620D2DD1C6DC3DD4BEE2A8B2351C643464AB96B8D0EF1B74"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_10_08.glb",
+      "Sha256": "B8619783EC33725994CF54446494FB74C6FBAA77141D6306082934A5EE2D25BE"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_10_09.glb",
+      "Sha256": "677E136EA2E0F6D64A81B48F6A559BE008C3B26015F6AE9BD063FDAB3BFDB336"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_10_10.glb",
+      "Sha256": "5929459B95ABA7F807F056C686903BB3B2DEDA99C68830CD64BEE5FA92861227"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_10_11.glb",
+      "Sha256": "68F72D16B01EDDD50BF431C301DE03209F99CF5488A1ACF181194CF2584AB963"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmCity_11_10.glb",
+      "Sha256": "62E5DFDC46F9CFB52BF430D04842BC6F180636E3A9C84F9D6D94C9A46C7AB280"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_LmRace.glb",
+      "Sha256": "6E130542C09E54BEA86B212458CED06212311A6E6B45632A17FA5B21822F0160"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Pigeon_LOD1.glb",
+      "Sha256": "5280B9424259D0B56A5C1C5D92CAA7C6E3B6BA6C97D4D3CFF6B916E452A19D11"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Pigeon_LOD2.glb",
+      "Sha256": "59AD5A6B02F251F3AE138C7C51BB9BC87B3C34B3EC79AD86B355F58E12326C2D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Pigeon.glb",
+      "Sha256": "1F992839B92F2851A16B6C9C0DDD5501A31F56C68346CEBD22B17A2115E39F2F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Poplar0_LOD1.glb",
+      "Sha256": "0ABBEA0DDFD6D9B55F8CBDA8D5CBA31B484578E5D5F1A9174789E34D8251DD3B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Poplar0_LOD2.glb",
+      "Sha256": "88AA66A75E164D65CDD6F123E2D5A4BB255321BE6F877579EA4F5306114AB305"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Poplar0.glb",
+      "Sha256": "CC4AE5E20A011DE8BFF6AED0992293D353CCF97AE10996F18939B03359F30AAA"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropAdColumn_LOD1.glb",
+      "Sha256": "6795FA267D4D925702CEACEC320A161E7D9549258C205C431F72F149E37A9733"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropAdColumn_LOD2.glb",
+      "Sha256": "11AC1A596EF2DA27A7FCEAE61A963E959FA3AF3B209B829D81E983D100D46391"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropAdColumn.glb",
+      "Sha256": "632ABD1DC9B9086792BBBFE615021E06BA50B5A790A8032A5AB3AF7D2B40F931"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBaroqueDoorway_LOD1.glb",
+      "Sha256": "4A74E730198F0B3658C9AB981F27D480DE19C7C812FC4923540C18450750D666"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBaroqueDoorway_LOD2.glb",
+      "Sha256": "8E4E8928045279DD5F13BE77EF2B18D3D0B715931A15FC17E19B89EC73A753FC"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBaroqueDoorway.glb",
+      "Sha256": "CB136DC8DF3B66B9DE316B69CA9A171364CBF3F5FA883EEB4F3B606EF028E8A1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBaroqueSaint_LOD1.glb",
+      "Sha256": "B07490F6659BF72852B3541046B51B067A2EC8A66BA6FF4A3273BCA8526BF7A3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBaroqueSaint_LOD2.glb",
+      "Sha256": "95916AF250BA762F17BFD0E6452724FC5ACDC7098531C1EC9A0379DE4EBC62DB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBaroqueSaint.glb",
+      "Sha256": "2F86C06F780D06B04B85E514E7045E0B611BBF61CFD883C6FCA02FCA9D017E3A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBikeDock_LOD1.glb",
+      "Sha256": "BBC518BA11E27267E0DBDEEDE9057EC771B547024473DEF69D59798EA8DAE55D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBikeDock_LOD2.glb",
+      "Sha256": "048BAE15086C9D764D9E21ED073B07720327DAE1E8A1757DB2A1047CE6B4C45E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropBikeDock.glb",
+      "Sha256": "BC054A13812600044B86F27849B3DDF2EED7921F4E75D7A969BC37423ADE293C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCafeParasol_LOD1.glb",
+      "Sha256": "0BBB3938E2D4AB7DFA0B624CC1E90A1931B46A3A39294FE462457B8E41557B06"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCafeParasol_LOD2.glb",
+      "Sha256": "3C0614BB72CE1EC6E3EA81BF332E2E2F3786A23FCF100C493EA85F719D8221E4"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCafeParasol.glb",
+      "Sha256": "90038F78C004BA2AFA0AED64479BE9CC84D36D322126FE2D85855A0AFB7A44E7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCafeSet_LOD1.glb",
+      "Sha256": "42C8B68A7A3D4D732D28A5B123E1307BB9539F7786A2C55B95D023A08AD87729"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCafeSet_LOD2.glb",
+      "Sha256": "320919F30F2747F0878B9F62F2F717EAE6AEE4C5AB0726A003E61165E7BDBEF3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCafeSet.glb",
+      "Sha256": "DFA8E220478FA570EF33AE526BFF73C8FC2E60C93AF87E386541C322FD5C725B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCandelabra_LOD1.glb",
+      "Sha256": "E694444870741E91B96F44EC74B09329D1C0BDF3D9E4FE9880A5FE973642805B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCandelabra_LOD2.glb",
+      "Sha256": "8937BFF55831AD083B04DA38520EC75438F420183214B4F8C366E8073B32D55D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropCandelabra.glb",
+      "Sha256": "56FA337924FF8B7601B3EEB509E1C97048D228CB0CC12DB75B8D35F5A39929F4"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropDragonStatue_LOD1.glb",
+      "Sha256": "B5F12CD774C3CC36DBEBE3687B44BEB50F474130AD014A4240BD08C105702436"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropDragonStatue_LOD2.glb",
+      "Sha256": "C69E59CA943820F408B571FBDE8D1AF60C00E8877E88DEA91CB2401DEC261CF2"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropDragonStatue.glb",
+      "Sha256": "DA7AF2AB73E487648E5AFFE20A9C5F1E5FAA82CE5CF74C60B67730AA6169FDA2"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropGeraniumPlanter_LOD1.glb",
+      "Sha256": "4E96BA9B161066536DE648CB55F10250CF1DE42CB238F407B63C1F85FEE5E7F4"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropGeraniumPlanter_LOD2.glb",
+      "Sha256": "FFCC5425B0D9BD30407F56E06924F34BB21E05B205D7BA46C408A8548985379B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropGeraniumPlanter.glb",
+      "Sha256": "867F6B44D86B030075B2591383830639516A4B919F3B9B087B9EF9FC18210AD7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropGlobeLamp_LOD1.glb",
+      "Sha256": "7EF1962062F643BA9BDD08B92AAAABE10E8159F7BFAD3C9AB22ED18988DBDA22"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropGlobeLamp_LOD2.glb",
+      "Sha256": "A44FB0974AEF6B26C0FEC6889AE73A2D4DE4696A6B1FC87B22F87F8B812A3996"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropGlobeLamp.glb",
+      "Sha256": "9F352A79B31D530B88FE2FA103BDEBF3C59427BE405DDDA119F864E540E6279B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropMarketStall_LOD1.glb",
+      "Sha256": "66ECAE58C243A591BBA84A32D3A6DB117CEE7ABA7D0F862681AF44671DFE85DD"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropMarketStall_LOD2.glb",
+      "Sha256": "4973D94025277C12BE628528E756257766C56E6B8C73E0A99B1113448BDA84E3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropMarketStall.glb",
+      "Sha256": "5087E1081E0F119A7843CAFB583173828FC5CB9591F7455B4B884AA364E93C42"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropNewsKiosk_LOD1.glb",
+      "Sha256": "5A9FEF6F214E7BCE967200E98BBF70C6BA01DCCD5D1C0807C078E2F886F508E3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropNewsKiosk_LOD2.glb",
+      "Sha256": "F89B412050A2F70C66D0F194B22EF58982FBB4F9D6D49166EE96D64B8AD68971"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropNewsKiosk.glb",
+      "Sha256": "6547C372C4C5FE3C2BEC2A781BE57B14335738655FF1CE92592F6F7CD38A4A6A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropObeliskFountain_LOD1.glb",
+      "Sha256": "720D7A9148729FAF971B7C459A9092689D78DFAB80CD556EDE71F841BAC7DCE9"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropObeliskFountain_LOD2.glb",
+      "Sha256": "F3ABEA0714139A9CF3D2EBD6EBF37CC5519297EF3E8B27579194D25EF7A9A9E0"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropObeliskFountain.glb",
+      "Sha256": "468D7EEB2E571AD763CCF367482709258F44F61ABB7956F8AB3D2A428712E4BE"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropParkBench_LOD1.glb",
+      "Sha256": "69167E841B5C0698E8C37326827BF5666F24074BA5C5A081877AF25E03E07517"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropParkBench_LOD2.glb",
+      "Sha256": "ADEC0E9928B7784F48B561255F5548A8EACF82207761873BABB23FBA653BF2C3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropParkBench.glb",
+      "Sha256": "76061EECC56FE40B74AE058A73FB4429040E13E82B4985AE6659286490AD658D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropPresernovMonument_LOD1.glb",
+      "Sha256": "E22C2058D555032869B1459468301BAC7DD3D14FB7515696357385DEDCE9F648"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropPresernovMonument_LOD2.glb",
+      "Sha256": "B1C5E9196E97BD26F42674FE6A4B038D1FF5B00B0D283B2C089EAA83EC3A24D6"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropPresernovMonument.glb",
+      "Sha256": "455D0CD46949522BF15DEC7676E1A27335FF7E0E6E324479C27C36AC8FAC8CAB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropRiverBar_LOD1.glb",
+      "Sha256": "7836DDF01465430673A6B76027DF44830043C13A2E674576DFB8C0DAD640F959"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropRiverBar_LOD2.glb",
+      "Sha256": "EDEBE56DAB3B9C666F1B673D60EE5595FE7CD0247CB7DA73CDA0377E355E05E1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropRiverBar.glb",
+      "Sha256": "6F8615B5F3FBF0D35B47FA733B6E0D8E0809BAD7A498CDBDD65EEA1B08BAF61B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropRiverBoat_LOD1.glb",
+      "Sha256": "39FE11ED0ADC1EE6A3F62552D76CC100E955B78131A3100487753C18DF40B737"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropRiverBoat_LOD2.glb",
+      "Sha256": "BA4F7A25487C72FA067080A9E7473D7B0AA01DC4D1E158DE0855C3ECDC81940B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropRiverBoat.glb",
+      "Sha256": "8C028EF8959EBFCDD5EFA3965EB0B042A8CA4E6CF16F332DC37AF3B19EDB5DEA"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropStreetLamp_LOD1.glb",
+      "Sha256": "E71EAE55C6B45F522B8AEC4A3B562B0F2A1E294FD8818D11D811624E1F320564"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropStreetLamp_LOD2.glb",
+      "Sha256": "E0BD33D6F4C2EE8B1B34292703F5B4E5707FA20839F36EA3F2B602F011C6F926"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropStreetLamp.glb",
+      "Sha256": "3533CFEECC6A3E3F3D736AFA9AEBB9566CECFC1FBE5CD248FD4B2F12A0920817"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropStuccoPanel_LOD1.glb",
+      "Sha256": "4451E97A6F7BF3D1736ACE84DED2CAEC1A917141FCAA78DD7FCC95703DCC7A7E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropStuccoPanel_LOD2.glb",
+      "Sha256": "EB0B20D2E5183330C3C6D0986496566D851E98CE12DA7EC1D71461117852E4FD"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropStuccoPanel.glb",
+      "Sha256": "EA67299D4B271F040D35060F795BF3D36FE6D617B80137A4298A42FF925F4BF6"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropWallLantern_LOD1.glb",
+      "Sha256": "2C76BC8F50F256B2D85DDDF8B5FB92B0045A73E2AC66329A8F1F46F27C8F952B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropWallLantern_LOD2.glb",
+      "Sha256": "5A7728A2532D1CFA66842C1E692A9AC1F568C2BC4E46856D99BB8F8158E43AF5"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropWallLantern.glb",
+      "Sha256": "FD49145275A52D6EEFD3E1C73A75BA1559F057C0F887FC6FE092630D604D65BA"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropWindowGuard_LOD1.glb",
+      "Sha256": "9D0A317610C92ED390E7EF3F56ADF716DA53BE03AF1ED14F7FE5F3C1E95C4FEF"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropWindowGuard_LOD2.glb",
+      "Sha256": "5995F047EA7EA6723CC38EDA10C8DCACCB1986324E30D906262AC1CA31996220"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_PropWindowGuard.glb",
+      "Sha256": "1A9B10C5AB474740F4C2AC2836DD4935540C79B3E96CB7F015BA47A93802C628"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_QuoinL_LOD1.glb",
+      "Sha256": "E5CC986AC5A58A785A4CCF5F397507E4B1DDE6EB2E9895EDDB0E5CE35845D951"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_QuoinL_LOD2.glb",
+      "Sha256": "26F2E754C2B9071D96C5F92BB7571617336A33BA75B12263093BF6A14BA8C134"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_QuoinL.glb",
+      "Sha256": "10168D511AEAE47BBF89AC74676834709336AFFE1F7F965472EF662210F15996"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_QuoinR_LOD1.glb",
+      "Sha256": "438E06D2AD7C39ED8EDFA3346A3D8B849A5E0EE98028780EFE6B10CA3C258BD4"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_QuoinR_LOD2.glb",
+      "Sha256": "8A3DF8B7A465B9ACDCF62EFE3825D24E67F245531B703EACC5F4E55AEE08CE93"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_QuoinR.glb",
+      "Sha256": "5B1CD8B0D18896D9691094E61A0EC9E969D79B7C7503E0DA58B431EBC211439E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_RvRail_LOD1.glb",
+      "Sha256": "0D3555CAE1BD09CB576386E16C46B753AAA781BA4F174B6869856E82A2E47EEF"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_RvRail_LOD2.glb",
+      "Sha256": "F1AC1B513E327B2FE6C631AA8D6D7D305500E5ED4C85AA09B18F726FD20207C6"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_RvRail.glb",
+      "Sha256": "ECF718E74904A816362CAB8CC2FC48166ADF57A34FE44F9EF0D8C6461AE2AED3"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Skyline.glb",
+      "Sha256": "DF01745F874B5A9074D75E8E30E44747AF871CA5FA86126640AA889DA9336B53"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_StreetPlate_LOD1.glb",
+      "Sha256": "67911D83C9CA02F308AB0AFAA7F87122471313E45400B0CB0C917561BBF32EB1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_StreetPlate_LOD2.glb",
+      "Sha256": "B5494AF706762C1DFBB89736D39586780CFB9ACD135937C486173DF707B19928"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_StreetPlate.glb",
+      "Sha256": "03FD41DBC1F7716861B4E6E4482100E66E17DB7041B9D10F5AFB10DB488020FC"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime0_LOD1.glb",
+      "Sha256": "A0E0F0653C891273D1F226B0BB7E00DAA2CF777ABCBB9F19287DA1B76B176914"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime0_LOD2.glb",
+      "Sha256": "0A23D01391F4AA5064B00CEEFE76F3610E0E9B9EB8B93464988B6ED7AB0B1EF2"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime0.glb",
+      "Sha256": "C83C1B0EE08F49E1BDB7416FC8C709D3C182BF7DE563D458FD3FD41C3047FFAA"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime1_LOD1.glb",
+      "Sha256": "79852A1CD479F3207F2D1A3A28BE257A5E1922347C81BC86D93646CEB4242D1A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime1_LOD2.glb",
+      "Sha256": "EBC859462FFBD878ED563908E8552DE7F481162DAF999C3B38206642E40A1F20"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime1.glb",
+      "Sha256": "63C4152312D4E071FE72E452DE08344E05CC417D8CDD83BBB6D51866AAA1BB05"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime2_LOD1.glb",
+      "Sha256": "B7D763F1ED201668B8ED4D1FFDCFB706C614C6ECCD70C0059DB28D1AF80A3EAB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime2_LOD2.glb",
+      "Sha256": "149B5E35F81E65408082B1720E84B974CD8F4666127729B9A7A71C96A5B49595"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreeLime2.glb",
+      "Sha256": "BD931577676D89EF842B229057A32FAA401321C2CD69C3FFEE130A477BD29B00"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreePlane0_LOD1.glb",
+      "Sha256": "18BE7822A7218449BA4CB2517CC6F80946DF78EA229A5CF8E36D22F0D4BDFB32"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreePlane0_LOD2.glb",
+      "Sha256": "EC704910CD3A15633B0F878641A4C0C1D1A88899B7FE134B392890FF368E865B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreePlane0.glb",
+      "Sha256": "C340C8C87E9107181360B46EE529DF3733C12549A6B1FC1F39309313063F6AD0"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreePlane1_LOD1.glb",
+      "Sha256": "F12606F1C7EF72345F6C0733A1541E9314E145A699B292D7619B5FB952B9B767"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreePlane1_LOD2.glb",
+      "Sha256": "F48585D426A9B2F98F0ADC9CF45BCA072A9F67D35C6A644C1DDC03EB35938D7F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_TreePlane1.glb",
+      "Sha256": "FEAE3278BAA6ECF69A1110734FFA6B6394DE83EE8D222C74FF3D214BC9605DC7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque0_LOD1.glb",
+      "Sha256": "CBE54C89CFB5B58A956589F826DD008FC8F5D77CFB65A2CC317CAE5AC5C9A04C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque0_LOD2.glb",
+      "Sha256": "870481C94CADF547697177DA25E1E25EFE83152704A9274337792E73AAD294CF"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque0.glb",
+      "Sha256": "87C3E34135FFE5AA2702008C9D0104602872E86226138525C8A560E311B4C270"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque1_LOD1.glb",
+      "Sha256": "DF5162B17828901E8B871AE1F462903F7406AE8733D3CF8D694CF3BA58578610"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque1_LOD2.glb",
+      "Sha256": "903314C47C9F9B408BA07609D4C155AC452FEDBC555D9EE5EB047355F2992098"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque1.glb",
+      "Sha256": "35E7203BD11E0A85FD40FFEE1E5C39EFBA0D8EBCFCD1B4B94E8792BB68A1F9BB"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque2_LOD1.glb",
+      "Sha256": "CCF655E56A1F0D2E174D060265130F15A21F7F26A21547A804D241BCECCF1F8D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque2_LOD2.glb",
+      "Sha256": "E3961046D83E7C6B42213EF5374F53D68185421049E6519E24568218A77293A8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperBaroque2.glb",
+      "Sha256": "F51A7CA1077D75736BAB70EFF3A77044352CAE5011FB9FE7E0F56467DB307391"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist0_LOD1.glb",
+      "Sha256": "A135B232E8B5AF03F7B239618E16BB83232CB6D57F19F9D8ACC1757C76F42D74"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist0_LOD2.glb",
+      "Sha256": "782FBE2C7C777C8010EB11B51D9ED8A0C919B0C7F5F824F103F8F23F9BDA84F8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist0.glb",
+      "Sha256": "17FEA3C327741F89390DA86B1BB487312BB1355A65BAF29945E5F974FE03658B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist1_LOD1.glb",
+      "Sha256": "2A27227B4E19AFBA85658CCDA0C93446D9431AEB165C6BEB4C2BE959E2415C92"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist1_LOD2.glb",
+      "Sha256": "CB4353ECE60F43FAC7F71EA8D5968643C3082D7BEA50C58E3B22395699C77F86"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist1.glb",
+      "Sha256": "D686EAA0C3F5DB01D8CE0D3FAC1594D8334C6884AFE6FBEA645A6EA84A51833E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist2_LOD1.glb",
+      "Sha256": "DBE8DE15B82F93F6ED40CC20503145B4CF634D40A90D5AA363EBBBDF28736CD7"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist2_LOD2.glb",
+      "Sha256": "B8E18FF18B4E95CBE344FB0C24F42BD9ED31A95D3BAB2FBFB9FF8009E6147F1E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperHistoricist2.glb",
+      "Sha256": "7BD7E2C64DB6904F5155FFB0378A943BEE34997C27910316E6B8D6701C6F7309"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist0_LOD1.glb",
+      "Sha256": "CA279568ABC49CE04D397ABE3C122AB4B1DE9C422F441DD2A5380113E61207C8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist0_LOD2.glb",
+      "Sha256": "37EDE4248EC0F0CB826ACB9F5378DB37FB700A90EED5F18BF0D21A8A45BB1E86"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist0.glb",
+      "Sha256": "5FB3E7487C788C2C04831993D636C99D9D6F5D971E1297A8467B13C2A45196E4"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist1_LOD1.glb",
+      "Sha256": "C9EC66C7E158D8CC54C627BBB8C348E2EBE682BFE66AB18D5C2F468E94F503F1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist1_LOD2.glb",
+      "Sha256": "8F1E0386C270E2029086016F845236C2020A89BD7C9F7725C1250EAC1AAA5FF4"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist1.glb",
+      "Sha256": "0EE6E9F9E75FECAE29928D683C6C66AA0E22A65E44784DE63ADAB2D156DB0B3E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist2_LOD1.glb",
+      "Sha256": "F9F93825657A502C9ACA8061ADCB8DAAD9EEC1AE13CB083018CC2968D106FB10"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist2_LOD2.glb",
+      "Sha256": "1F3CFFB8333C6D67D5C1C33C45247F37D32C392AA10494D439CCCFD4F2FCF19E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist2.glb",
+      "Sha256": "D9F4736FFE84EAC68255E1D3331A79DAE546E4A30DC42DA7234806CCF6DA3F28"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist3_LOD1.glb",
+      "Sha256": "44A74CA3077FA672DFEF2BFC6026EBFEED828C6E1D60AF9658918C697CCC5762"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist3_LOD2.glb",
+      "Sha256": "6A8F143FC4BDE2F3C6EC235B1EBFEEE4C93289013C1F260B34901E2BA8B1D226"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist3.glb",
+      "Sha256": "49D4B0F2B6C66429F563281F82A338DDCDCE2F938D2421532116F944C395E44A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist4_LOD1.glb",
+      "Sha256": "BBB25A85816FC475E38B8D6E58E5EA16F2ADC7E70E9E6151037156A797BB7BA1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist4_LOD2.glb",
+      "Sha256": "E69C16FA2FADF50E10998647AF97F217F97CF31D935F7C1146701B8080454D0F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist4.glb",
+      "Sha256": "7F90AF70016283D3E27E79AF97EC81222BB0E381DA0ADF0A9AF87C91FBD52BF6"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist5_LOD1.glb",
+      "Sha256": "2DC56EEFD26C02BD09882F2A99766140EF16FFFB5E2AE829594C4BA92C9F9330"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist5_LOD2.glb",
+      "Sha256": "A4F5379D8E18072D73EB46691B31BCA568FC14F4F56133B20AC7A3B0C349C474"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperModernist5.glb",
+      "Sha256": "8AFC85E3B983DF65EBB16E2133E25C1068A408B8FE70856C00F1C4508D327407"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession0_LOD1.glb",
+      "Sha256": "2E52D9AE0BDC9FFADB71C7FF57B1DF6DB902618227A286385B59602C565337B8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession0_LOD2.glb",
+      "Sha256": "F94EE064CADB134B2379F0A9A715E1D6475494906BA36837634FFA96896C4E10"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession0.glb",
+      "Sha256": "07FFF8A1CEF132A537F4B2011550419474204DFFA075EBF2AC62DDA401348FB8"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession1_LOD1.glb",
+      "Sha256": "09002D7AD573FA77D3CEB0924D564DE9179018FDD32C11BC273BD3496C4316C6"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession1_LOD2.glb",
+      "Sha256": "5132A8693B7D32AE0C962747E976EDB8C9FAB4D1076D55703C1139AF2F6D4C09"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession1.glb",
+      "Sha256": "16703FA15644A0CDDD1D3C9F2AD2201BC9F3FBA4FCE1C36DA5241A783AED56B9"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession2_LOD1.glb",
+      "Sha256": "3CF2BE8B8537623E2CD0EC7C4BC6EBCD0975466B1107C7BC3EEB6122E6EB226A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession2_LOD2.glb",
+      "Sha256": "D122DF9F85C3211F6745BC1F23B140346B040A737749FED3FCDA26A153BBB25D"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_UpperSecession2.glb",
+      "Sha256": "00AF0616848FFC7244BFA6E3D0785E21D988DB675A9D7824FD540840D9889D2F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow0_LOD1.glb",
+      "Sha256": "46E82FC5F4A0EDF76E040913116DB4C08DA34EB8558D892A57C72319D3C5649F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow0_LOD2.glb",
+      "Sha256": "806631379ED7A7C557C67D8B5BD7BA1D59F256941015B600C2601108A4F3981F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow0.glb",
+      "Sha256": "19876601F8EDD4EDE34690646F7DB24B45BC114ADF7D3C66CDBD7B2E45D4BB44"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow1_LOD1.glb",
+      "Sha256": "D77B9FB69D7B9BD915F2D29929D0DE25AE2CB90890480CB55AD0D579023BC390"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow1_LOD2.glb",
+      "Sha256": "DEDD33B770A307614074AEB72AEB16AF7188237B3102343163A130E7F68C3398"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow1.glb",
+      "Sha256": "F6271812BB205F44E94136A6514F96439A6BBB79ACF6B1781C67D8955B3D0FF9"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow2_LOD1.glb",
+      "Sha256": "47E6EE7A4089BAEBAF21211ADDDD2DF40722DFCEF66B8841613C4967CFFB601F"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow2_LOD2.glb",
+      "Sha256": "43FFFC497A0280EFD63E35D9EC104D19C0A74904976A2FE2D4FBEE180622325B"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Art/SM_LjubljanaCity_Willow2.glb",
+      "Sha256": "051A31E77B99CDCDA91675B165794A3F65DA07DB814F2C066AB0DC551EE8241A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Runtime/SM_LjubljanaCity_Barriers.glb",
+      "Sha256": "675DD3FA644215C0AAA4264C7D7B84F2E5961562EE0FAAEA2EAB61022B86607C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Runtime/SM_LjubljanaCity_Driveable.glb",
+      "Sha256": "AD763821667B09217DF6D3A3E0FB9EB8EB7B3DBF0019FD0B5541F81F1E6B3D8E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Runtime/SM_LjubljanaCity_Environment.glb",
+      "Sha256": "EC535986567012E470287BE2E9A45E89BB271372507D6FF4880651D670E91BC5"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/LjubljanaCity/Runtime/SM_LjubljanaCity_Terrain.glb",
+      "Sha256": "F4693EA3545AF11F73F1BF69BC3E3587834C1CDE2BF985A1AA14CBB2B401CC34"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/neon-words.json",
+      "Sha256": "413D7362219A99CFC26E1A3491E14CDAC065D51FA5841BE8A6DECE4BA43E4020"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/road.json",
+      "Sha256": "FBA7D9BB1A86D772F8D203C7795277DDDFFC5E3ADEBECBCB8508DECB35791BCD"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Ashlar_BH.png",
+      "Sha256": "3E07DAC4BD8EA6091530E1600B73D49FCC0122AA1A5C57B376B1BFAC862B55DD"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Ashlar_NRA.png",
+      "Sha256": "DCF9FF60E855E6CBBFF7199AA3B02B4286672F229753F51D3DD0D570F9B4AF31"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Asphalt_BH.png",
+      "Sha256": "ED0F299B08693C9B961EC5F89A28E83BB4C7D55BDD0FB9BC25A33A3CA7870377"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Asphalt_NRA.png",
+      "Sha256": "35B3D6D733ED4455AA87E35F909AEDB86AA845C658C05674258DE275A0015649"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_AsphaltScan_BH.png",
+      "Sha256": "E54A7987E887275F3A5CBFB9DA25855FA6E632E9DF2731AA43FEEC214C090EAF"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_AsphaltScan_NRA.png",
+      "Sha256": "EE41DB447DD3D0F01FDA8A36392A0587C5643FDA10AC8B83EACEAC7B763A6BCA"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Bark_BH.png",
+      "Sha256": "A12BDC7018A84CC1953FFB8D4CF2C948D11090CBCA18F0870073163BF467AAB9"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Bark_NRA.png",
+      "Sha256": "FCEA44AC48324C9C4A61516AA844BF41044A88EF3511FAFC9A3B4AA96D116E09"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Canopy_BH.png",
+      "Sha256": "1038CD5CF802903FBA5E707E95ECC53114714EE34F5EB80ECABFFA947B88EB7D"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Canopy_NRA.png",
+      "Sha256": "74C064BB0BD27A79F8A4BC098321FD90F1E5D84E2E9F2EA7D258F41AB6EC1337"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Copper_BH.png",
+      "Sha256": "F0B94DD7F44495F06F035CEE9717D2C3C93FB8F8FF29658CB973614E54B38051"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Copper_NRA.png",
+      "Sha256": "984498EDADDD5A93DDC64DF8133AA0BE3D842BC21ED452240B0824B433C4B3EA"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_EventKit_BA.png",
+      "Sha256": "52BA18FE8C7C22269E2D7FA610858E983F18895BE2250599353F86D8D574CE30"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_EventKit_NRA.png",
+      "Sha256": "5048F186CD97B09A8023FF83C3FD0CCDD6FC8F14213591F0B44CC21FD4CC8B73"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_FarFacade_BA.png",
+      "Sha256": "D465A0F9EA141BFABAC794FFF3DEDD6E11D8BE3073E49D7DB0CA83B0A53CB3CA"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_FarFacade_NRA.png",
+      "Sha256": "A0052FB8B7275F01927118B64CD375E260EAF8F2B2091E97B5B2D31FCD269CEE"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_FinishDecal.png",
+      "Sha256": "6AAD0ECCD2179F2A0D1104C343BB124472F213AF07CBDD3999521C597650A9D6"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Foliage_BA.png",
+      "Sha256": "756CFFE8DB092D132C15A3AAE72B988DDBC1D28297F42A62BC39CAAF12077940"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Foliage_NRA.png",
+      "Sha256": "003F7C185FD6836BFF822B26C907C8255A3C0D08C1116280AC612BA4F642D34D"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_ForestFloor_BH.png",
+      "Sha256": "2C6F48BC8541B1680F297D4EA6F7FC523AE161CDDAE3D9A73FEEED78B1604E65"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_ForestFloor_NRA.png",
+      "Sha256": "A1C413C550A40CC9901426190218FD112ABD839A6EEF3EEA3ED412E018B26EC3"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Granite_BH.png",
+      "Sha256": "58461C9184781E5370B755673789058EC0F1C4198F7CAE19C2E77A3EBA421A46"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Granite_NRA.png",
+      "Sha256": "4BFFB7E5FC8F22A4C51109C60F01AF986206430839436EDEC162676E4197E59A"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_GridDecal.png",
+      "Sha256": "E85EBB05005EE0282A00EE5DD979714F03F1B23583884C1BB084BFD8DAADEA83"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Inscription_BA.png",
+      "Sha256": "950AA41BB201D72B0796E6288C85320ADBA0FF7E34224B87F4EDD830A9271143"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Inscription_NRA.png",
+      "Sha256": "02CCFE0990A6B3A6D8F809DB41E2EEF74839FCF17335405270F4E48D8AA57576"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Interior_BA.png",
+      "Sha256": "B36B3AC78D507AA1D15746C9BCCB2F9E26B8B3D6CB7178A24F0FF49EFD11B099"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Interior_NRA.png",
+      "Sha256": "9FADF759E8762FB8C03AC5FF8D218C7BCA0539699222EEC56384CDD86D81FFD6"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Iron_BA.png",
+      "Sha256": "B1EBFDA9056491E8C3481D3B253E24F540F76D0EB9F71B66CB82F2E13A3DC878"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Iron_NRA.png",
+      "Sha256": "5DC9E4EAADED08E329B1E161FC9360F0C493E2EA898875E8AFEA3058D9F739EB"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Lawn_BH.png",
+      "Sha256": "84D36344C2FD937660F6A71E5D7C4ABA3041EE8C786E5173EB68AF9F5B8F2BD7"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Lawn_NRA.png",
+      "Sha256": "6DFAE456FAFD1C14FA2CE07D5AA58C111B1215EB8E58063AF964A30819633035"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LawnScan_BH.png",
+      "Sha256": "E1D11C7F4BC64A7B70040A1D7534352D2479D935755B8A50F26E585C6445253D"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LawnScan_NRA.png",
+      "Sha256": "AAEB7F0A4E2006D554D18E742BE08523F9688901CFA79C64C2437D8352F56F19"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LightPools_BA.png",
+      "Sha256": "13DC4BA8724071CB8CA4610BA3835E54A1D1FD0B671FB97C32D60EDC88EF8F2F"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Limestone_BH.png",
+      "Sha256": "4B5297625D8D718DC833077FE86BDC4CDADF92719D2CDBC8F8C321F3A8E4FF54"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Limestone_NRA.png",
+      "Sha256": "7A12A410A9DFCBA54C1BA423276402C2F554CEDF7CF540122F639B963C53962C"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Neon_BA.png",
+      "Sha256": "2698F4C8AE6974F3BBF692E94F7EF4EB4194E7A0CDEAC65242B1C4FD82286DC4"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Neon_NRA.png",
+      "Sha256": "9ECFC1D80B602170D99E77AE3C464FF2EA811C23163AADA8E473060BDDFA5447"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Plaster_BH.png",
+      "Sha256": "A8BE6D7F51C7BE8B4142C0E7620EDA9DB6F56B4168AABDDEF764F073472AFA1A"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Plaster_NRA.png",
+      "Sha256": "58C8807FD546ABA5EF77BA0D9DBA024089055EBC920401FA0BA09E76EF290592"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Plates_BA.png",
+      "Sha256": "C53D20E960C4FE383E5EACEB783D70DB41B8E7B424CD3E7D550B3895E92CAB09"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Plates_NRA.png",
+      "Sha256": "084C301BAD1FAB50F61DD26B9975C2F7412CD659C364AECF2A1D6A77BAE0B467"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_RaceBoards_BA.png",
+      "Sha256": "169CDDD80DD12BA0C4299C84A429D388EC6286139DA18F0CAF4229C0036753F5"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_RaceBoards_NRA.png",
+      "Sha256": "207DA6191CB42646549D9C6C226F37601E07A8F6ECC03937D2CC62E6969BC497"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Repair_BM.png",
+      "Sha256": "B60BFDF5895CC5811B87F93893C72B27225E8A5ACC414739F49CD6FEB5ECC5B7"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Repair_NRA.png",
+      "Sha256": "8DFB2EAED359407F8F89601BEABA0DE9B7B0BA7579C2A7DFA0FAD0AB1E558286"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_RoadLine_LUT.png",
+      "Sha256": "64126117F88EBFDA3F5CF78BBBB39CEA770152B029DDDE88786AA0E54BB363B7"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_RoadSigns_BA.png",
+      "Sha256": "72AEB618F1070670D5E6C95A56743C63DDBAD7D92B9CF019E597C0C9908591D8"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_RoadSigns_NRA.png",
+      "Sha256": "99E1560340B9FFF9F1434042900BCBEF550138C3CF2F596BB6EE67C624284610"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_RoofTiles_BH.png",
+      "Sha256": "0A284708FF0663C319C99598761D04D567A7E0B3479ED5F6A1109D1ACC1FDE4A"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_RoofTiles_NRA.png",
+      "Sha256": "3AF222FC96F07D40A084D3C713C0B889599889DCF46AE2672F895ECA01001832"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Rustic_BH.png",
+      "Sha256": "7A87ECEAD6C9DE58549BE1DE8741A03F27DC3936F6194CC745598874C00284A5"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Rustic_NRA.png",
+      "Sha256": "A49E4BFA685E0BB086D3A09A99C58D75FD6BDA284EED555C7A4C6CC931CE7EAA"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Setts_BH.png",
+      "Sha256": "41462B40B6665673059BB7AEC1F98B59DF96FD56E0DBE9A399355EBB0DA19589"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Setts_NRA.png",
+      "Sha256": "D60D53F299E27EF8F320EBDD630830F2204E3073BE366211D071B2842A2F48C8"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Shopfront_BA.png",
+      "Sha256": "3ECB78AF4ED7A0469882374D218D602A0FF03EC3780A591A511A0C4EEF72D00F"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Shopfront_NRA.png",
+      "Sha256": "B68EF709822536B96C2B2BC1633F76086D435ECFB7C079B9AEEF5C9A4E8C1680"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Signs_BA.png",
+      "Sha256": "62B0FCD197A944A4D7EFE5E8547DD856070EDA6FEEF348F02DC0971B767B544A"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Signs_NRA.png",
+      "Sha256": "794A53414CE7C08004361D21214B8C1E9AED0BBF05B91BFB5771631620BDE2E9"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Skid_BM.png",
+      "Sha256": "49FE69F89180EC41E29F7BF8DA8CD383ADAF89355260A88219AE015D78F4F7F6"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Slabs_BH.png",
+      "Sha256": "638703456BF836479E9D8C68BDE85604F9EC81E5487756A9D33510DC49EC2986"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Slabs_NRA.png",
+      "Sha256": "EF76D83B11F380F306FA75B07A6678F70F09C575C82C1B68C4007DFD974BD15E"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Wood_BH.png",
+      "Sha256": "09C926CA43F1CB50EA68BEB4FBB7F5CD4DB4B807C49A6CE92D8049FD6BD35055"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Wood_NRA.png",
+      "Sha256": "AFE58830A961586B66DA95FBDA27CCDA2F2DAC1841F4373327B5ACEF5ACB769C"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Zinc_BH.png",
+      "Sha256": "C10BBB95D8ECBAB617211B386D9056B4410D1ACE809659C447225E476D2C8544"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Zinc_NRA.png",
+      "Sha256": "AF481407301B6FC33DC889896EF2D378C67BA35B5E5B6DE4E2CE42F69C4E7AD4"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/textures.json",
+      "Sha256": "88D1FE6142D186DE821932F1338FDB17BD24D17F615F5C8F30E2613D3B60FDD5"
+    },
+    {
+      "Path": "Content/TrackData/LjubljanaCity.art.json",
+      "Sha256": "4A4127115BF06E2BBECD4611BD28A76329A651D2C3BC26A4A91C0CD23AB5264C"
+    },
+    {
+      "Path": "Content/TrackData/LjubljanaCity.manifest.json",
+      "Sha256": "9E4C0463F53C551F791BD8F1504A6129D6B4565B69D7D9EAB89F3A0B63B28CCD"
+    },
+    {
+      "Path": "Content/TrackData/LjubljanaCity.track.json",
+      "Sha256": "DBF591E2F88EE1AA6A17E2D25AD02BC7A8E23A3AB505361B1328C9210A8834C7"
+    },
+    {
+      "Path": "Content/TrackData/Surfaces/LjubljanaCity.surface.png",
+      "Sha256": "A661902F5C96A6332403DF8D6606290A0FF35BCEF14EBC10CE05A37E0511FD01"
+    }
+  ]
+}

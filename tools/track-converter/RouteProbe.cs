@@ -27,16 +27,33 @@ internal static class RouteProbe
     static XElement Vec(string name, Vector3 v) => new(name, new XAttribute("format", "float3"), $"{F(v.X)} {F(v.Y)} {F(v.Z)}");
     static Vector3 LeftOf(Vector3 tangent) => Vector3.Normalize(new Vector3(tangent.Z, 0, -tangent.X));
 
-    internal static void Run(string acTrack, string layout, string gameRoot, string output, bool visuals = false, bool reverseTileIds = false, bool highQuality = false)
+    internal static void Run(string acTrack, string layout, string gameRoot, string output, bool visuals = false, bool reverseTileIds = false, bool highQuality = false) =>
+        Run(TrackDefinitions.For(acTrack, layout), acTrack, gameRoot, output, visuals, reverseTileIds, highQuality);
+
+    // A GoRacer track (GoRacerSource) from the GoRacer folder or a pinned snapshot of its exports.
+    internal static void RunGoRacer(string goRacerRoot, string track, string gameRoot, string output, bool visuals = false, bool highQuality = false) =>
+        Run(TrackDefinitions.ForGoRacer(track), goRacerRoot, gameRoot, output, visuals, false, highQuality);
+
+    static AcSource Read(TrackDefinition definition, string sourceRoot, Func<Vector3, Vector3, Vector3> placeOrigin, bool visuals) => definition.Kind switch
     {
+        SourceKind.AssettoCorsa => AcSource.Read(sourceRoot, definition.Layout, placeOrigin, visuals),
+        SourceKind.GoRacer => GoRacerSource.Read(sourceRoot, definition, placeOrigin, visuals),
+        _ => throw new InvalidDataException("Unsupported source kind."),
+    };
+
+    static void Run(TrackDefinition definition, string acTrack, string gameRoot, string output, bool visuals, bool reverseTileIds, bool highQuality)
+    {
+        string layout = definition.Layout;
         string exe = Files.Inside(gameRoot, "grid2_avx.exe");
         // Same authentication as the launcher: exact known bytes or the Valve-signed Steam build.
         GRID2VR.GameExecutable.Validate(exe, avx: true);
         // The user's own copy, and only the version this conversion was validated on.
-        var definition = TrackDefinitions.For(acTrack, layout);
         if (definition.RouteOnly) throw new InvalidDataException($"The {layout} layout is built together with its venue's main layout.");
-        SourcePins.Verify(acTrack, layout, Console.WriteLine);
+        if (definition.Kind == SourceKind.AssettoCorsa) SourcePins.Verify(acTrack, layout, Console.WriteLine);
+        else SourcePins.Verify(definition, acTrack, Console.WriteLine);
+        if (definition.ExtraRoutes.Length > 0 && definition.Kind != SourceKind.AssettoCorsa) throw new InvalidDataException("Extra routes are Assetto Corsa layouts only.");
         foreach (var extra in definition.ExtraRoutes) SourcePins.Verify(acTrack, extra.Layout, Console.WriteLine);
+        string sourceLabel = definition.Kind == SourceKind.GoRacer ? $"goracer:{definition.AcTrack}/{layout}" : $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(acTrack))}/{layout}";
         Files.NewOutput(output, acTrack, gameRoot);
         string donor = Files.Inside(gameRoot, DonorVenue), donorRoute = Files.Inside(donor, DonorRoute);
         string location = definition.Location;
@@ -50,15 +67,15 @@ internal static class RouteProbe
 
         // Keep the course clear of the donor's own scenery and entities.
         float donorMaxX = DonorBounds(Path.Combine(donorRoute, "track.jpk")).Max.X;
-        var source = AcSource.Read(acTrack, layout, (min, max) => new Vector3(min.X - (donorMaxX + 1500), min.Y - 20, min.Z), visuals);
-        SourcePins.CheckInputs(acTrack, layout, source.Inputs);
+        var source = Read(definition, acTrack, (min, max) => new Vector3(min.X - (donorMaxX + 1500), min.Y - 20, min.Z), visuals);
+        SourcePins.CheckInputs(definition, acTrack, source.Inputs);
         foreach (var (path, hash) in source.Inputs) inputs[path] = hash;
         if (source.Ambient is { } ambient) inputs[ambient.Path] = ambient.Hash;
         Console.WriteLine($"Course {source.Length:N0} m, {source.Gates.Length} gates, {source.Collision.Count:N0} collision triangles" +
             (visuals ? $", {source.Visuals.Sum(m => m.Indices.Length / 3):N0} visual triangles, {source.Textures.Count} textures." : "."));
 
         WriteCollision(source, routeOut);
-        var route = WriteRoute(source, donorRoute, routeOut, [.. definition.BrakeZones.Where(z => z.Layout == layout)]);
+        var route = WriteRoute(source, donorRoute, routeOut, [.. definition.BrakeZones.Where(z => z.Layout == layout), .. source.SourceBrakeZones]);
         var grid = WriteGrid(source, donorRoute, routeOut);
         // Drawn scenery for the intro shots' clearance and sight lines (glass does not block a view).
         var scenery = new SceneryHeights(visuals ? source.Visuals.Where(m => !m.Material.Name.Contains("glass", StringComparison.OrdinalIgnoreCase)) : []);
@@ -133,7 +150,7 @@ internal static class RouteProbe
         {
             schema = 1, tracks = new[] { new { id = $"circuits/{location}/{Route}", label = definition.Label } }
                 .Concat(definition.ExtraRoutes.Select(r => new { id = $"circuits/{location}/{r.Route}", label = r.Label })).ToArray(),
-            source = $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(acTrack))}/{layout}", kind = visuals ? "visual-probe" : "route-probe",
+            source = sourceLabel, kind = visuals ? "visual-probe" : "route-probe",
             // The launcher shows the installed quality (Standard or High quality assets).
             quality = highQuality ? "high" : "standard"
         });
@@ -141,9 +158,11 @@ internal static class RouteProbe
         foreach (var (path, hash) in inputs) if (Files.Hash(path) != hash) throw new InvalidDataException("Source changed while converting: " + path);
         Files.Json(Path.Combine(output, "inputs.json"), inputs);
         Files.Json(Path.Combine(output, "collision-materials.json"), source.CollisionMappings);
+        // A non-AC source's own conversion report (GoRacer: racing line, terrain ground, brake zones).
+        if (source.Report is not null) Files.Json(Path.Combine(output, "source-report.json"), source.Report);
         Files.Json(Path.Combine(output, "build.json"), new
         {
-            Schema = 1, Kind = visuals ? "visual-probe" : "route-probe", Quality = highQuality ? "high" : "standard", Visuals = visualReport, Title = title, Cameras = cameras, SourceLayout = $"{Path.GetFileName(Path.TrimEndingDirectorySeparator(acTrack))}/{layout}",
+            Schema = 1, Kind = visuals ? "visual-probe" : "route-probe", Quality = highQuality ? "high" : "standard", Visuals = visualReport, Title = title, Cameras = cameras, SourceLayout = sourceLabel,
             Donor = $"{DonorVenue}/{DonorRoute}", Location = $"circuits/{location}/{Route}", LengthMetres = source.Length,
             Translation = new[] { -source.Origin.X, -source.Origin.Y, -source.Origin.Z }, Surfaces = source.Surfaces, Route = route, Grid = grid, ExtraRoutes = extraRoutes,
             DonorVisualsRetained = true, RuntimeValidated = false

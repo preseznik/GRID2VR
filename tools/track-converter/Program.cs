@@ -20,6 +20,9 @@ internal static class Program
                     Inspect.Run(args[1], args[2], args[3]); return 0;
                 case "route-probe" when args.Length == 5:
                     RouteProbe.Run(args[1], args[2], args[3], args[4]); return 0;
+                case "goracer-probe" when args.Length == 5:
+                    // GoRacer track: goracer-probe <GoRacer folder or snapshot> <track id> <game> <output>.
+                    RouteProbe.RunGoRacer(args[1], args[2], args[3], args[4]); return 0;
                 case "visual-probe" when args.Length == 5:
                     RouteProbe.Run(args[1], args[2], args[3], args[4], visuals: true); return 0;
                 case "visual-probe" when args.Length == 6 && args[5] == "--high-quality-assets":

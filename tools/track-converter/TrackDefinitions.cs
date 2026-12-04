@@ -3,9 +3,14 @@
 // is refused. The launcher's CustomTracks.Supported must name the same locations.
 namespace GRID2VR.Tracks;
 
+// Where a definition's source comes from. GoRacer is the author's own game: AcTrack is then the
+// GoRacer track id (TrackData/<id>.track.json) and Layout its route id; see GoRacerSource.
+internal enum SourceKind { AssettoCorsa, GoRacer }
+
 // LakeMaterials: AC materials drawn as GRID 2 native water (LakeWater) instead of terrain.
 internal sealed record TrackDefinition(string AcTrack, string Layout, string Pins, string Location, string TitleLocation, string TitleRoute, string Label)
 {
+    internal SourceKind Kind { get; init; } = SourceKind.AssettoCorsa;
     internal string[] LakeMaterials { get; init; } = [];
     // Animation.cs: AC material name -> V scroll (UV/s, CSP offsetDSpeed); source kn5 files whose meshes float.
     internal Dictionary<string, float> Flows { get; init; } = [];
@@ -60,12 +65,20 @@ internal static class TrackDefinitions
             BrakeZones = [new("normal", 4460, 4615, 30)],
         },
         new("rt_misty_loch", "reverse", "misty-loch-reverse-sources.json", "g2vr_misty_loch", "SCOTLAND", "MISTY LOCH", "Misty Loch Reverse (Assetto Corsa)") { RouteOnly = true },
+        // GoRacer's Ljubljana City Circuit (original street circuit, 2.9 km), from a pinned snapshot of
+        // its exports (tools/Snapshot-GoRacerTrack.ps1). Brake zones come from GoRacer's road report.
+        new("LjubljanaCity", "route_0", "ljubljana-city-sources.json", "g2vr_ljubljana_city", "SLOVENIA", "LJUBLJANA", "Ljubljana City Circuit (GoRacer)")
+        { Kind = SourceKind.GoRacer },
     ];
+
+    internal static TrackDefinition ForGoRacer(string track) =>
+        All.SingleOrDefault(d => d.Kind == SourceKind.GoRacer && string.Equals(d.AcTrack, track, StringComparison.Ordinal))
+            ?? throw new InvalidDataException("No supported GoRacer track is known as " + track + ".");
 
     internal static TrackDefinition For(string trackRoot, string layout)
     {
         var track = Path.GetFileName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(trackRoot)));
-        var matches = All.Where(d => d.Layout == layout).ToArray();
+        var matches = All.Where(d => d.Kind == SourceKind.AssettoCorsa && d.Layout == layout).ToArray();
         if (matches.Length == 0) throw new InvalidDataException("No supported source version is known for layout " + layout + ".");
         return matches.SingleOrDefault(d => string.Equals(d.AcTrack, track, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException(matches.Length == 1 ? $"Choose the {matches[0].AcTrack} track folder." : $"Unsupported track folder {track} for layout {layout}.");

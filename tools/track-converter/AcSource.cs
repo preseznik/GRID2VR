@@ -22,6 +22,10 @@ internal sealed class AcSource
     internal Gate[] Gates = [];
     internal Vector3 Origin;
     internal float Length;
+    // Other sources (GoRacerSource): AI brake zones taken from the source's own data, and its
+    // conversion report for build.json.
+    internal BrakeZone[] SourceBrakeZones = [];
+    internal object? Report;
 
     // GRID 2 road surface used for grid and recovery height checks.
     internal const string Road = "TSD*";
