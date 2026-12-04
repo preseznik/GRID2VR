@@ -374,6 +374,7 @@ internal static class SelfTests
             VrResolutionTests.Run(client);
             VrLayerTests.Run(root, client);
             CustomTracksTests.Run(root, fixture, client);
+            TrackPackTests.Run(fixture);
             SaveLauncherPreviews(root, client);
             return 0;
         }

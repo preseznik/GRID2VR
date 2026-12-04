@@ -23,6 +23,14 @@ internal static class Program
                 case "goracer-probe" when args.Length == 5:
                     // GoRacer track: goracer-probe <GoRacer folder or snapshot> <track id> <game> <output>.
                     RouteProbe.RunGoRacer(args[1], args[2], args[3], args[4]); return 0;
+                case "pack-track" when args.Length == 5:
+                    // Distributable pack of a converted pack, without game bytes: pack-track <converted pack> <game> <pack id> <output>.
+                    TrackPack.Build(args[1], args[2], args[3], args[4]); return 0;
+                case "install-pack" when args.Length == 4:
+                    // install-pack <track pack> <game> <output>: copies, patches and checks every file.
+                    TrackPack.Install(args[1], args[2], args[3], Console.WriteLine); return 0;
+                case "check-pack" when args.Length == 3:
+                    TrackPack.Check(args[1], args[2]); return 0;
                 case "visual-probe" when args.Length == 5:
                     RouteProbe.Run(args[1], args[2], args[3], args[4], visuals: true); return 0;
                 case "visual-probe" when args.Length == 6 && args[5] == "--high-quality-assets":

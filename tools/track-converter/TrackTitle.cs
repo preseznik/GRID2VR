@@ -6,8 +6,9 @@ namespace GRID2VR.Tracks;
 // location, so events fall back to its placeholder location/route, whose language entries
 // are db_various ("VARIOUS") and db_skipfe ("{SKIPFE}") - the title iztok saw in the 0.2.23
 // test build. Overlay copies of every installed language file (loaded only by custom-track
-// sessions through -mod) give those two entries the track's names; every other entry stays
-// identical, and an unmodified file must round-trip entry for entry before it is used.
+// sessions through -mod) give those two entries the track's names. The copy keeps the
+// original's bytes: the two names are appended to the value block (LNGB) and their offsets
+// (SIDA) repointed, so a track pack can patch the player's own file with only those bytes.
 internal static class TrackTitle
 {
     internal const string LocationKey = "db_various", RouteKey = "db_skipfe";
@@ -21,19 +22,10 @@ internal static class TrackTitle
             Files.NoLinks(source); inputs[source] = Files.Hash(source);
             var original = File.ReadAllBytes(source);
             LngFile Read(byte[] bytes) { using var stream = new MemoryStream(bytes, false); return new LngFile(stream); }
-            byte[] Bytes(LngFile file) { using var stream = new MemoryStream(); file.Write(stream); return stream.ToArray(); }
             var file = Read(original);
-            // EGO writes the key/value blocks in hash-bucket order (same size, different byte
-            // order; the game looks entries up through the hash table), so the unmodified
-            // round trip must reproduce every entry exactly rather than every byte.
-            var roundTrip = Bytes(file);
-            var originalEntries = Entries(file); var roundTripEntries = Entries(Read(roundTrip));
-            if (roundTrip.Length != original.Length || roundTripEntries.Count != originalEntries.Count || originalEntries.Any(e => !roundTripEntries.TryGetValue(e.Key, out var v) || v != e.Value))
-                throw new InvalidDataException("Language file does not round-trip: " + Path.GetFileName(source));
             if (!file.ContainsKey(LocationKey) || !file.ContainsKey(RouteKey)) throw new InvalidDataException("Language file lacks the placeholder names: " + Path.GetFileName(source));
             var before = Entries(file);
-            file.Add(LocationKey, location); file.Add(RouteKey, route);
-            var bytes = Bytes(file);
+            var bytes = Retitle(original, new() { [LocationKey] = location, [RouteKey] = route }, Path.GetFileName(source));
             var after = Entries(Read(bytes));
             if (after.Count != before.Count || after[LocationKey] != location || after[RouteKey] != route ||
                 before.Any(e => e.Key is not (LocationKey or RouteKey) && after[e.Key] != e.Value))
@@ -46,6 +38,38 @@ internal static class TrackTitle
         }
         if (written.Count == 0) throw new InvalidDataException("No installed language files.");
         return new { LocationKey, RouteKey, Location = location, Route = route, Files = written };
+    }
+
+    // Layout (big-endian int32): magic, file size; HSHS magic, size 12, buckets, seed,
+    // multiplier; HSHT magic, size, (first entry, count) per bucket; SIDA magic, size, count,
+    // (key offset, value offset) per entry; SIDB magic, size, keys; LNGB magic, size, values.
+    // Values are found only through SIDA offsets, so old values may stay unreferenced.
+    static byte[] Retitle(byte[] original, Dictionary<string, string> values, string name)
+    {
+        int Int(int at) => System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(original.AsSpan(at));
+        InvalidDataException Bad(string why) => new($"Unexpected language file layout ({why}): {name}");
+        if (Int(4) != original.Length) throw Bad("file size");
+        int hshs = 8, hsht = hshs + 8 + Int(hshs + 4), sida = hsht + 8 + Int(hsht + 4);
+        int count = Int(sida + 8), entries = sida + 12;
+        if (Int(sida + 4) != count * 8) throw Bad("SIDA size");
+        int sidb = entries + count * 8, keys = sidb + 8, lngb = keys + Int(sidb + 4), valueSize = Int(lngb + 4), valueData = lngb + 8;
+        if (valueData + valueSize != original.Length) throw Bad("LNGB size");
+        string Key(int offset) { int start = keys + offset, end = Array.IndexOf(original, (byte)0, start); return end < 0 || end >= lngb ? throw Bad("key") : System.Text.Encoding.UTF8.GetString(original, start, end - start); }
+        var appended = new List<byte>(); var output = (byte[])original.Clone();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < count; i++)
+        {
+            int entry = entries + i * 8;
+            if (!values.TryGetValue(Key(Int(entry)), out var value)) continue;
+            if (!found.Add(Key(Int(entry)))) throw Bad("duplicate key");
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(output.AsSpan(entry + 4), valueSize + appended.Count);
+            appended.AddRange(System.Text.Encoding.UTF8.GetBytes(value)); appended.Add(0);
+        }
+        if (found.Count != values.Count) throw Bad("missing key");
+        output = [.. output, .. appended];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(output.AsSpan(4), output.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(output.AsSpan(lngb + 4), valueSize + appended.Count);
+        return output;
     }
 
     static Dictionary<string, string> Entries(LngFile file)
