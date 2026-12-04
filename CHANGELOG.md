@@ -1,3 +1,9 @@
+# GRID2VR 0.2.31 — Experimental
+
+- **Controller rumble.** New in **Controls → Driving → Controller rumble**, for Xbox controllers. GRID 2's own controller rumble is weak, so you mostly feel hard hits. **Controller rumble** makes it stronger (300% by default; 100% is GRID 2's own) while crashes still stand out. **Engine** (40 by default) adds a hum that rises with the revs and a pulse on the rev limiter. **Braking** (60 by default) adds rumble as you brake at speed and a fast pulse when a wheel locks. Set Engine or Braking to 0 to turn it off. The extra rumble only goes to the controller you drive with.
+
+- **Engine and braking rumble from motion telemetry.** They come from GRID 2's motion telemetry. The session turns it on for itself and keeps it on this PC, then puts your GRID 2 settings back. If you already send telemetry with extradata 3 to SimHub or another app, GRID2VR reads it and still sends it on. If you send telemetry with a lower extradata setting, GRID2VR leaves it alone: you get the stronger rumble without engine and braking, and the session log says why.
+
 # GRID2VR 0.2.30 — Experimental
 
 - **New cockpit textures.** In 0.2.29, choosing **New cockpit textures** stopped the launch with "Cockpit textures could not be prepared" and went back to the original textures. A file in the 0.2.29 download had different line endings from the copy its own check expects. New cockpit textures work again, including a pack that 0.2.29 already downloaded.
