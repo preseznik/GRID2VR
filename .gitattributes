@@ -3,3 +3,5 @@
 # Also hash pinned (Cockpit-TexturePack.ps1). Without this, a checkout with
 # core.autocrlf writes CRLF, and 0.2.29 shipped a copy its own check refused.
 /tools/data/cockpit-texture-pack-previous.json -text
+# Hash pinned by release_assets.py (trackPackCatalogSha256); preserve its exact bytes.
+/tools/data/track-packs.json -text

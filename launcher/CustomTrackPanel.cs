@@ -43,7 +43,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         root = launcherRoot; Name = "CustomTrackPanel";
         browser = new TrackBrowser(list, detail, RowHeight) { Name = "CustomTrackBrowser" };
         Controls.Add(toggle);
-        foreach (var source in CustomTracks.Supported) list.Items.Add(source);
+        foreach (var source in CustomTracks.Supported.Where(s => CustomTracks.Listed(s, null))) list.Items.Add(source);
         list.SelectedIndex = 0;
         title.Font = new Font("Segoe UI", 12, FontStyle.Bold); status.Font = new Font("Segoe UI", 11, FontStyle.Bold);
         actions.Controls.AddRange([install, chooseSource, manage, stop]);
@@ -67,7 +67,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         stop.Click += (_, _) => { stop.Enabled = false; cancellation?.Cancel(); };
         list.MeasureItem += (_, e) => e.ItemHeight = RowHeight();
         list.DrawItem += DrawTrack;
-        list.SelectedIndexChanged += (_, _) => { if (!loading) { ShowSelected(); Changed?.Invoke(this, EventArgs.Empty); } };
+        list.SelectedIndexChanged += (_, _) => { if (!loading) { requestedTrack = null; ShowSelected(); Changed?.Invoke(this, EventArgs.Empty); } };
         toggle.CheckedChanged += (_, _) =>
         {
             // As in DiRT2VR: the browser is part of the panel only while the toggle is on.
@@ -89,12 +89,16 @@ internal sealed class CustomTrackPanel : VerticalStack
     // The chosen preset when the selected track's installed pack offers it; Daylight otherwise.
     internal string SelectedCondition => conditions.SelectedItem is CustomCondition chosen && VerticalStack.IsShown(conditionsRow) ? chosen.Id : CustomTracks.Daylight.Id;
 
+    // A saved track that is not listed yet (its pack is found when statuses load) is selected then.
+    private string? requestedTrack;
+
     internal void Load(bool enabled, string? trackId, string? condition = null)
     {
         loading = true;
         try
         {
-            list.SelectedItem = CustomTracks.Supported.FirstOrDefault(s => s.Id == trackId) ?? CustomTracks.Supported[0];
+            requestedTrack = trackId;
+            list.SelectedItem = list.Items.Cast<CustomTrackSource>().FirstOrDefault(s => s.Id == trackId) ?? list.Items[0];
             toggle.Checked = enabled;
             preferredCondition = condition ?? preferredCondition;
         }
@@ -124,14 +128,32 @@ internal sealed class CustomTrackPanel : VerticalStack
         var found = await Task.Run(() => CustomTracks.Supported.Select(s => CustomTracks.Status(root, s)).ToArray());
         if (IsDisposed) return;
         foreach (var value in found) statuses[value.Source.Id] = value;
+        SyncList();
         list.Invalidate(); ShowSelected();
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    // The listed tracks follow their statuses (CustomTracks.Listed); the selection is kept when it
+    // stays listed, and a saved track that just became listed is selected.
+    private void SyncList()
+    {
+        var listed = CustomTracks.Supported.Where(s => CustomTracks.Listed(s, statuses.GetValueOrDefault(s.Id))).ToArray();
+        var current = list.Items.Cast<CustomTrackSource>().ToArray();
+        var wanted = listed.FirstOrDefault(s => s.Id == requestedTrack) ?? (list.SelectedItem as CustomTrackSource is { } shown && listed.Contains(shown) ? shown : listed[0]);
+        bool wasLoading = loading; loading = true;
+        try
+        {
+            if (!current.SequenceEqual(listed)) { list.BeginUpdate(); list.Items.Clear(); list.Items.AddRange(listed); list.EndUpdate(); browser.PerformLayout(); }
+            if (!ReferenceEquals(list.SelectedItem, wanted)) list.SelectedItem = wanted;
+        }
+        finally { loading = wasLoading; }
+        if (wanted.Id == requestedTrack) requestedTrack = null;
     }
 
     // Passive screenshots only: real statuses, optionally a build in progress.
     internal void ApplyPreview(CustomTrackStatus value, bool enabled, int? percent, string? line)
     {
-        statuses[value.Source.Id] = value; Load(enabled, value.Source.Id);
+        statuses[value.Source.Id] = value; SyncList(); Load(enabled, value.Source.Id);
         if (percent is { } shown) { cancellation = new CancellationTokenSource(); ShowSelected(); ShowProgress(shown, line ?? ""); }
         SetIdle(idle);
     }
@@ -143,8 +165,11 @@ internal sealed class CustomTrackPanel : VerticalStack
         title.Text = source.Label; description.Text = source.Description;
         var installed = value?.Installed;
         bool pack = source.Kind == CustomTrackKind.Pack, update = value?.Update == true;
+        // A track pack this release carries is downloaded by Install; no file to choose.
+        var download = value?.SourceFolder is null ? value?.Download : null;
+        bool available = value?.SourceFolder is not null || download is not null;
         status.Ready = installed is not null;
-        status.Text = installed is not null ? (update ? "Installed · Update available" : "Installed · Ready offline") : value?.SourceFolder is null ? "Needs " + source.SourceName : "Not installed";
+        status.Text = installed is not null ? (update ? "Installed · Update available" : "Installed · Ready offline") : !available ? "Needs " + source.SourceName : "Not installed";
         // The checkbox starts at the installed quality whenever another track is shown.
         if (qualityShownFor != source.Id || value is null) { highQuality.Checked = installed?.HighQuality ?? false; if (value is not null) qualityShownFor = source.Id; }
         // A track pack's quality is the pack's own.
@@ -152,9 +177,13 @@ internal sealed class CustomTrackPanel : VerticalStack
         hint.Text = pack
             ? installed is not null
                 ? $"Installed {installed.Built:g} · {installed.Bytes / (1024.0 * 1024):N0} MB" + (value?.SourceFolder is { } packFrom ? " · from " + packFrom : "") +
-                  (update ? ". This track pack differs from the installed one: install it to update." : ". Use Manage to reinstall or uninstall.")
+                  (!update ? ". Use Manage to reinstall or uninstall."
+                   : download is not null ? $". This GRID2VR release comes with track pack {download.Version}: install it to update ({DownloadSize(download)} download)."
+                   : ". This track pack differs from the installed one: install it to update.")
                 : value?.SourceFolder is { } packPath
                     ? $"Install this track from its track pack (about 1 minute, about 500 MB). It copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. Found: {packPath}. Installed tracks work offline."
+                    : download is not null
+                    ? $"Install downloads this track's pack from this GRID2VR release ({DownloadSize(download)}), then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 500 MB. Installed tracks work offline."
                     : $"Install this track from its track pack: choose the pack's .zip file, or the folder with its {CustomTracks.PackManifestName}. GRID 2 itself is not changed."
             : installed is not null
             ? $"Built {installed.Built:g} · {(installed.HighQuality ? "High quality assets" : "Standard quality")} · {installed.Bytes / (1024.0 * 1024):N0} MB" + (value?.SourceFolder is { } from ? " · from " + from : "") +
@@ -175,7 +204,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         }
         finally { loading = wasLoading; }
         VerticalStack.SetShown(conditionsRow, offered.Length > 1);
-        install.Visible = (installed is null || update) && !IsWorking; install.Enabled = idle && value?.SourceFolder is not null;
+        install.Visible = (installed is null || update) && !IsWorking; install.Enabled = idle && available;
         chooseSource.Visible = installed is null && !IsWorking;
         manage.Visible = installed is not null && !IsWorking;
         stop.Visible = IsWorking;
@@ -183,6 +212,8 @@ internal sealed class CustomTrackPanel : VerticalStack
         if (IsWorking) progress.Height = LauncherAppearance.Px(this, 18);
         list.Invalidate();
     }
+
+    private static string DownloadSize(TrackPackDownload download) => $"{Math.Ceiling(download.Asset.Size / 1_000_000d):0} MB";
 
     private void ShowProgress(int percent, string line)
     {
@@ -195,21 +226,24 @@ internal sealed class CustomTrackPanel : VerticalStack
         if (IsWorking || !idle) return;
         var source = Selected;
         statuses.TryGetValue(source.Id, out var value);
-        if (value?.SourceFolder is null) { await ChooseSource(); statuses.TryGetValue(source.Id, out value); if (value?.SourceFolder is null) return; }
+        if (value?.SourceFolder is null && value?.Download is null) { await ChooseSource(); statuses.TryGetValue(source.Id, out value); if (value?.SourceFolder is null && value?.Download is null) return; }
         var rebuild = value.Installed is not null;
         bool pack = source.Kind == CustomTrackKind.Pack;
+        var download = value.SourceFolder is null ? value.Download : null;
         var shared = CustomTracks.Sharing(source);
         string also = shared.Length > 0 ? $" {string.Join(" and ", shared.Select(s => s.Label))} is built at the same time." : "";
         bool hq = highQuality.Checked && !pack;
         string quality = hq ? "\n\nHigh quality assets: source texture resolutions. Uses more disk space, GPU memory and game memory, especially in VR."
             : "\n\nStandard quality.";
-        var question = pack
+        var question = download is not null
+            ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label}?\n\nGRID2VR downloads its track pack {download.Version} from this release ({DownloadSize(download)}), then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 500 MB. Keep GRID 2 closed until it finishes."
+            : pack
             ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label} from its track pack?\n\n{value.SourceFolder}\n\nIt copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 1 minute and 500 MB. Keep GRID 2 closed until it finishes."
             : $"{(rebuild ? "Rebuild" : "Build and install")} {source.Label} from your {source.SourceName} files?{also}{quality}\n\n{value.SourceFolder}\n\nAbout 2 minutes and {(hq ? "1 GB" : "500 MB")}. Keep GRID 2 closed until it finishes.";
         if (MessageBox.Show(this, question + (rebuild ? " The installed copy is replaced only after the new one is complete." : ""),
                 (pack ? (rebuild ? "Reinstall " : "Install ") : rebuild ? "Rebuild " : "Build ") + source.Label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         using var stopToken = new CancellationTokenSource(); cancellation = stopToken;
-        ShowSelected(); ShowProgress(0, pack ? "Checking the track pack…" : "Checking your source files…"); SetIdle(idle); Changed?.Invoke(this, EventArgs.Empty);
+        ShowSelected(); ShowProgress(0, download is not null ? "Downloading the track pack…" : pack ? "Checking the track pack…" : "Checking your source files…"); SetIdle(idle); Changed?.Invoke(this, EventArgs.Empty);
         string? failure = null;
         try
         {
@@ -266,7 +300,8 @@ internal sealed class CustomTrackPanel : VerticalStack
         if (e.Index < 0 || list.Items[e.Index] is not CustomTrackSource source) return;
         e.DrawBackground();
         statuses.TryGetValue(source.Id, out var value);
-        var state = value is null ? "Checking…" : value.Installed is not null ? (value.Update ? "Update available" : "Installed") : value.SourceFolder is null ? "Needs " + source.SourceName : "Not installed";
+        var state = value is null ? "Checking…" : value.Installed is not null ? (value.Update ? "Update available" : "Installed")
+            : value.SourceFolder is null && value.Download is null ? "Needs " + source.SourceName : "Not installed";
         var pad = LauncherAppearance.Px(this, 8); var line = (int)Math.Ceiling(Font.GetHeight());
         var bounds = new Rectangle(e.Bounds.Left + pad, e.Bounds.Top + pad, e.Bounds.Width - pad * 2, line);
         using var bold = new Font(Font, FontStyle.Bold);

@@ -80,8 +80,19 @@ internal static class CustomTracksTests
         Check(new[] { "CustomTrackList", "BuildCustomTrack", "ChooseCustomTrackSource", "ManageCustomTrack", "StopCustomTrack", "CustomTrackStatus", "CustomTrackProgress", "CustomTrackHighQuality" }
               .All(name => launcherTab.Controls.Find(name, true).Length == 1), "the CUSTOM tracks browser and actions are on the Launcher tab");
         var list = (ListBox)launcherTab.Controls.Find("CustomTrackList", true).Single();
-        Check(list.Items.Cast<CustomTrackSource>().Select(s => s.Id).SequenceEqual(CustomTracks.Supported.Select(s => s.Id)), "the browser lists the supported tracks");
+        var listed = CustomTracks.Supported.Where(s => CustomTracks.Listed(s, CustomTracks.Status(client.Root, s))).ToArray();
+        Check(list.Items.Cast<CustomTrackSource>().SequenceEqual(listed) && CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert).All(listed.Contains),
+              "the browser lists the tracks that can be installed or are");
         Check(list.Parent!.Parent is CustomTrackPanel && !VerticalStack.IsShown(eventRow) && !VerticalStack.IsShown(trackRow), "on: the browser replaces the Event and Track rows");
+        // A track pack track joins the list once its pack can be installed (here: this release carries it), and leaves it again.
+        if (!listed.Contains(ljubljana))
+        {
+            var panel = (CustomTrackPanel)list.Parent!.Parent!;
+            panel.ApplyPreview(new(ljubljana, null, null, Download: CustomTracks.Downloads["ljubljana_city"] with { Public = true }), true, null, null);
+            Check(list.Items.Contains(ljubljana) && Equals(list.SelectedItem, ljubljana), "a track pack this release carries is listed");
+            panel.ApplyPreview(new(ljubljana, null, null), true, null, null);
+            Check(!list.Items.Contains(ljubljana) && list.SelectedItem is CustomTrackSource, "a track pack with nothing to install from is not listed");
+        }
         toggle.Checked = false;
         Check(VerticalStack.IsShown(eventRow) && VerticalStack.IsShown(trackRow) && list.Parent!.Parent is null, "off: the original selection returns");
         // Launch: Practice/Race load the custom track only while CUSTOM tracks is on.
@@ -164,12 +175,15 @@ internal static class CustomTracksTests
             // A track with lighting presets (Conditions picker), as installed on this PC.
             ("misty", CustomTracks.Status(repository, CustomTracks.PackSource("misty_loch")!), true, null, null),
         };
-        // A track pack track (Ljubljana City): installed, an update, no pack yet, installing.
+        // A track pack track (Ljubljana City): installed, an update, downloadable from the release
+        // (as once its pack is public), a release with a newer pack, installing.
         var ljubljana = CustomTracks.Status(repository, CustomTracks.PackSource("ljubljana_city")!);
+        var released = CustomTracks.Downloads["ljubljana_city"] with { Public = true };
         states = [.. states,
             ("ljubljana", ljubljana, true, null, null),
             ("ljubljana-update", ljubljana with { Update = true }, true, null, null),
-            ("ljubljana-no-pack", ljubljana with { Installed = null, SourceFolder = null }, true, null, null),
+            ("ljubljana-download", ljubljana with { Installed = null, SourceFolder = null, Download = released }, true, null, null),
+            ("ljubljana-download-update", ljubljana with { SourceFolder = null, Update = true, Download = released }, true, null, null),
             ("ljubljana-installing", ljubljana with { Installed = null }, true, 62, "Installed 30/91: overlay/tracks/locations/circuits/g2vr_ljubljana_city/route_0/track.jpk")];
         foreach (var state in states)
         {

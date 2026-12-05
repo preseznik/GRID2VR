@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -29,11 +30,16 @@ internal sealed record CustomCondition(string Id, string Label, string Lighting)
 // HighQuality: built with high quality assets (manifest "quality": "high"; source texture resolutions).
 // PackSha256: the track pack it was installed from (its track-pack.json), from the install receipt.
 internal sealed record CustomTrackPack(string Folder, long Bytes, DateTime Built, bool HighQuality = false, string? PackSha256 = null);
-// Update: a track pack other than the installed one was found for this track.
-internal sealed record CustomTrackStatus(CustomTrackSource Source, string? SourceFolder, CustomTrackPack? Installed, bool Update = false);
+// Update: a track pack other than the installed one would be installed. For a track pack, exactly
+// one of SourceFolder (a pack on this PC) and Download (this release's pack) is what Install uses.
+internal sealed record CustomTrackStatus(CustomTrackSource Source, string? SourceFolder, CustomTrackPack? Installed, bool Update = false, TrackPackDownload? Download = null);
 // A track pack for one supported track: a folder holding track-pack.json, or a .zip of one
 // (at its root or in a single top folder). Sha256 identifies the pack (its manifest).
 internal sealed record TrackPackSource(string Path, bool Zip, string Sha256, long InstallBytes, long UnpackBytes, DateTime Written);
+// A track pack this build downloads from its own GitHub release, as the cockpit textures are
+// (tools/data/track-packs.json, embedded at build time; release_assets.py uploads each public
+// one). Not public: the release does not carry it, so the launcher neither offers nor lists it.
+internal sealed record TrackPackDownload(string Pack, string Version, bool Public, ReleaseInstaller Asset, string ManifestSha256);
 
 internal static class CustomTracks
 {
@@ -231,6 +237,67 @@ internal static class CustomTracks
         return pack;
     }
 
+    // The packs this build's release can carry; tests swap the catalog.
+    internal static IReadOnlyDictionary<string, TrackPackDownload> Downloads { get; set; } = ReadDownloads();
+
+    static Dictionary<string, TrackPackDownload> ReadDownloads()
+    {
+        using var stream = typeof(CustomTracks).Assembly.GetManifestResourceStream("GRID2VR.TrackPacks.json")
+            ?? throw new IOException("The build's track pack catalog is missing.");
+        return ReadDownloads(stream, Updates.CurrentVersion);
+    }
+
+    // Strict: schema 1, each id a pack-kind track listed once, release-asset sized, lowercase SHA-256s.
+    internal static Dictionary<string, TrackPackDownload> ReadDownloads(Stream stream, string releaseVersion)
+    {
+        using var document = JsonDocument.Parse(stream);
+        var top = document.RootElement;
+        if (top.GetProperty("schema").GetInt32() != 1 || top.EnumerateObject().Count() != 2) throw new IOException("The track pack catalog has an unsupported schema.");
+        var found = new Dictionary<string, TrackPackDownload>(StringComparer.Ordinal);
+        foreach (var item in top.GetProperty("packs").EnumerateArray())
+        {
+            var id = item.GetProperty("id").GetString() ?? "";
+            var version = item.GetProperty("version").GetString() ?? "";
+            var bytes = item.GetProperty("zipBytes").GetInt64();
+            var zipSha = item.GetProperty("zipSha256").GetString() ?? "";
+            var manifestSha = item.GetProperty("manifestSha256").GetString() ?? "";
+            if (item.EnumerateObject().Count() != 6 || PackSource(id) is not { Kind: CustomTrackKind.Pack } ||
+                !System.Text.RegularExpressions.Regex.IsMatch(version, @"\A\d+\.\d+\.\d+(-preview\.\d+)?\z") || bytes is <= 0 or > Updates.MaxInstaller ||
+                !System.Text.RegularExpressions.Regex.IsMatch(zipSha, @"\A[0-9a-f]{64}\z") || !System.Text.RegularExpressions.Regex.IsMatch(manifestSha, @"\A[0-9a-f]{64}\z") ||
+                !found.TryAdd(id, new(id, version, item.GetProperty("public").GetBoolean(), Asset(id, version, bytes, zipSha, releaseVersion), manifestSha)))
+                throw new IOException("Invalid track pack catalog entry: " + id);
+        }
+        return found;
+    }
+
+    // Each build downloads its packs from its own release; newer releases never retarget older builds.
+    internal static string AssetName(string pack, string version) => $"GRID2VR-Track-{pack}-{version}.zip";
+    static ReleaseInstaller Asset(string pack, string version, long bytes, string sha, string releaseVersion) =>
+        new(AssetName(pack, version), new(Updates.Repository + "/releases/download/v" + releaseVersion + "/" + AssetName(pack, version)), bytes, sha);
+
+    // This release's pack for a track, when the release carries it.
+    internal static TrackPackDownload? Download(CustomTrackSource source) =>
+        source.Kind == CustomTrackKind.Pack && Downloads.TryGetValue(source.Pack, out var download) && download.Public ? download : null;
+
+    // A track pack track is listed when it can be installed or is: this release carries its pack,
+    // a pack for it is on this PC, or it is installed. Until then it stays out of the list.
+    internal static bool Listed(CustomTrackSource source, CustomTrackStatus? status) =>
+        source.Kind == CustomTrackKind.Convert || Download(source) is not null || status is { SourceFolder: not null } or { Installed: not null } or { Download: not null };
+
+    // An earlier, complete download of this release's pack (an install that did not finish), or null.
+    static string? Downloaded(string root, TrackPackDownload download)
+    {
+        var path = Path.Combine(AppPaths.Data(root), "updates", download.Asset.Name);
+        try
+        {
+            if (!File.Exists(path)) return null;
+            Updates.PlainPath(path);
+            using var stream = File.OpenRead(path);
+            return stream.Length == download.Asset.Size && Convert.ToHexStringLower(SHA256.HashData(stream)) == download.Asset.Sha256 ? path : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     // Installed packs for one track id: folders with a bounded manifest naming it and an overlay.
     internal static CustomTrackPack[] Installed(string customRoot, string id)
     {
@@ -276,9 +343,16 @@ internal static class CustomTracks
     {
         var installed = Installed(Root(root), source.Id).FirstOrDefault();
         if (source.Kind == CustomTrackKind.Convert) return new(source, FindSource(source, chosen: ChosenFolder(root, source)), installed);
-        var pack = FindPack(root, source);
-        return new(source, pack?.Path, installed, installed is not null && pack is not null && installed.PackSha256 != pack.Sha256);
+        // As InstallPack chooses: the pack the user picked, else this release's pack, else one found here.
+        var picked = ChosenPack(root, source);
+        var download = picked is null ? Download(source) : null;
+        var found = picked ?? (download is null ? FindPack(root, source, chosen: "") : null);
+        var wanted = found?.Sha256 ?? download?.ManifestSha256;
+        return new(source, found?.Path, installed, installed is not null && wanted is not null && installed.PackSha256 != wanted, download);
     }
+
+    static TrackPackSource? ChosenPack(string root, CustomTrackSource source) =>
+        ChosenFolder(root, source) is { } chosen && !string.IsNullOrWhiteSpace(chosen) ? ReadPack(chosen, source) : null;
 
     internal static string Describe(CustomTrackStatus status)
     {
@@ -286,6 +360,8 @@ internal static class CustomTracks
         var installed = status.Installed is { } done
             ? $"{status.Source.Label}: installed ({(done.HighQuality ? "high quality assets, " : "")}{done.Bytes / (1024.0 * 1024):N0} MB, {(pack ? "installed" : "built")} {done.Built:g})."
             : $"{status.Source.Label}: not installed.";
+        if (status.SourceFolder is null && status.Download is { } download)
+            return installed + (status.Update ? " Update available: " : " Source: ") + $"its track pack {download.Version} from this GRID2VR release ({Math.Ceiling(download.Asset.Size / 1_000_000d):0} MB download).";
         return installed + (status.SourceFolder is null
             ? " Needs " + status.Source.Requirement + (pack ? ". Choose its .zip file or folder." : ". If Steam does not find it, choose its folder.")
             : (status.Update ? " Update available from: " : " Source: ") + status.SourceFolder);
@@ -380,10 +456,54 @@ internal static class CustomTracks
     // Installs a track pack: a .zip is unpacked into staging first, then install-pack (child
     // process) copies and patches the player's own game files into a staged install, which
     // replaces the installed copy in one move. Requires an idle installation.
-    internal static async Task InstallPack(string root, CustomTrackSource source, IProgress<(int Percent, string Line)>? progress = null, CancellationToken cancellation = default)
+    // The pack comes from the user's choice, else this release (downloaded and checked against the
+    // build's catalog, then removed once installed), else the newest pack found on this PC.
+    internal static async Task InstallPack(string root, CustomTrackSource source, IProgress<(int Percent, string Line)>? progress = null, CancellationToken cancellation = default, HttpClient? http = null)
     {
         Installation.RequireIdle(root);
-        var pack = FindPack(root, source) ?? throw new IOException(source.Label + " needs " + source.Requirement + ". Choose its .zip file or folder.");
+        string? downloaded = null;
+        var pack = ChosenPack(root, source);
+        if (pack is null && Download(source) is { } download)
+        {
+            downloaded = Downloaded(root, download) ?? await DownloadPack(root, source, download, progress, cancellation, http).ConfigureAwait(false);
+            pack = ReadPack(downloaded, source);
+            if (pack?.Sha256 != download.ManifestSha256)
+            {
+                // The release file matches the catalog's .zip but not its manifest: never reuse it.
+                try { Updates.PlainPath(downloaded); File.Delete(downloaded); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                throw new InvalidDataException($"The downloaded {source.Label} track pack is not the one this launcher expects.");
+            }
+        }
+        pack ??= FindPack(root, source, chosen: "") ?? throw new IOException(source.Label + " needs " + source.Requirement + ". Choose its .zip file or folder.");
+        await InstallFrom(root, source, pack, progress, cancellation).ConfigureAwait(false);
+        if (downloaded is not null)
+            try { Updates.PlainPath(downloaded); File.Delete(downloaded); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } // A retained download must not undo the install.
+    }
+
+    // Into <data>/updates, size and SHA-256 checked as it arrives (Updates.Download); stopping discards it.
+    static async Task<string> DownloadPack(string root, CustomTrackSource source, TrackPackDownload download, IProgress<(int Percent, string Line)>? progress, CancellationToken cancellation, HttpClient? http)
+    {
+        var data = AppPaths.Data(root); Directory.CreateDirectory(data);
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(data))!);
+        long required = download.Asset.Size + source.RequiredBytes;
+        if (drive.AvailableFreeSpace < required)
+            throw new IOException($"Not enough free space to download {source.Label}. Free at least {Math.Ceiling(required / 1073741824.0):0} GB on {drive.Name}");
+        var label = $"Downloading the track pack ({Math.Ceiling(download.Asset.Size / 1_000_000d):0} MB)…";
+        progress?.Report((0, label));
+        using var own = http is null ? Updates.CreateClient() : null;
+        return await new Updates(http ?? own!).Download(download.Asset, root, new DownloadProgress(progress, label), cancellation).ConfigureAwait(false);
+    }
+
+    // Synchronous, and only when the percentage changes: Progress<T> would queue each 64 KB chunk.
+    sealed class DownloadProgress(IProgress<(int Percent, string Line)>? progress, string label) : IProgress<int>
+    {
+        int last = -1;
+        public void Report(int value) { if (value != last) { last = value; progress?.Report((value, $"{label} {value}%")); } }
+    }
+
+    static async Task InstallFrom(string root, CustomTrackSource source, TrackPackSource pack, IProgress<(int Percent, string Line)>? progress, CancellationToken cancellation)
+    {
         var staging = Staging(root); Directory.CreateDirectory(staging); Updates.PlainPath(staging);
         var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(staging))!);
         long required = pack.InstallBytes + pack.UnpackBytes + 64L * 1024 * 1024;
@@ -392,7 +512,7 @@ internal static class CustomTracks
         var output = Path.Combine(staging, $"{source.Pack}-{DateTime.Now:yyyyMMdd-HHmmss}");
         try
         {
-            await StagePack(source, pack, AppPaths.Game(root), output, progress, cancellation);
+            await StagePack(source, pack, AppPaths.Game(root), output, progress, cancellation).ConfigureAwait(false);
             MoveIntoPlace(root, source, staging, output, "The track pack installed no usable track.", progress);
         }
         finally
