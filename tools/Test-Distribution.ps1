@@ -24,6 +24,22 @@ foreach($car in $catalog.cars) {Copy-GameFile "cars/models/$($car.car)/cameras.x
 Copy-GameFile 'cars/models/s20/s20_highLOD.pssg'
 New-Item -ItemType Directory -Force -Path (Join-Path $game 'cars/models/s20/livery_user') | Out-Null
 foreach($name in @('track.jpk','route_objects.pssg','progress_track.xml')) {Copy-GameFile "tracks/locations/circuits/brands_hatch/route_3/$name"}
+# This release's public track packs (release-assets.json): each pack's own game files, read from its
+# track-pack.json, join the fixture before it is hashed, so installing a pack must leave them unchanged.
+$releaseAssets=Join-Path $package 'release-assets.json'
+$trackPacks=@(if(Test-Path -LiteralPath $releaseAssets -PathType Leaf) { (Get-Content -LiteralPath $releaseAssets -Raw | ConvertFrom-Json).trackPacks | Where-Object { $_ } })
+foreach($zip in @(Get-ChildItem -LiteralPath $package -Filter 'GRID2VR-Track-*.zip' -File)) { if($zip.Name -notin @($trackPacks | ForEach-Object name)) { throw "Track pack not in the release assets: $($zip.Name)" } }
+foreach($track in $trackPacks) {
+    $zip=Join-Path $package $track.name
+    if((Get-Item -LiteralPath $zip).Length -ne $track.size -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -ne $track.sha256) { throw "Track pack differs from its release pin: $($track.name)" }
+    $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        $entries=@($archive.Entries | Where-Object { $_.FullName -match '^([^/]+/)?track-pack\.json$' })
+        if($entries.Count -ne 1) { throw "No single track-pack.json in $($track.name)" }
+        $reader=[IO.StreamReader]::new($entries[0].Open()); try { $manifest=$reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+    } finally { $archive.Dispose() }
+    foreach($file in $manifest.Game) { Copy-GameFile $file.Path }
+}
 $original=@{};Get-ChildItem -LiteralPath $game -File -Recurse | Where-Object {$_.FullName -notlike "$game\GRID2VR\*" -and $_.Name -notin @('GRID2VR.exe','Start-GRID2VR.cmd')} | ForEach-Object {$original[$_.FullName]=(Get-FileHash -LiteralPath $_.FullName).Hash}
 function Run([string]$Exe,[string[]]$Arguments,[string]$Name,[switch]$ExpectFailure) {
     $out=Join-Path $test ($Name+'.txt');$err=Join-Path $test ($Name+'-error.txt')
@@ -93,6 +109,33 @@ if($texturePack) {
     }
     if(Test-Path -LiteralPath (Join-Path $mod 'addons')) { throw 'Cockpit texture pack removal left files behind.' }
 }
+# Each public track pack, from this release's own asset and offline: placed where the launcher keeps a
+# finished download, Install reuses it after its size and SHA-256 check (a draft release cannot be
+# downloaded). The installed launcher patches copies of the fixture's game files, a Practice preflight
+# stages the installed track (with a lighting preset when it has one), and Remove takes it out.
+foreach($track in $trackPacks) {
+    $updates=Join-Path $data 'updates';New-Item -ItemType Directory -Force -Path $updates | Out-Null
+    $download=Join-Path $updates $track.name
+    Copy-Item -LiteralPath (Join-Path $package $track.name) -Destination $download
+    Run $launcher @('--custom-track','install',$track.id) ('track-pack-install-'+$track.id)
+    $output=Get-Content -LiteralPath (Join-Path $test "track-pack-install-$($track.id).txt") -Raw
+    if($output -match 'Downloading') { throw "Track pack $($track.id) was downloaded instead of reusing this release's asset." }
+    if(Test-Path -LiteralPath $download) { throw "Track pack install kept its download: $($track.name)" }
+    $installed=Join-Path $data "custom-tracks/$($track.id)"
+    $receipt=Get-Content -LiteralPath (Join-Path $installed 'track-pack-install.json') -Raw | ConvertFrom-Json
+    if($receipt.trackPackSha256 -ne $track.manifestSha256) { throw "Installed track pack is not this release's: $($track.id)" }
+    $trackId=@((Get-Content -LiteralPath (Join-Path $installed 'custom-track.json') -Raw | ConvertFrom-Json).tracks)[0].id
+    $lighting=if(Test-Path -LiteralPath (Join-Path $installed 'presets/day_alt')) { 'day_alt' } else { 'day' }
+    Run $shell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $mod 'tools/Start-UserSession.ps1'),'-Preflight','-Mode','Desktop','-LaunchMode','Practice','-Car','s20','-Track',$trackId,'-Lighting',$lighting,'-RenderScale','300','-DesktopMsaa','4xmsaa') ('preflight-track-'+$track.id)
+    Check-RunLogs
+    $last=Get-Content -LiteralPath (Join-Path $data 'user-session-last.json') -Raw | ConvertFrom-Json
+    $modList=[xml](Get-Content -LiteralPath (Join-Path (Get-Grid2LogDirectory $mod $last.logDirectory) 'selection/modlist.xml') -Raw)
+    $expected=@(if($lighting -ne 'day') { Join-Path $installed "presets\$lighting" }) + @(Join-Path $installed 'overlay')
+    $paths=@($modList.ModList.Mod | ForEach-Object Path)
+    if($paths.Count -ne $expected.Count -or @(for($i=0;$i -lt $paths.Count;$i++){ [IO.Path]::GetFullPath($paths[$i]) -ne [IO.Path]::GetFullPath($expected[$i]) }) -contains $true) { throw "Track preflight staged another overlay: $($paths -join ', ')" }
+    Run $launcher @('--custom-track','remove',$track.id) ('track-pack-remove-'+$track.id)
+    if(Test-Path -LiteralPath $installed) { throw "Track pack removal left files behind: $($track.id)" }
+}
 Run $shell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $root 'tests/Test-InstalledRecovery.ps1'),'-ModRoot',$mod) 'recovery'
 # Refusals must leave foreign files and interrupted-session receipts intact.
 $foreign=Join-Path $game 'd3d11.dll'
@@ -134,5 +177,5 @@ if(!$KeepInstalled) {
     foreach($path in $original.Keys){if((Get-FileHash -LiteralPath $path).Hash -ne $original[$path]){throw "Uninstall changed game fixture: $path"}}
     foreach($path in $preserved.Keys){if((Get-FileHash -LiteralPath $path).Hash -ne $preserved[$path]){throw "Uninstall changed user file: $path"}}
 }
-@{passed=$true;package=$package;gameFixture=$game;gameFiles=$original.Count;userFiles=$preserved.Count;installed=$true;upgraded=$true;uninstalled=(!$KeepInstalled);preflightModes=@('Normal VR','Practice VR','Race VR','Practice Desktop');texturePack=[bool]$texturePack;renderScale=300;headsetScale=200;msaa='4xmsaa';gameLaunched=$false;headsetUsed=$false} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $test 'verification.json') -Encoding utf8
+@{passed=$true;package=$package;gameFixture=$game;gameFiles=$original.Count;userFiles=$preserved.Count;installed=$true;upgraded=$true;uninstalled=(!$KeepInstalled);preflightModes=@('Normal VR','Practice VR','Race VR','Practice Desktop');texturePack=[bool]$texturePack;trackPacks=@($trackPacks | ForEach-Object id);renderScale=300;headsetScale=200;msaa='4xmsaa';gameLaunched=$false;headsetUsed=$false} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $test 'verification.json') -Encoding utf8
 Write-Output 'Installer, setup, all launch preflights, upgrade and preservation checks passed.'
