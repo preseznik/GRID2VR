@@ -1,3 +1,9 @@
+# GRID2VR 0.2.33 — Experimental
+
+- **Custom tracks: Ljubljana City Circuit (Experimental).** With **CUSTOM tracks** on, Ljubljana City Circuit is a 2.9 km street circuit through Ljubljana's old town and along the Ljubljanica river, from GoRacer. **Install…** downloads its track pack from this release (99 MB), then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. Installing takes about 2 minutes and 500 MB, and the installed track works offline. Practice and Race, in VR and Desktop, with **Daylight**, **Evening** and **Morning Fog**. AI pace is approximate.
+
+- **Track packs.** If one of the GRID 2 files the track needs is missing or changed, **Install…** names it; verify the game files in Steam and install again. If you already have the track pack's .zip, **Choose track pack…** installs from it without downloading. When a later release brings a newer pack, the track shows **Update available**.
+
 # GRID2VR 0.2.32 — Experimental
 
 - **D-BOX motion rigs keep moving.** 0.2.31's engine and braking rumble took over GRID 2's motion output for every session, so a D-BOX rig would stop moving when the game was started from the launcher. With D-BOX's software installed, the session now leaves that output as it is. Engine and braking rumble are then off, and the session log says why. Controller rumble strength still works. Not yet tried with a D-BOX rig.
