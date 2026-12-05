@@ -72,6 +72,8 @@ internal static class TrackDefinitions
             Kind = SourceKind.GoRacer,
             // The Ljubljanica (flat at -4.5 m between its stone walls) as native water.
             LakeMaterials = [GoRacerVisuals.WaterMaterial],
+            // The same presets as Misty Loch: Daylight (day), Evening (day_alt), Morning Fog (night_alt).
+            LightingPresets = [Tracks.LightingPresets.Evening, Tracks.LightingPresets.MorningFog],
         },
     ];
 

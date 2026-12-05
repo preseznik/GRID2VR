@@ -106,7 +106,12 @@ internal static class ReplayCameras
     // moved so its target is the middle of this grid, keeping its distance, height and
     // motion, then turned about the grid (0, ±20°, ... 180°, raised up to 30 m if needed) to the
     // first vantage where every camera point is outside the scenery, clear of the ground and
-    // sees its target.
+    // sees its target. A street circuit leaves room only along the street: Ljubljana's grid
+    // street is about 12 m wide, so shots 34-53 m out cleared at no 20° step (4 of 12 shots,
+    // visual-05). Only those shots then try the 5° steps between, and a shot that still finds no
+    // vantage is pulled in: each camera point toward the target point it looks at, to 75, 50, 30
+    // and 15% of its horizontal distance, keeping its height and travel. transition_*_move2 tracks
+    // the grid from 33 m to the side, which no 12 m street holds.
     static readonly string[] IntroPrefixes = ["reveal_", "transition_", "grid_", "12watch_"];
 
     static object Reanchor(XElement root, List<XElement> splines, IReadOnlyList<Vector3> slots, GroundIndex ground, SceneryHeights scenery)
@@ -131,6 +136,9 @@ internal static class ReplayCameras
             // height: crane shots whose target rises (to the sky) start on the cars.
             var centre = aim.Aggregate(Vector3.Zero, (sum, v) => sum + v) / aim.Length;
             var shift = new Vector3(anchor.X - centre.X, anchor.Y - aim.Min(v => v.Y), anchor.Z - centre.Z);
+            float scale = 1;
+            Vector3 Aim(int i) => aim[Math.Min(aim.Length - 1, i * aim.Length / eye.Length)];
+            Vector3 Pull(Vector3 v, Vector3 to) => scale == 1 ? v : new Vector3(to.X + (v.X - to.X) * scale, v.Y, to.Z + (v.Z - to.Z) * scale);
             // Shots that looked up at the donor's stands or trees would sit under this grid:
             // every camera point starts at least 1.5 m above the target.
             float floor = MathF.Max(0, anchor.Y + 1.5f - eye.Min(v => v.Y + shift.Y));
@@ -139,43 +147,53 @@ internal static class ReplayCameras
             {
                 for (int i = 0; i < eye.Length; i++)
                 {
-                    var p = Place(eye[i], turn, lift);
+                    var p = Place(Pull(eye[i], Aim(i)), turn, lift);
                     if (ground.Highest(p.X, p.Z) is float h && p.Y < h + MinimumClearance) return false;
                     if (scenery.Empty) continue;
                     var (inside, below) = scenery.At(p);
                     if (inside || (below is float b && p.Y < b + MinimumClearance)) return false;
-                    var target = Place(aim[Math.Min(aim.Length - 1, i * aim.Length / eye.Length)], turn, 0);
+                    var target = Place(Aim(i), turn, 0);
                     if (scenery.Blocked(p, target, 6)) return false;
                 }
                 return true;
             }
             (float Degrees, float Lift)? found = null;
-            foreach (var lift in new float[] { 0, 5, 10, 20, 30 }.Select(l => l + floor))
+            foreach (var pull in new[] { 1, .75f, .5f, .3f, .15f })
+            foreach (int every in new[] { 20, 5 })
             {
-                foreach (var step in Enumerable.Range(0, 19).Select(k => (k + 1) / 2 * 20f * (k % 2 == 0 ? 1 : -1)).Where(d => d > -180))
-                    if (Clear(Quaternion.CreateFromAxisAngle(Vector3.UnitY, step * MathF.PI / 180), lift)) { found = (step, lift); break; }
                 if (found is not null) break;
+                scale = pull;
+                var steps = Enumerable.Range(0, 2 * 180 / every + 1).Select(k => (k + 1) / 2 * every * (k % 2 == 0 ? 1f : -1f))
+                    .Where(d => d > -180 && d <= 180 && (every == 20 || d % 20 != 0)).ToArray();
+                foreach (var lift in new float[] { 0, 5, 10, 20, 30 }.Select(l => l + floor))
+                {
+                    foreach (var step in steps)
+                        if (Clear(Quaternion.CreateFromAxisAngle(Vector3.UnitY, step * MathF.PI / 180), lift)) { found = (step, lift); break; }
+                    if (found is not null) break;
+                }
             }
+            if (found is null) scale = 1;
             var (degrees, raise) = found ?? (0, floor);
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, degrees * MathF.PI / 180);
-            foreach (var point in sourcePaths.SelectMany(p => p.Elements("Point"))) SetVector(point, Place(GetVector(point), turn, raise));
+            int index = 0;
+            foreach (var point in sourcePaths.SelectMany(p => p.Elements("Point"))) SetVector(point, Place(Pull(GetVector(point), Aim(index++)), turn, raise));
             foreach (var point in targetPaths.SelectMany(p => p.Elements("Point"))) SetVector(point, Place(GetVector(point), turn, 0));
             foreach (var parameter in camera.Elements("Parameter"))
             {
                 string? name = (string?)parameter.Attribute("name");
-                if (name == "Position" && (string?)parameter.Attribute("type") == "vector3") SetVector(parameter, Place(GetVector(parameter), turn, raise));
+                if (name == "Position" && (string?)parameter.Attribute("type") == "vector3") SetVector(parameter, Place(Pull(GetVector(parameter), centre), turn, raise));
                 else if (name == "orientation" && (string?)parameter.Attribute("type") == "Quaternion")
                 {
                     var r = Quaternion.Normalize(turn * new Quaternion(F(parameter, "x"), F(parameter, "y"), F(parameter, "z"), F(parameter, "w")));
                     foreach (var (axis, value) in new[] { ("x", r.X), ("y", r.Y), ("z", r.Z), ("w", r.W) }) parameter.SetAttributeValue(axis, value.ToString("0.000000", CultureInfo.InvariantCulture));
                 }
             }
-            var first = Place(eye[0], turn, raise);
-            shots.Add(new
-            {
-                Camera = ident, Distance = MathF.Round(Vector3.Distance(eye[0], aim[0]), 1), TurnDegrees = degrees, RaisedMetres = raise,
-                Clear = found is not null, Eye = new[] { MathF.Round(first.X, 1), MathF.Round(first.Y, 1), MathF.Round(first.Z, 1) }
-            });
+            var first = Place(Pull(eye[0], Aim(0)), turn, raise);
+            var firstEye = new[] { MathF.Round(first.X, 1), MathF.Round(first.Y, 1), MathF.Round(first.Z, 1) };
+            if (scale == 1)
+                shots.Add(new { Camera = ident, Distance = MathF.Round(Vector3.Distance(eye[0], aim[0]), 1), TurnDegrees = degrees, RaisedMetres = raise, Clear = found is not null, Eye = firstEye });
+            else
+                shots.Add(new { Camera = ident, Distance = MathF.Round(Vector3.Distance(eye[0], aim[0]), 1), PulledTo = scale, TurnDegrees = degrees, RaisedMetres = raise, Clear = true, Eye = firstEye });
         }
         return new { Target = new[] { MathF.Round(anchor.X, 1), MathF.Round(anchor.Y, 1), MathF.Round(anchor.Z, 1) }, SceneryChecked = !scenery.Empty, Shots = shots };
     }
