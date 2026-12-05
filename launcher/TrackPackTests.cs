@@ -94,5 +94,93 @@ internal static class TrackPackTests
         Check(Cli("install-pack", unknown, game, Path.Combine(root, "installed-unknown")) == 1 && error.Contains("Unreadable track pack manifest"), "an unknown manifest field is refused: " + error);
         var escape = Manifest("pack-escape", json => json.Replace("overlay/tracks/locations/circuits/g2vr_test/route_0/track.jpk", "overlay/../track.jpk"));
         Check(Cli("install-pack", escape, game, Path.Combine(root, "installed-escape")) == 1 && error.Contains("Unsupported path") && !File.Exists(Path.Combine(root, "track.jpk")), "an unsafe path is refused: " + error);
+
+        Launcher(root, game, converted, pack, expected, Check);
+    }
+
+    // The launcher side (CustomTracks): reading a pack from a folder or .zip, unpacking only the
+    // pack layout, the staged install through GRID2VR.exe --install-pack, discovery and updates.
+    static void Launcher(string root, string game, string converted, string pack, string[] expected, Action<bool, string> Check)
+    {
+        static string[] Tree(string folder) => [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f)).Order(StringComparer.Ordinal)];
+        static string Sha(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+        var source = new CustomTrackSource("circuits/g2vr_test/route_0", "Test", "", "test", "route_0", "test_pack", "its test pack", 1, "track pack", "", "") { Kind = CustomTrackKind.Pack };
+        var manifestSha = Sha(Path.Combine(pack, CustomTracks.PackManifestName));
+
+        var folder = CustomTracks.ReadPack(pack, source);
+        Check(folder is { Zip: false } && folder.Sha256 == manifestSha && folder.InstallBytes == Tree(converted).Where(f => f != "inputs.json").Sum(f => new FileInfo(Path.Combine(converted, f)).Length) &&
+              CustomTracks.ReadPack(Path.Combine(pack, CustomTracks.PackManifestName), source)?.Path == folder.Path, "a pack folder (or its manifest) is read");
+        Check(CustomTracks.ReadPack(pack, source with { Pack = "other_pack" }) is null && CustomTracks.ReadPack(pack, source with { Id = "circuits/g2vr_other/route_0" }) is null &&
+              CustomTracks.ReadPack(Path.Combine(root, "missing"), source) is null && CustomTracks.ReadPack(game, source) is null, "another track's pack, or no pack, is not this track's");
+        string flat = Path.Combine(root, "pack-flat.zip"), nested = Path.Combine(root, "pack-nested.zip");
+        System.IO.Compression.ZipFile.CreateFromDirectory(pack, flat);
+        System.IO.Compression.ZipFile.CreateFromDirectory(pack, nested, System.IO.Compression.CompressionLevel.Fastest, includeBaseDirectory: true);
+        var zipped = CustomTracks.ReadPack(nested, source);
+        Check(CustomTracks.ReadPack(flat, source) is { Zip: true } flatPack && flatPack.Sha256 == manifestSha && zipped is { Zip: true } && zipped.Sha256 == manifestSha && zipped.UnpackBytes > 0,
+              "a .zip with the pack at its root or in one top folder is read");
+        var unpacked = CustomTracks.Unpack(nested, Path.Combine(root, "unpacked"));
+        Check(Tree(unpacked).SequenceEqual(Tree(pack)) && Tree(pack).All(f => Sha(Path.Combine(pack, f)) == Sha(Path.Combine(unpacked, f))), "unpacking restores the pack");
+
+        // A .zip may hold only the pack layout, with safe names.
+        var manifestBytes = File.ReadAllBytes(Path.Combine(pack, CustomTracks.PackManifestName));
+        string Zip(string name, string entry)
+        {
+            var path = Path.Combine(root, name);
+            using var archive = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
+            using (var stream = archive.CreateEntry(CustomTracks.PackManifestName).Open()) stream.Write(manifestBytes);
+            using (var stream = archive.CreateEntry(entry).Open()) stream.Write(new byte[16]);
+            return path;
+        }
+        foreach (var (name, entry) in new[] { ("escape.zip", "../escaped.bin"), ("extra.zip", "readme.txt"), ("device.zip", "files/CON.txt"), ("colon.zip", "files/a:b"), ("rooted.zip", "/files/x.bin") })
+        {
+            bool refused = false;
+            try { CustomTracks.Unpack(Zip(name, entry), Path.Combine(root, "unpacked-" + name)); } catch (InvalidDataException) { refused = true; }
+            Check(refused && !Directory.Exists(Path.Combine(root, "unpacked-" + name)) && !File.Exists(Path.Combine(root, "escaped.bin")), "an unsafe or unexpected .zip entry is refused: " + entry);
+        }
+        var empty = Path.Combine(root, "empty.zip");
+        using (System.IO.Compression.ZipFile.Open(empty, System.IO.Compression.ZipArchiveMode.Create)) { }
+        bool noManifest = false; try { CustomTracks.Unpack(empty, Path.Combine(root, "unpacked-empty")); } catch (InvalidDataException) { noManifest = true; }
+        Check(noManifest && CustomTracks.ReadPack(empty, source) is null, "a .zip without track-pack.json is no pack");
+
+        // The staged install from a .zip: the conversion's files plus the receipt naming the pack.
+        var staging = Path.Combine(root, "staging"); Directory.CreateDirectory(staging);
+        var output = Path.Combine(staging, "test_pack-1");
+        Task.Run(() => CustomTracks.StagePack(source, zipped!, game, output, null, CancellationToken.None)).GetAwaiter().GetResult();
+        Check(Tree(output).SequenceEqual(expected.Append(CustomTracks.PackReceiptName).Order(StringComparer.Ordinal)) &&
+              expected.All(f => Sha(Path.Combine(output, f)) == Sha(Path.Combine(converted, f))) && !Directory.Exists(output + "-pack"), "a staged install equals the conversion, and the unpacked .zip is removed");
+        var staged = CustomTracks.Installed(staging, source.Id).Single();
+        Check(staged.PackSha256 == manifestSha, "the receipt names the installed pack");
+        bool failed = false;
+        try { Task.Run(() => CustomTracks.StagePack(source, folder! with { Path = Path.Combine(root, "pack-damaged") }, game, Path.Combine(staging, "test_pack-2"), null, CancellationToken.None)).GetAwaiter().GetResult(); }
+        catch (IOException install) { failed = install.Message.Contains("damaged"); }
+        Check(failed, "a damaged pack fails the staged install with its message");
+        var percents = new[] { "Unpacked 5/10: x", "Checked game file 1/2: x", "Installed 91/91: x" }.Select(l => CustomTracks.Percent(l, 0)).ToArray();
+        Check(percents.SequenceEqual([15, 37, 96]), "track pack progress is staged");
+
+        // Discovery: the newest pack in <data>/track-packs, unless the chosen one is still this track's.
+        var launcherRoot = Path.Combine(root, "launcher-root");
+        var packs = Path.Combine(AppPaths.Data(launcherRoot), "track-packs"); Directory.CreateDirectory(packs);
+        var older = Path.Combine(packs, "test_pack-folder"); Directory.CreateDirectory(older);
+        foreach (var file in Tree(pack)) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(older, file))!); File.Copy(Path.Combine(pack, file), Path.Combine(older, file)); }
+        File.SetLastWriteTime(Path.Combine(older, CustomTracks.PackManifestName), DateTime.Now.AddHours(-1));
+        var newer = Path.Combine(packs, "test_pack.zip"); File.Copy(flat, newer);
+        File.Copy(empty, Path.Combine(packs, "unrelated.zip"));
+        Check(CustomTracks.FindPack(launcherRoot, source)?.Path == newer, "the newest pack in the track-packs folder is found");
+        Check(CustomTracks.ChoosePack(launcherRoot, source, older).Path == older && CustomTracks.FindPack(launcherRoot, source)?.Path == older, "a chosen pack wins");
+        bool wrong = false; try { CustomTracks.ChoosePack(launcherRoot, source, Path.Combine(root, "empty.zip")); } catch (IOException) { wrong = true; }
+        Check(wrong && CustomTracks.FindPack(launcherRoot, source)?.Path == older, "anything else is refused and the choice kept");
+
+        // Updates: a pack other than the installed one (another manifest) is offered as an update.
+        var installs = CustomTracks.Root(launcherRoot); Directory.CreateDirectory(installs);
+        Directory.Move(output, Path.Combine(installs, "test_pack"));
+        var status = CustomTracks.Status(launcherRoot, source);
+        Check(status.Installed?.PackSha256 == manifestSha && !status.Update && CustomTracks.Describe(status).Contains("installed ("), "the installed pack is current");
+        var changed = Path.Combine(packs, "test_pack-changed"); Directory.CreateDirectory(changed);
+        foreach (var file in Tree(pack)) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(changed, file))!); File.Copy(Path.Combine(pack, file), Path.Combine(changed, file)); }
+        File.AppendAllText(Path.Combine(changed, CustomTracks.PackManifestName), "\n");
+        CustomTracks.ChoosePack(launcherRoot, source, changed);
+        status = CustomTracks.Status(launcherRoot, source);
+        Check(status.Update && status.SourceFolder == changed && CustomTracks.Describe(status).Contains("Update available"), "a different pack is an update");
+        Check(CustomTracks.Describe(status with { Installed = null, SourceFolder = null, Update = false }).Contains("Choose its .zip file or folder"), "a missing pack names the choice");
     }
 }

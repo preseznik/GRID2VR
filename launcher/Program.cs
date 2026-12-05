@@ -13,8 +13,13 @@ internal static class Program
             return CustomTracks.PackSource(convertPack) is { } convert
                 ? trackconverter::GRID2VR.Tracks.TrackConverterCli.Run(["visual-probe", convertSource, convert.Layout, convertGame, convertOutput, .. args[5..]])
                 : 2;
-        // Same build/remove path as Settings → Custom tracks, for scripted use and checks.
-        if (args is ["--custom-track", "build" or "remove" or "status", var pack]) return CustomTracks.Command(SessionClient.FindRoot(AppContext.BaseDirectory), args[1], pack);
+        // Child process of InstallPack: the converter's install-pack (copy, patch, hash-check).
+        if (args is ["--install-pack", var installPack, var installGame, var installOutput])
+            return trackconverter::GRID2VR.Tracks.TrackConverterCli.Run(["install-pack", installPack, installGame, installOutput]);
+        // Same build/install/remove path as the CUSTOM tracks panel, for scripted use and checks;
+        // install may name the track pack (.zip or folder), remembered as the panel's choice.
+        if (args is ["--custom-track", "build" or "install" or "remove" or "status", var pack]) return CustomTracks.Command(SessionClient.FindRoot(AppContext.BaseDirectory), args[1], pack);
+        if (args is ["--custom-track", "install", var fromPack, var fromPath]) return CustomTracks.Command(SessionClient.FindRoot(AppContext.BaseDirectory), "install", fromPack, from: fromPath);
         if (args is ["--custom-track", "build", var hqPack, "--high-quality-assets"]) return CustomTracks.Command(SessionClient.FindRoot(AppContext.BaseDirectory), "build", hqPack, highQuality: true);
         if (args.Length > 0 && args[0] is "--discover" or "--check-install" or "--check-uninstall" or "--setup" or "--verify-package" or "--migrate-from") return Installation.Command(args);
         if (args is ["--borderless-desktop" or "--borderless-vr-mirror", var desktopRun, var desktopPid, var desktopTicks])

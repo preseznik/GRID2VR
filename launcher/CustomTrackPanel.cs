@@ -33,6 +33,7 @@ internal sealed class CustomTrackPanel : VerticalStack
     private readonly Label progressText = new() { Name = "CustomTrackProgressText", AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 8) };
     private readonly Label footer = new() { AutoSize = true, UseMnemonic = false, Text = "Turn CUSTOM tracks off to restore your original track selection." };
     private readonly ContextMenuStrip menu = new();
+    private readonly ToolStripItem rebuild, folder;
     private readonly Dictionary<string, CustomTrackStatus> statuses = new(StringComparer.Ordinal);
     private CancellationTokenSource? cancellation;
     private bool idle = true, loading;
@@ -54,8 +55,8 @@ internal sealed class CustomTrackPanel : VerticalStack
         };
         foreach (var control in new Control[] { title, description, status, hint, conditionsRow, highQuality, actions, progress, progressText, footer }) detail.Controls.Add(control);
         highQuality.CheckedChanged += (_, _) => { if (!loading) ShowSelected(); };
-        var rebuild = menu.Items.Add("Rebuild from source…"); rebuild.Name = "RebuildCustomTrack";
-        var folder = menu.Items.Add("Choose Assetto Corsa folder…"); folder.Name = "ManageCustomTrackSource";
+        rebuild = menu.Items.Add("Rebuild from source…"); rebuild.Name = "RebuildCustomTrack";
+        folder = menu.Items.Add("Choose Assetto Corsa folder…"); folder.Name = "ManageCustomTrackSource";
         var uninstall = menu.Items.Add("Uninstall…"); uninstall.Name = "UninstallCustomTrack";
         rebuild.Click += async (_, _) => await Build();
         folder.Click += async (_, _) => await ChooseSource();
@@ -105,7 +106,7 @@ internal sealed class CustomTrackPanel : VerticalStack
     {
         if (!CustomEnabled) return "";
         if (IsWorking) return "Wait for the custom track build to finish, or stop it.";
-        if (!SelectedInstalled) return $"Build and install {Selected.Label} first, or turn CUSTOM tracks off.";
+        if (!SelectedInstalled) return $"{(Selected.Kind == CustomTrackKind.Pack ? "Install" : "Build and install")} {Selected.Label} first, or turn CUSTOM tracks off.";
         return "";
     }
 
@@ -141,17 +142,30 @@ internal sealed class CustomTrackPanel : VerticalStack
         statuses.TryGetValue(source.Id, out var value);
         title.Text = source.Label; description.Text = source.Description;
         var installed = value?.Installed;
+        bool pack = source.Kind == CustomTrackKind.Pack, update = value?.Update == true;
         status.Ready = installed is not null;
-        status.Text = installed is not null ? "Installed · Ready offline" : value?.SourceFolder is null ? "Needs " + source.SourceName : "Not installed";
+        status.Text = installed is not null ? (update ? "Installed · Update available" : "Installed · Ready offline") : value?.SourceFolder is null ? "Needs " + source.SourceName : "Not installed";
         // The checkbox starts at the installed quality whenever another track is shown.
         if (qualityShownFor != source.Id || value is null) { highQuality.Checked = installed?.HighQuality ?? false; if (value is not null) qualityShownFor = source.Id; }
-        VerticalStack.SetShown(highQuality, !IsWorking);
-        hint.Text = installed is not null
+        // A track pack's quality is the pack's own.
+        VerticalStack.SetShown(highQuality, !IsWorking && !pack);
+        hint.Text = pack
+            ? installed is not null
+                ? $"Installed {installed.Built:g} · {installed.Bytes / (1024.0 * 1024):N0} MB" + (value?.SourceFolder is { } packFrom ? " · from " + packFrom : "") +
+                  (update ? ". This track pack differs from the installed one: install it to update." : ". Use Manage to reinstall or uninstall.")
+                : value?.SourceFolder is { } packPath
+                    ? $"Install this track from its track pack (about 1 minute, about 500 MB). It copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. Found: {packPath}. Installed tracks work offline."
+                    : $"Install this track from its track pack: choose the pack's .zip file, or the folder with its {CustomTracks.PackManifestName}. GRID 2 itself is not changed."
+            : installed is not null
             ? $"Built {installed.Built:g} · {(installed.HighQuality ? "High quality assets" : "Standard quality")} · {installed.Bytes / (1024.0 * 1024):N0} MB" + (value?.SourceFolder is { } from ? " · from " + from : "") +
               ". Use Manage to rebuild or uninstall" + (installed.HighQuality != highQuality.Checked ? "; rebuild to apply the quality selected below." : ".")
             : value?.SourceFolder is { } path
                 ? $"Build this track from your own {source.SourceName} files (about 2 minutes, about 500 MB). Found: {path}. Installed tracks work offline."
                 : $"Build this track from your own {source.SourceName} files. {source.SourceName} was not found in your Steam libraries: install it, or choose its folder.";
+        install.Text = pack ? (update ? "Install update…" : "Install…") : "Build and install…";
+        chooseSource.Text = folder.Text = pack ? "Choose track pack…" : "Choose Assetto Corsa folder…";
+        rebuild.Text = pack ? "Reinstall from track pack…" : "Rebuild from source…";
+        stop.Text = pack ? "Stop install" : "Stop build";
         CustomCondition[] offered = value is null ? [CustomTracks.Daylight] : CustomTracks.Available(value);
         bool wasLoading = loading; loading = true;
         try
@@ -161,7 +175,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         }
         finally { loading = wasLoading; }
         VerticalStack.SetShown(conditionsRow, offered.Length > 1);
-        install.Visible = installed is null && !IsWorking; install.Enabled = idle && value?.SourceFolder is not null;
+        install.Visible = (installed is null || update) && !IsWorking; install.Enabled = idle && value?.SourceFolder is not null;
         chooseSource.Visible = installed is null && !IsWorking;
         manage.Visible = installed is not null && !IsWorking;
         stop.Visible = IsWorking;
@@ -183,23 +197,26 @@ internal sealed class CustomTrackPanel : VerticalStack
         statuses.TryGetValue(source.Id, out var value);
         if (value?.SourceFolder is null) { await ChooseSource(); statuses.TryGetValue(source.Id, out value); if (value?.SourceFolder is null) return; }
         var rebuild = value.Installed is not null;
+        bool pack = source.Kind == CustomTrackKind.Pack;
         var shared = CustomTracks.Sharing(source);
         string also = shared.Length > 0 ? $" {string.Join(" and ", shared.Select(s => s.Label))} is built at the same time." : "";
-        bool hq = highQuality.Checked;
+        bool hq = highQuality.Checked && !pack;
         string quality = hq ? "\n\nHigh quality assets: source texture resolutions. Uses more disk space, GPU memory and game memory, especially in VR."
             : "\n\nStandard quality.";
-        if (MessageBox.Show(this, $"{(rebuild ? "Rebuild" : "Build and install")} {source.Label} from your {source.SourceName} files?{also}{quality}\n\n{value.SourceFolder}\n\nAbout 2 minutes and {(hq ? "1 GB" : "500 MB")}. Keep GRID 2 closed until it finishes." +
-                (rebuild ? " The installed copy is replaced only after the new one is complete." : ""),
-                (rebuild ? "Rebuild " : "Build ") + source.Label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        var question = pack
+            ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label} from its track pack?\n\n{value.SourceFolder}\n\nIt copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 1 minute and 500 MB. Keep GRID 2 closed until it finishes."
+            : $"{(rebuild ? "Rebuild" : "Build and install")} {source.Label} from your {source.SourceName} files?{also}{quality}\n\n{value.SourceFolder}\n\nAbout 2 minutes and {(hq ? "1 GB" : "500 MB")}. Keep GRID 2 closed until it finishes.";
+        if (MessageBox.Show(this, question + (rebuild ? " The installed copy is replaced only after the new one is complete." : ""),
+                (pack ? (rebuild ? "Reinstall " : "Install ") : rebuild ? "Rebuild " : "Build ") + source.Label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         using var stopToken = new CancellationTokenSource(); cancellation = stopToken;
-        ShowSelected(); ShowProgress(0, "Checking your source files…"); SetIdle(idle); Changed?.Invoke(this, EventArgs.Empty);
+        ShowSelected(); ShowProgress(0, pack ? "Checking the track pack…" : "Checking your source files…"); SetIdle(idle); Changed?.Invoke(this, EventArgs.Empty);
         string? failure = null;
         try
         {
             var report = new Progress<(int Percent, string Line)>(p => { if (!IsDisposed) ShowProgress(p.Percent, p.Line); });
-            await Task.Run(() => CustomTracks.Build(root, source, report, stopToken.Token, hq));
+            await Task.Run(() => pack ? CustomTracks.InstallPack(root, source, report, stopToken.Token) : CustomTracks.Build(root, source, report, stopToken.Token, hq));
         }
-        catch (OperationCanceledException) { failure = $"{source.Label} build stopped. Any installed copy was kept."; }
+        catch (OperationCanceledException) { failure = $"{source.Label} {(pack ? "installation" : "build")} stopped. Any installed copy was kept."; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { failure = error.Message; }
         finally { cancellation = null; }
         if (IsDisposed) return;
@@ -211,6 +228,16 @@ internal sealed class CustomTrackPanel : VerticalStack
     {
         if (IsWorking) return;
         var source = Selected;
+        if (source.Kind == CustomTrackKind.Pack)
+        {
+            // The pack's .zip, or track-pack.json inside an unpacked pack folder.
+            using var file = new OpenFileDialog { Title = $"Choose the {source.Label} track pack", Filter = $"GRID2VR track pack (*.zip; {CustomTracks.PackManifestName})|*.zip;{CustomTracks.PackManifestName}", CheckFileExists = true };
+            if (file.ShowDialog(this) != DialogResult.OK) return;
+            try { await Task.Run(() => CustomTracks.ChoosePack(root, source, file.FileName)); }
+            catch (IOException error) { MessageBox.Show(this, error.Message, source.Label, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            await RefreshStatuses();
+            return;
+        }
         using var dialog = new FolderBrowserDialog { Description = $"Choose your {source.SourceName} folder (it contains content\\tracks\\{source.SourceTrack})", UseDescriptionForTitle = true, ShowNewFolderButton = false };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try { await Task.Run(() => CustomTracks.ChooseFolder(root, source, dialog.SelectedPath)); }
@@ -224,7 +251,10 @@ internal sealed class CustomTrackPanel : VerticalStack
         var source = Selected;
         var shared = CustomTracks.Sharing(source);
         string also = shared.Length > 0 ? $" This also uninstalls {string.Join(" and ", shared.Select(s => s.Label))}, built together with it." : "";
-        if (MessageBox.Show(this, $"Uninstall {source.Label}?{also} Your {source.SourceName} installation, GRID 2 and your saves are unchanged, and you can build it again later.",
+        var kept = source.Kind == CustomTrackKind.Pack
+            ? "GRID 2, your saves and the track pack are unchanged, and you can install it again later."
+            : $"Your {source.SourceName} installation, GRID 2 and your saves are unchanged, and you can build it again later.";
+        if (MessageBox.Show(this, $"Uninstall {source.Label}?{also} {kept}",
                 "Uninstall " + source.Label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         try { await Task.Run(() => CustomTracks.Remove(root, source)); }
         catch (IOException error) { MessageBox.Show(this, error.Message, source.Label, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
@@ -236,7 +266,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         if (e.Index < 0 || list.Items[e.Index] is not CustomTrackSource source) return;
         e.DrawBackground();
         statuses.TryGetValue(source.Id, out var value);
-        var state = value is null ? "Checking…" : value.Installed is not null ? "Installed" : value.SourceFolder is null ? "Needs " + source.SourceName : "Not installed";
+        var state = value is null ? "Checking…" : value.Installed is not null ? (value.Update ? "Update available" : "Installed") : value.SourceFolder is null ? "Needs " + source.SourceName : "Not installed";
         var pad = LauncherAppearance.Px(this, 8); var line = (int)Math.Ceiling(Font.GetHeight());
         var bounds = new Rectangle(e.Bounds.Left + pad, e.Bounds.Top + pad, e.Bounds.Width - pad * 2, line);
         using var bold = new Font(Font, FontStyle.Bold);

@@ -15,7 +15,12 @@ internal static class CustomTracksTests
             ("circuits/g2vr_nordschleife/route_0", "ks_nordschleife", "nordschleife", "nordschleife", "244210"),
             ("circuits/g2vr_misty_loch/route_0", "rt_misty_loch", "normal", "misty_loch", "244210"),
             ("circuits/g2vr_misty_loch/route_1", "rt_misty_loch", "reverse", "misty_loch", "244210"),
+            ("circuits/g2vr_ljubljana_city/route_0", "LjubljanaCity", "route_0", "ljubljana_city", ""),
         }), "the supported sources match the converter's locations");
+        // Ljubljana City installs from its track pack, with the converter's Evening and Morning Fog presets.
+        var ljubljana = CustomTracks.PackSource("ljubljana_city")!;
+        Check(ljubljana.Kind == CustomTrackKind.Pack && CustomTracks.Supported.Where(s => s != ljubljana).All(s => s.Kind == CustomTrackKind.Convert) &&
+              ljubljana.Conditions.Select(c => c.Lighting).SequenceEqual(["day", "day_alt", "night_alt"]), "Ljubljana City is a track pack with its presets");
         // Misty Loch Reverse is route_1 of the Misty Loch pack: built from the normal layout's entry.
         Check(CustomTracks.PackSource("misty_loch")?.Layout == "normal" && CustomTracks.PackSource("nope") is null &&
               CustomTracks.Sharing(CustomTracks.Supported[2]).Single() == CustomTracks.Supported[1] && CustomTracks.Sharing(CustomTracks.Supported[0]).Length == 0, "shared pack entries");
@@ -159,6 +164,13 @@ internal static class CustomTracksTests
             // A track with lighting presets (Conditions picker), as installed on this PC.
             ("misty", CustomTracks.Status(repository, CustomTracks.PackSource("misty_loch")!), true, null, null),
         };
+        // A track pack track (Ljubljana City): installed, an update, no pack yet, installing.
+        var ljubljana = CustomTracks.Status(repository, CustomTracks.PackSource("ljubljana_city")!);
+        states = [.. states,
+            ("ljubljana", ljubljana, true, null, null),
+            ("ljubljana-update", ljubljana with { Update = true }, true, null, null),
+            ("ljubljana-no-pack", ljubljana with { Installed = null, SourceFolder = null }, true, null, null),
+            ("ljubljana-installing", ljubljana with { Installed = null }, true, 62, "Installed 30/91: overlay/tracks/locations/circuits/g2vr_ljubljana_city/route_0/track.jpk")];
         foreach (var state in states)
         {
             using var form = new MainForm(fixture, new ProfileStore(fixture.Root, () => { }, () => null))
@@ -172,6 +184,13 @@ internal static class CustomTracksTests
             if (catalog.Cars.FirstOrDefault(c => c.Id == "z28") is { } camaro) ((ComboBox)form.Controls.Find("PracticeCar", true).Single()).SelectedItem = camaro;
             if (state.Name.StartsWith("simple", StringComparison.Ordinal)) form.SelectSimplePreview(); else form.SelectPreviewTab("Launcher");
             for (int i = 0; i < 30; i++) { Application.DoEvents(); Thread.Sleep(20); }
+            // The track pack states show the detail (status, hint, actions) below the four-track list.
+            if (state.Name.StartsWith("ljubljana", StringComparison.Ordinal) && form.Controls.Find("CustomTrackActions", true).SingleOrDefault() is { } actions)
+            {
+                for (var parent = actions.Parent; parent is not null; parent = parent.Parent)
+                    if (parent is ScrollableControl { AutoScroll: true } scroll) { scroll.ScrollControlIntoView(actions); break; }
+                for (int i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(20); }
+            }
             using var image = new Bitmap(form.Width, form.Height);
             using (var g = Graphics.FromImage(image)) { var hdc = g.GetHdc(); try { if (!PrintWindow(form.Handle, hdc, 2)) throw new Exception("Custom tracks: preview capture failed"); } finally { g.ReleaseHdc(hdc); } }
             image.Save(Path.Combine(repository, "build", $"launcher-custom-tracks-{state.Name}.png"));
