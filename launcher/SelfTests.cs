@@ -10,6 +10,7 @@ internal static class SelfTests
         var root = SessionClient.FindRoot(AppContext.BaseDirectory);
         var fixture = Path.Combine(root, "build", "launcher-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
+        CustomTracks.SetPublished([]); // No track pack is published as far as self-tests know; GitHub is never asked.
         try
         {
             var client = new SessionClient(fixture);

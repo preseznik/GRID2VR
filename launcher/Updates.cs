@@ -111,6 +111,37 @@ internal sealed class Updates(HttpClient http)
         }
         throw new IOException("Release listing exceeded its page limit. Open Releases to check manually.");
     }
+    // Whether the release tagged `tag` is published and carries this asset as pinned: uploaded, with its
+    // size, SHA-256 digest and download URL. A missing tag or a draft is not published. Network and
+    // response errors throw (HttpRequestException, IOException, OperationCanceledException).
+    public async Task<bool> Published(string tag, ReleaseInstaller asset, CancellationToken cancellation)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        using var request = Request(new Uri(Feed + "/tags/" + Uri.EscapeDataString(tag)));
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
+        response.EnsureSuccessStatusCode();
+        using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+        using var data = new MemoryStream();
+        var buffer = new byte[32768]; int count;
+        while ((count = await stream.ReadAsync(buffer, timeout.Token).ConfigureAwait(false)) != 0)
+        {
+            if (data.Length + count > 2 * 1024 * 1024) throw new IOException("Release response exceeds its size limit.");
+            data.Write(buffer, 0, count);
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(data.ToArray());
+            var value = document.RootElement;
+            if (value.GetProperty("draft").GetBoolean() || value.GetProperty("tag_name").GetString() != tag) return false;
+            return value.GetProperty("assets").EnumerateArray().Any(item =>
+                item.GetProperty("name").GetString() == asset.Name && item.GetProperty("state").GetString() == "uploaded" && item.GetProperty("size").GetInt64() == asset.Size &&
+                item.TryGetProperty("digest", out var digest) && digest.ValueKind == JsonValueKind.String && digest.GetString() == "sha256:" + asset.Sha256 &&
+                item.GetProperty("browser_download_url").GetString() == asset.Url.AbsoluteUri);
+        }
+        catch (Exception error) when (error is JsonException or KeyNotFoundException or InvalidOperationException) { throw new IOException("Invalid release response.", error); }
+    }
     internal static void PlainPath(string path)
     {
         for (var item = Path.GetFullPath(path); !string.IsNullOrEmpty(item); item = Path.GetDirectoryName(item))

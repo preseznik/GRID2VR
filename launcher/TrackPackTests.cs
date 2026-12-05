@@ -183,53 +183,82 @@ internal static class TrackPackTests
         Check(status.Update && status.SourceFolder == changed && CustomTracks.Describe(status).Contains("Update available"), "a different pack is an update");
         Check(CustomTracks.Describe(status with { Installed = null, SourceFolder = null, Update = false }).Contains("Choose its .zip file or folder"), "a missing pack names the choice");
 
-        // The build's catalog (tools/data/track-packs.json): Ljubljana City's pack, pinned to this build's
-        // own release. Until it is public the release does not carry it, and the track is not listed.
+        // The build's catalog (tools/data/track-packs.json): Ljubljana City's pack, downloaded from its own
+        // release, tagged track-ljubljana_city-<version>. Until that release is published the track is not listed.
         var ljubljana = CustomTracks.PackSource("ljubljana_city")!;
-        Dictionary<string, TrackPackDownload> Read(string json, string version = "9.9.9") => CustomTracks.ReadDownloads(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)), version);
+        Dictionary<string, TrackPackDownload> Read(string json) => CustomTracks.ReadDownloads(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)));
         using (var embedded = typeof(CustomTracks).Assembly.GetManifestResourceStream("GRID2VR.TrackPacks.json")!)
         {
-            var shipped = CustomTracks.ReadDownloads(embedded, "9.9.9")["ljubljana_city"];
-            Check(shipped.Asset.Name == CustomTracks.AssetName("ljubljana_city", shipped.Version) && shipped.Asset.Name == $"GRID2VR-Track-ljubljana_city-{shipped.Version}.zip" &&
-                  shipped.Asset.Url.AbsoluteUri == Updates.Repository + "/releases/download/v9.9.9/" + shipped.Asset.Name && shipped.Asset.Size > 0 &&
-                  CustomTracks.Downloads["ljubljana_city"] == shipped with { Asset = shipped.Asset with { Url = CustomTracks.Downloads["ljubljana_city"].Asset.Url } },
-                  "the build's catalog pins Ljubljana City's pack to its own release");
-            if (!shipped.Public)
-                Check(CustomTracks.Download(ljubljana) is null && !CustomTracks.Listed(ljubljana, null) && !CustomTracks.Listed(ljubljana, new(ljubljana, null, null)) &&
-                      CustomTracks.Listed(ljubljana, new(ljubljana, pack, null)) && CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert).All(s => CustomTracks.Listed(s, null)),
-                      "a pack the release does not carry is listed only once a pack is on this PC or it is installed");
+            var shipped = CustomTracks.ReadDownloads(embedded)["ljubljana_city"];
+            Check(shipped.Tag == "track-ljubljana_city-" + shipped.Version && shipped.Asset.Name == $"GRID2VR-Track-ljubljana_city-{shipped.Version}.zip" &&
+                  shipped.Asset.Url.AbsoluteUri == Updates.Repository + "/releases/download/" + shipped.Tag + "/" + shipped.Asset.Name && shipped.Asset.Size > 0 &&
+                  CustomTracks.Downloads["ljubljana_city"] == shipped, "the build's catalog pins Ljubljana City's pack to its own track release");
         }
+        // Self-tests start with nothing published (SelfTests.Run).
+        Check(CustomTracks.Download(ljubljana) is null && !CustomTracks.Listed(ljubljana, null) && !CustomTracks.Listed(ljubljana, new(ljubljana, null, null)) &&
+              CustomTracks.Listed(ljubljana, new(ljubljana, pack, null)) && CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert).All(s => CustomTracks.Listed(s, null)),
+              "an unpublished pack is listed only once a pack is on this PC or it is installed");
         string Entry(string id = "ljubljana_city", string version = "1.0.0", string zip = "", string manifest = "", long bytes = 10, string extra = "") =>
-            $"{{\"id\":\"{id}\",\"version\":\"{version}\",\"public\":true,\"zipBytes\":{bytes},\"zipSha256\":\"{(zip.Length > 0 ? zip : new string('a', 64))}\",\"manifestSha256\":\"{(manifest.Length > 0 ? manifest : new string('b', 64))}\"{extra}}}";
-        Check(Read($"{{\"schema\":1,\"packs\":[{Entry()}]}}")["ljubljana_city"] is { Public: true, Version: "1.0.0" } read && read.Asset.Size == 10, "a catalog entry is read");
+            $"{{\"id\":\"{id}\",\"version\":\"{version}\",\"zipBytes\":{bytes},\"zipSha256\":\"{(zip.Length > 0 ? zip : new string('a', 64))}\",\"manifestSha256\":\"{(manifest.Length > 0 ? manifest : new string('b', 64))}\"{extra}}}";
+        Check(Read($"{{\"schema\":1,\"packs\":[{Entry()}]}}")["ljubljana_city"] is { Version: "1.0.0", Tag: "track-ljubljana_city-1.0.0" } read && read.Asset.Size == 10 &&
+              read.Asset.Url.AbsoluteUri == Updates.Repository + "/releases/download/track-ljubljana_city-1.0.0/GRID2VR-Track-ljubljana_city-1.0.0.zip", "a catalog entry is read");
         foreach (var (json, why) in new[] {
             ($"{{\"schema\":1,\"packs\":[{Entry("misty_loch")}]}}", "a converted track"), ($"{{\"schema\":1,\"packs\":[{Entry("unknown")}]}}", "an unknown pack"),
             ($"{{\"schema\":1,\"packs\":[{Entry(zip: new string('A', 64))}]}}", "an uppercase hash"), ($"{{\"schema\":1,\"packs\":[{Entry(version: "1.0")}]}}", "a bad version"),
             ($"{{\"schema\":1,\"packs\":[{Entry(bytes: Updates.MaxInstaller + 1)}]}}", "an oversized pack"), ($"{{\"schema\":1,\"packs\":[{Entry()},{Entry()}]}}", "a pack listed twice"),
-            ($"{{\"schema\":1,\"packs\":[{Entry(extra: ",\"url\":\"x\"")}]}}", "an unknown field"), ($"{{\"schema\":2,\"packs\":[]}}", "another schema") })
+            ($"{{\"schema\":1,\"packs\":[{Entry(extra: ",\"public\":true")}]}}", "an unknown field"), ($"{{\"schema\":2,\"packs\":[]}}", "another schema") })
         {
             bool refused = false; try { Read(json); } catch (Exception) { refused = true; }
             Check(refused, "the catalog refuses " + why);
         }
 
-        // This release's pack: downloaded (size and SHA-256 checked), its manifest checked against the
+        // Published: the track-<pack>-<version> release, not a draft, carrying the pinned asset (uploaded,
+        // its size, SHA-256 digest and download URL). Anything else is not published; failures are errors.
+        var (ok, notFound, failing) = (System.Net.HttpStatusCode.OK, System.Net.HttpStatusCode.NotFound, System.Net.HttpStatusCode.InternalServerError);
+        var probe = Read($"{{\"schema\":1,\"packs\":[{Entry(zip: new string('c', 64), bytes: 1234)}]}}")["ljubljana_city"];
+        string Release(bool draft = false, string? tag = null, string? name = null, long size = 1234, string? digest = null, string state = "uploaded", string? url = null) =>
+            JsonSerializer.Serialize(new { draft, tag_name = tag ?? probe.Tag, assets = new[] { new { name = name ?? probe.Asset.Name, state, size,
+                digest = digest ?? "sha256:" + probe.Asset.Sha256, browser_download_url = url ?? probe.Asset.Url.AbsoluteUri } } });
+        bool Published(System.Net.HttpStatusCode code, string body)
+        {
+            using var api = new ReleaseApi(probe.Tag, code, body); using var client = new HttpClient(api);
+            return Task.Run(() => new Updates(client).Published(probe.Tag, probe.Asset, CancellationToken.None)).GetAwaiter().GetResult();
+        }
+        Check(Published(ok, Release()), "a published track release with the pinned asset is published");
+        foreach (var (code, body, why) in new[] {
+            (notFound, "{}", "a missing tag"), (ok, Release(draft: true), "a draft"), (ok, Release(tag: "v1.0.0"), "another tag"), (ok, Release(name: "other.zip"), "another asset"),
+            (ok, Release(size: 1233), "another size"), (ok, Release(digest: "sha256:" + new string('d', 64)), "another digest"), (ok, Release(state: "starter"), "an unfinished upload"),
+            (ok, Release(url: "https://example.com/x.zip"), "another download URL") })
+            Check(!Published(code, body), "not published: " + why);
+        bool Fails(System.Net.HttpStatusCode code, string body) { try { Published(code, body); return false; } catch (Exception error) when (error is HttpRequestException or IOException) { return true; } }
+        Check(Fails(failing, "{}") && Fails(ok, "not json") && Fails(ok, "{\"draft\":false}"), "a failed or unreadable response is an error, not an answer");
+
+        // This pack once published: downloaded (size and SHA-256 checked), its manifest checked against the
         // catalog, installed, and the download removed. A pack the user chose wins over it.
         var zipBytes = File.ReadAllBytes(nested);
-        var offered = new TrackPackDownload("test_pack", "1.0.0", true, new("GRID2VR-Track-test_pack-1.0.0.zip",
-            new(Updates.Repository + "/releases/download/v1.0.0/GRID2VR-Track-test_pack-1.0.0.zip"), zipBytes.Length, Sha(nested)), manifestSha);
+        var offered = new TrackPackDownload("test_pack", "1.0.0", new("GRID2VR-Track-test_pack-1.0.0.zip",
+            new(Updates.Repository + "/releases/download/track-test_pack-1.0.0/GRID2VR-Track-test_pack-1.0.0.zip"), zipBytes.Length, Sha(nested)), manifestSha);
         var savedCatalog = CustomTracks.Downloads; var savedGame = Environment.GetEnvironmentVariable("GRID2VR_GAME_ROOT");
         var downloadRoot = Path.Combine(root, "download-root"); Directory.CreateDirectory(downloadRoot);
         string updates = Path.Combine(AppPaths.Data(downloadRoot), "updates");
         bool NoDownloads() => !Directory.Exists(updates) || !Directory.EnumerateFileSystemEntries(updates).Any();
-        void Offer(TrackPackDownload entry) => CustomTracks.Downloads = new Dictionary<string, TrackPackDownload> { [entry.Pack] = entry };
-        bool Refused<T>(Func<Task> install) where T : Exception { try { Task.Run(install).GetAwaiter().GetResult(); return false; } catch (T) { return true; } }
+        void Offer(TrackPackDownload entry, bool published = true) { CustomTracks.Downloads = new Dictionary<string, TrackPackDownload> { [entry.Pack] = entry }; CustomTracks.SetPublished(published ? [entry.Pack] : []); }
+        T? Refusal<T>(Func<Task> install) where T : Exception { try { Task.Run(install).GetAwaiter().GetResult(); return null; } catch (T error) { return error; } }
         try
         {
             Environment.SetEnvironmentVariable("GRID2VR_GAME_ROOT", game);
             Offer(offered);
+            using (var api = new ReleaseApi("track-test_pack-1.0.0", ok, JsonSerializer.Serialize(new { draft = false, tag_name = "track-test_pack-1.0.0", assets = new[] {
+                new { name = offered.Asset.Name, state = "uploaded", size = offered.Asset.Size, digest = "sha256:" + offered.Asset.Sha256, browser_download_url = offered.Asset.Url.AbsoluteUri } } })))
+            using (var client = new HttpClient(api))
+                Check(Task.Run(() => CustomTracks.QueryPublished(client, CancellationToken.None)).GetAwaiter().GetResult().SetEquals(["test_pack"]) && api.Calls == 1, "the catalog's packs are looked up by their tag");
+            Offer(offered, published: false);
+            Check(CustomTracks.Status(downloadRoot, source) is { Download: null, SourceFolder: null } unpublished && !CustomTracks.Listed(source, unpublished),
+                  "a pack whose release is not published is neither offered nor listed");
+            Offer(offered);
             var fresh = CustomTracks.Status(downloadRoot, source);
             Check(fresh.Download == offered && fresh.SourceFolder is null && fresh.Installed is null && !fresh.Update && CustomTracks.Listed(source, fresh) &&
-                  CustomTracks.Describe(fresh).Contains("from this GRID2VR release"), "this release's pack is what Install uses");
+                  CustomTracks.Describe(fresh).Contains("from GRID2VR's releases"), "the published pack is what Install uses");
             using var handler = new PackDownloads(zipBytes, offered.Asset.Url);
             using var http = new HttpClient(handler);
             var lines = new List<(int Percent, string Line)>();
@@ -242,23 +271,36 @@ internal static class TrackPackTests
             Check(lines.Any(l => l.Line.StartsWith("Downloading the track pack", StringComparison.Ordinal) && l.Percent == 100) &&
                   lines.Count(l => l.Line.StartsWith("Downloading", StringComparison.Ordinal)) <= 102 && lines.Last().Line == "Test installed.", "download, then install progress");
             Offer(offered with { ManifestSha256 = new string('0', 64) });
-            Check(CustomTracks.Status(downloadRoot, source) is { Update: true } later && CustomTracks.Describe(later).Contains("Update available"), "a release with another pack offers an update");
+            Check(CustomTracks.Status(downloadRoot, source) is { Update: true } later && CustomTracks.Describe(later).Contains("Update available"), "a published newer pack offers an update");
 
             // A file that is not the catalog's .zip, or whose manifest is not the catalog's, installs nothing.
             CustomTracks.Remove(downloadRoot, source);
             Offer(offered); handler.Bytes = File.ReadAllBytes(flat);
-            Check(Refused<IOException>(() => CustomTracks.InstallPack(downloadRoot, source, null, CancellationToken.None, http)) &&
+            Check(Refusal<IOException>(() => CustomTracks.InstallPack(downloadRoot, source, null, CancellationToken.None, http)) is not null &&
                   CustomTracks.Status(downloadRoot, source).Installed is null && NoDownloads(), "a download that differs from the catalog is discarded");
             handler.Bytes = zipBytes; Offer(offered with { ManifestSha256 = new string('0', 64) });
-            Check(Refused<InvalidDataException>(() => CustomTracks.InstallPack(downloadRoot, source, null, CancellationToken.None, http)) &&
+            Check(Refusal<InvalidDataException>(() => CustomTracks.InstallPack(downloadRoot, source, null, CancellationToken.None, http)) is not null &&
                   CustomTracks.Status(downloadRoot, source).Installed is null && NoDownloads(), "a download whose pack is not the catalog's is refused and removed");
-            handler.Status = System.Net.HttpStatusCode.NotFound; Offer(offered);
-            Check(Refused<HttpRequestException>(() => CustomTracks.InstallPack(downloadRoot, source, null, CancellationToken.None, http)) &&
-                  CustomTracks.Status(downloadRoot, source).Installed is null, "a release without the pack installs nothing");
+            // A release taken down after the check: a plain message (the panel shows IOException messages).
+            handler.Status = notFound; Offer(offered);
+            Check(Refusal<IOException>(() => CustomTracks.InstallPack(downloadRoot, source, null, CancellationToken.None, http))?.Message.Contains("not on GRID2VR's releases page (track-test_pack-1.0.0)") == true &&
+                  CustomTracks.Status(downloadRoot, source).Installed is null, "a missing release download installs nothing and says so");
             CustomTracks.ChoosePack(downloadRoot, source, older);
-            Check(CustomTracks.Status(downloadRoot, source) is { Download: null } chosen && chosen.SourceFolder == older, "a pack the user chose wins over the release's");
+            Check(CustomTracks.Status(downloadRoot, source) is { Download: null } chosen && chosen.SourceFolder == older, "a pack the user chose wins over the published one");
         }
-        finally { CustomTracks.Downloads = savedCatalog; Environment.SetEnvironmentVariable("GRID2VR_GAME_ROOT", savedGame); }
+        finally { CustomTracks.Downloads = savedCatalog; CustomTracks.SetPublished([]); Environment.SetEnvironmentVariable("GRID2VR_GAME_ROOT", savedGame); }
+    }
+
+    // GitHub's release-by-tag endpoint for one tag.
+    private sealed class ReleaseApi(string tag, System.Net.HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        internal int Calls { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
+        {
+            ++Calls;
+            if (request.RequestUri?.AbsoluteUri != Updates.Feed + "/tags/" + tag) throw new Exception("Track packs: asked " + request.RequestUri);
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+        }
     }
 
     // Serves one release asset from memory.

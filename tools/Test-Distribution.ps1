@@ -24,14 +24,13 @@ foreach($car in $catalog.cars) {Copy-GameFile "cars/models/$($car.car)/cameras.x
 Copy-GameFile 'cars/models/s20/s20_highLOD.pssg'
 New-Item -ItemType Directory -Force -Path (Join-Path $game 'cars/models/s20/livery_user') | Out-Null
 foreach($name in @('track.jpk','route_objects.pssg','progress_track.xml')) {Copy-GameFile "tracks/locations/circuits/brands_hatch/route_3/$name"}
-# This release's public track packs (release-assets.json): each pack's own game files, read from its
-# track-pack.json, join the fixture before it is hashed, so installing a pack must leave them unchanged.
-$releaseAssets=Join-Path $package 'release-assets.json'
-$trackPacks=@(if(Test-Path -LiteralPath $releaseAssets -PathType Leaf) { (Get-Content -LiteralPath $releaseAssets -Raw | ConvertFrom-Json).trackPacks | Where-Object { $_ } })
-foreach($zip in @(Get-ChildItem -LiteralPath $package -Filter 'GRID2VR-Track-*.zip' -File)) { if($zip.Name -notin @($trackPacks | ForEach-Object name)) { throw "Track pack not in the release assets: $($zip.Name)" } }
+# The launcher's downloadable track packs (tools/data/track-packs.json): each pack's own game files, read
+# from the track-pack.json of its pinned .zip (artifacts/track-packs, as published by Publish-TrackPack),
+# join the fixture before it is hashed, so installing a pack must leave them unchanged.
+$trackPacks=@((Get-Content -LiteralPath (Join-Path $root 'tools/data/track-packs.json') -Raw | ConvertFrom-Json).packs)
 foreach($track in $trackPacks) {
-    $zip=Join-Path $package $track.name
-    if((Get-Item -LiteralPath $zip).Length -ne $track.size -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -ne $track.sha256) { throw "Track pack differs from its release pin: $($track.name)" }
+    $zip=Join-Path $root "artifacts/track-packs/GRID2VR-Track-$($track.id)-$($track.version).zip"
+    if(!(Test-Path -LiteralPath $zip -PathType Leaf) -or (Get-Item -LiteralPath $zip).Length -ne $track.zipBytes -or (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() -ne $track.zipSha256) { throw "Track pack .zip is missing or differs from the catalog: $zip" }
     $archive=[IO.Compression.ZipFile]::OpenRead($zip)
     try {
         $entries=@($archive.Entries | Where-Object { $_.FullName -match '^([^/]+/)?track-pack\.json$' })
@@ -109,21 +108,18 @@ if($texturePack) {
     }
     if(Test-Path -LiteralPath (Join-Path $mod 'addons')) { throw 'Cockpit texture pack removal left files behind.' }
 }
-# Each public track pack, from this release's own asset and offline: placed where the launcher keeps a
-# finished download, Install reuses it after its size and SHA-256 check (a draft release cannot be
-# downloaded). The installed launcher patches copies of the fixture's game files, a Practice preflight
-# stages the installed track (with a lighting preset when it has one), and Remove takes it out.
+# Each track pack, as a player gets it: the installed launcher finds its track-<pack>-<version> release
+# published on GitHub, downloads and checks the .zip, and patches copies of the fixture's game files. A
+# pack whose release is not published fails here. A Practice preflight stages the installed track (with
+# a lighting preset when it has one), and Remove takes it out.
 foreach($track in $trackPacks) {
-    $updates=Join-Path $data 'updates';New-Item -ItemType Directory -Force -Path $updates | Out-Null
-    $download=Join-Path $updates $track.name
-    Copy-Item -LiteralPath (Join-Path $package $track.name) -Destination $download
     Run $launcher @('--custom-track','install',$track.id) ('track-pack-install-'+$track.id)
     $output=Get-Content -LiteralPath (Join-Path $test "track-pack-install-$($track.id).txt") -Raw
-    if($output -match 'Downloading') { throw "Track pack $($track.id) was downloaded instead of reusing this release's asset." }
-    if(Test-Path -LiteralPath $download) { throw "Track pack install kept its download: $($track.name)" }
+    if($output -notmatch 'Downloading the track pack \(\d+ MB\)\S* 100%') { throw "Track pack $($track.id) was not downloaded from its release." }
+    if(Test-Path -LiteralPath (Join-Path $data "updates/GRID2VR-Track-$($track.id)-$($track.version).zip")) { throw "Track pack install kept its download: $($track.id)" }
     $installed=Join-Path $data "custom-tracks/$($track.id)"
     $receipt=Get-Content -LiteralPath (Join-Path $installed 'track-pack-install.json') -Raw | ConvertFrom-Json
-    if($receipt.trackPackSha256 -ne $track.manifestSha256) { throw "Installed track pack is not this release's: $($track.id)" }
+    if($receipt.trackPackSha256 -ne $track.manifestSha256) { throw "Installed track pack is not the catalog's: $($track.id)" }
     $trackId=@((Get-Content -LiteralPath (Join-Path $installed 'custom-track.json') -Raw | ConvertFrom-Json).tracks)[0].id
     $lighting=if(Test-Path -LiteralPath (Join-Path $installed 'presets/day_alt')) { 'day_alt' } else { 'day' }
     Run $shell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $mod 'tools/Start-UserSession.ps1'),'-Preflight','-Mode','Desktop','-LaunchMode','Practice','-Car','s20','-Track',$trackId,'-Lighting',$lighting,'-RenderScale','300','-DesktopMsaa','4xmsaa') ('preflight-track-'+$track.id)

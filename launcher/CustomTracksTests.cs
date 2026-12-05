@@ -84,12 +84,12 @@ internal static class CustomTracksTests
         Check(list.Items.Cast<CustomTrackSource>().SequenceEqual(listed) && CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert).All(listed.Contains),
               "the browser lists the tracks that can be installed or are");
         Check(list.Parent!.Parent is CustomTrackPanel && !VerticalStack.IsShown(eventRow) && !VerticalStack.IsShown(trackRow), "on: the browser replaces the Event and Track rows");
-        // A track pack track joins the list once its pack can be installed (here: this release carries it), and leaves it again.
+        // A track pack track joins the list once its pack can be installed (here: its release is published), and leaves it again.
         if (!listed.Contains(ljubljana))
         {
             var panel = (CustomTrackPanel)list.Parent!.Parent!;
-            panel.ApplyPreview(new(ljubljana, null, null, Download: CustomTracks.Downloads["ljubljana_city"] with { Public = true }), true, null, null);
-            Check(list.Items.Contains(ljubljana) && Equals(list.SelectedItem, ljubljana), "a track pack this release carries is listed");
+            panel.ApplyPreview(new(ljubljana, null, null, Download: CustomTracks.Downloads["ljubljana_city"]), true, null, null);
+            Check(list.Items.Contains(ljubljana) && Equals(list.SelectedItem, ljubljana), "a track pack whose release is published is listed");
             panel.ApplyPreview(new(ljubljana, null, null), true, null, null);
             Check(!list.Items.Contains(ljubljana) && list.SelectedItem is CustomTrackSource, "a track pack with nothing to install from is not listed");
         }
@@ -148,6 +148,7 @@ internal static class CustomTracksTests
         var repository = SessionClient.FindRoot(AppContext.BaseDirectory);
         var fixture = Path.Combine(repository, "build", "launcher-preview-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
+        CustomTracks.SetPublished([]); // Previews show given statuses; GitHub is never asked.
         try { SavePreviews(repository, new SessionClient(fixture)); return 0; }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { Directory.Delete(fixture, true); }
@@ -178,7 +179,7 @@ internal static class CustomTracksTests
         // A track pack track (Ljubljana City): installed, an update, downloadable from the release
         // (as once its pack is public), a release with a newer pack, installing.
         var ljubljana = CustomTracks.Status(repository, CustomTracks.PackSource("ljubljana_city")!);
-        var released = CustomTracks.Downloads["ljubljana_city"] with { Public = true };
+        var released = CustomTracks.Downloads["ljubljana_city"];
         states = [.. states,
             ("ljubljana", ljubljana, true, null, null),
             ("ljubljana-update", ljubljana with { Update = true }, true, null, null),
