@@ -43,7 +43,6 @@ internal static class GoRacerSource
 
     internal static AcSource Read(string root, TrackDefinition definition, Func<Vector3, Vector3, Vector3> placeOrigin, bool visuals = false)
     {
-        if (visuals) throw new InvalidDataException("GoRacer scenery conversion is not implemented yet; build the route probe.");
         var source = new AcSource();
         string Input(string relative)
         {
@@ -153,6 +152,8 @@ internal static class GoRacerSource
             Add(a, b, c, surface);
         }
         source.SourceBrakeZones = BrakeZones(Input($"Artifacts/{Track(definition)}/road/road-report.json"), definition.Layout);
+        // Scenery (M2): the Environment GLB's materials as GRID 2 terrain and decals (GoRacerVisuals).
+        var visualReport = visuals ? GoRacerVisuals.Read(source, Input, Track(definition), length) : null;
         source.Report = new
         {
             GoRacerTrack = Track(definition), Route = definition.Layout, Waypoints = n, LengthMetres = length, Gates = source.Gates.Length,
@@ -160,6 +161,7 @@ internal static class GoRacerSource
                 LateralMin = lateral.Min() * sign, LateralMax = lateral.Max() * sign, NarrowestEdgeMetres = minEdge },
             TerrainGround = classified, TerrainBeyondReach = new { Metres = TerrainReach, Triangles = beyondReach },
             TerrainOnDriveable = new { GapMetres = DuplicateGap, Triangles = underDriveable }, BrakeZones = source.SourceBrakeZones,
+            Visuals = visualReport,
         };
         if (source.Collision.Count == 0) throw new InvalidDataException("No source collision selected.");
         return source;

@@ -74,8 +74,11 @@ internal static class TrackVisuals
     // R detail layer does. Tarmac detail 24; concrete, metal, carpet and kerb paint (White1)
     // 10; everything else, grass included, 0. DiRT2VR's Nordschleife had the same over-shine
     // and likewise stopped treating source alpha as specular.
+    // Non-AC sources (GoRacerVisuals) set the mask directly.
+    internal const string SpecularProperty = "g2vrSpecular";
     internal static byte Specular(Material material)
     {
+        if (material.Properties.TryGetValue(SpecularProperty, out var mask) && mask.Length > 0) return (byte)Math.Clamp(mask[0], 0, 255);
         if (!material.Shader.StartsWith("ksMultilayer", StringComparison.Ordinal) || !material.Textures.TryGetValue("txDetailR", out var detail)) return 0;
         detail = detail.ToLowerInvariant();
         return detail.Contains("tarmac") ? (byte)24 : detail.Contains("concrete") || detail.Contains("metal") || detail.Contains("carpet") || detail.StartsWith("white", StringComparison.Ordinal) ? (byte)10 : (byte)0;
@@ -579,6 +582,7 @@ internal static class TrackVisuals
             return false;
         }
         var state = new State(); int meshId = 0, triangles = 0, depthTriangles = 0, casterTriangles = 0, layerTriangles = 0; var bounds = new Box[parts.Count];
+        var draws = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int t = 0; t < parts.Count; t++)
         {
             var root = tiles[t];
@@ -651,6 +655,7 @@ internal static class TrackVisuals
             foreach (var mesh in mergeDraws ? VisualBatches.Combine(tileMeshes) : tileMeshes)
             {
                 string id = "g2vr_RDS_" + meshId++; var writer = new RenderDataSourceWriter(id);
+                draws[mesh.Material.Name] = draws.GetValueOrDefault(mesh.Material.Name) + 1;
                 // Non-opaque: decal_ao_vc_flat alpha = texture alpha x vertex colour w (white).
                 bool cutout = mesh.Material.StockGroup is null && !IsOpaque(mesh.Material);
                 // Non-opaque vertex colour RGB scales the whole lit result: AC material brightness.
@@ -760,7 +765,8 @@ internal static class TrackVisuals
         object lod = lodOverrides ? WriteLodOverrides(donorVenue, venueOut, tileSize, Math.Max(tileSize, farSize), highToCull: !lowCopies, viewDistance: viewDistance) : "stock";
         // VIS identities cover every terrain tile, kept LAND tiles included (after ours).
         bounds = [.. bounds, .. savedTiles.Skip(parts.Count).Select(Visibility.Bounds)];
-        return (bounds, new { ViewDistance = viewDistance, SunShadows = sunReport, Visibility = pvsReport, FoliageShadowCasters = new { Materials = foliageShadow.Count, Triangles = casterTriangles, Group = CutoutCaster, CorridorMetres = CasterReach }, DepthOffsetLayers = new { Triangles = layerTriangles, MaximumGapMetres = LayerGap, ByMaterial = layerCounts.ToDictionary(k => k.Key, k => new[] { k.Value.Layered, k.Value.Free }), Groups = new[] { OffsetDecal, LayerCutout } }, CoincidentDuplicates = coincident, HiddenLayersDropped = hiddenLayers, FarLodCopiesDropped = new { Meshes = source.FarLodMeshes, Triangles = source.FarLodTriangles }, KeptDonorLandTiles = keptLand.Count, MaterialMappings = report, Tiles = parts.Count, NearTileSizeMetres = tileSize, FarTileSizeMetres = farSize, LodOverrides = lod, Meshes = meshId, Triangles = triangles, OpaqueDepthTriangles = depthTriangles,
+        return (bounds, new { ViewDistance = viewDistance, SunShadows = sunReport, Visibility = pvsReport, FoliageShadowCasters = new { Materials = foliageShadow.Count, Triangles = casterTriangles, Group = CutoutCaster, CorridorMetres = CasterReach }, DepthOffsetLayers = new { Triangles = layerTriangles, MaximumGapMetres = LayerGap, ByMaterial = layerCounts.ToDictionary(k => k.Key, k => new[] { k.Value.Layered, k.Value.Free }), Groups = new[] { OffsetDecal, LayerCutout } }, CoincidentDuplicates = coincident, HiddenLayersDropped = hiddenLayers, FarLodCopiesDropped = new { Meshes = source.FarLodMeshes, Triangles = source.FarLodTriangles }, KeptDonorLandTiles = keptLand.Count, MaterialMappings = report, Tiles = parts.Count, NearTileSizeMetres = tileSize, FarTileSizeMetres = farSize, LodOverrides = lod, Meshes = meshId,
+            DrawsByMaterial = draws.OrderByDescending(d => d.Value).ThenBy(d => d.Key, StringComparer.Ordinal).ToDictionary(d => d.Key, d => d.Value), Triangles = triangles, OpaqueDepthTriangles = depthTriangles,
             Materials = materials.Length, UniqueTextures = textureBytes.Count, TextureBytes = textureBytes.Values.Sum(b => (long)b.Length), TextureBytesTrimmed = textureBytesTrimmed, MaxTextureSize = maxTextureSize, LowCopies = lowCopies, ReverseTileIds = reverseTileIds, DonorTerrainRemoved = donorTiles.Length, OmittedCoverageTriangles = omittedCoverage });
     }
 

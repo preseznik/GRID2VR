@@ -68,7 +68,11 @@ internal static class TrackDefinitions
         // GoRacer's Ljubljana City Circuit (original street circuit, 2.9 km), from a pinned snapshot of
         // its exports (tools/Snapshot-GoRacerTrack.ps1). Brake zones come from GoRacer's road report.
         new("LjubljanaCity", "route_0", "ljubljana-city-sources.json", "g2vr_ljubljana_city", "SLOVENIA", "LJUBLJANA", "Ljubljana City Circuit (GoRacer)")
-        { Kind = SourceKind.GoRacer },
+        {
+            Kind = SourceKind.GoRacer,
+            // The Ljubljanica (flat at -4.5 m between its stone walls) as native water.
+            LakeMaterials = [GoRacerVisuals.WaterMaterial],
+        },
     ];
 
     internal static TrackDefinition ForGoRacer(string track) =>
