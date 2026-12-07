@@ -27,6 +27,13 @@ internal static class Program
                     RouteProbe.RunGoRacer(args[1], args[2], args[3], args[4], visuals: true); return 0;
                 case "goracer-visual-probe" when args.Length == 6 && args[5] == "--high-quality-assets":
                     RouteProbe.RunGoRacer(args[1], args[2], args[3], args[4], visuals: true, highQuality: true); return 0;
+                case "goracer-view-audit" when args.Length == 4:
+                    // Diagnostic: see-through, flickering and wrongly dropped surfaces seen from the driving line:
+                    // goracer-view-audit <GoRacer folder or snapshot> <track id> <report.json>.
+                    ViewAudit.RunGoRacer(args[1], args[2], args[3]); return 0;
+                case "landmark-obj" when args.Length == 2:
+                    // The modelled Ljubljana churches as OBJ in their own frames: landmark-obj <new folder>.
+                    LandmarkModels.WriteObj(args[1]); return 0;
                 case "pack-track" when args.Length == 5:
                     // Distributable pack of a converted pack, without game bytes: pack-track <converted pack> <game> <pack id> <output>.
                     TrackPack.Build(args[1], args[2], args[3], args[4]); return 0;

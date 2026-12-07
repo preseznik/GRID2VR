@@ -3,6 +3,12 @@
   "Track": "LjubljanaCity",
   "Layout": "route_0",
   "GoRacerCommit": "8217cc047f5a294a89ea49cc95530d8a64cf0293",
+  "AddedTextures": [
+    "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmAshlar.png",
+    "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmCopper.png",
+    "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmLeaded.png",
+    "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmPlaster.png"
+  ],
   "Files": [
     {
       "Path": "Artifacts/LjubljanaCity/road/road-report.json",
@@ -1375,6 +1381,22 @@
     {
       "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Limestone_NRA.png",
       "Sha256": "7A12A410A9DFCBA54C1BA423276402C2F554CEDF7CF540122F639B963C53962C"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmAshlar.png",
+      "Sha256": "7B34CB027B82C692B8B713E6404964C9ED3E4D264CE2D3046954AB03E905D17C"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmCopper.png",
+      "Sha256": "D13E850AD52CC96D9C4EEEEAD4893020AB621E8E21A1658B844048BDA4291563"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmLeaded.png",
+      "Sha256": "D77AD27709DB3896A51E6185078D9D03997F3856F0F43EEDECA9DC31FD2B3AC2"
+    },
+    {
+      "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_LmPlaster.png",
+      "Sha256": "A7D8C0C6AD565DF20F605BB349D3F25FF89C69DA60B498A6663AE8A03E7219E7"
     },
     {
       "Path": "Content/SourceArt/LjubljanaCity/Textures/T_LjubljanaCity_Neon_BA.png",

@@ -8,13 +8,18 @@ Never point this at DiRT2VR build output, which contains Codemasters files.
 
   tools/Snapshot-GoRacerTrack.ps1 -GoRacer <GoRacer folder> -Track LjubljanaCity `
       -Out artifacts/goracer-sources/ljubljana-city/source-01 -Pins tools/track-converter/ljubljana-city-sources.json
+
+-AddedTextures <folder>: PNGs made for the conversion (not GoRacer's; for Ljubljana City the landmark
+textures TrinityDot made, artifacts/goracer-textures/trinitydot) are copied next to the track's textures,
+pinned, and listed under AddedTextures. A name GoRacer already uses is refused.
 #>
 param(
     [Parameter(Mandatory)][string]$GoRacer,
     [Parameter(Mandatory)][ValidateSet('LjubljanaCity')][string]$Track,
     [Parameter(Mandatory)][string]$Out,
     [Parameter(Mandatory)][string]$Pins,
-    [string]$Route = 'route_0'
+    [string]$Route = 'route_0',
+    [string]$AddedTextures
 )
 $ErrorActionPreference = 'Stop'
 $GoRacer = (Resolve-Path -LiteralPath $GoRacer).Path
@@ -36,8 +41,17 @@ $relative += Get-ChildItem -LiteralPath (Join-Path $GoRacer "Content/SourceArt/G
 $relative += Get-ChildItem -LiteralPath (Join-Path $GoRacer "Content/SourceArt/$Track/Textures") -File |
     Where-Object { $_.Extension -in '.png', '.json' } | ForEach-Object { "Content/SourceArt/$Track/Textures/$($_.Name)" }
 
+$added = @{}
+if ($AddedTextures) {
+    foreach ($file in Get-ChildItem -LiteralPath $AddedTextures -Filter *.png -File) {
+        $path = "Content/SourceArt/$Track/Textures/$($file.Name)"
+        if ($relative -contains $path) { throw "Added texture $($file.Name) would replace a GoRacer texture." }
+        $relative += $path; $added[$path] = $file.FullName
+    }
+}
+
 $files = foreach ($path in $relative | Sort-Object -Unique) {
-    $source = Join-Path $GoRacer $path
+    $source = if ($added.ContainsKey($path)) { $added[$path] } else { Join-Path $GoRacer $path }
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing GoRacer file: $path" }
     if ((Get-Item -LiteralPath $source).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked file: $path" }
     $target = Join-Path $Out $path
@@ -49,7 +63,7 @@ $files = foreach ($path in $relative | Sort-Object -Unique) {
 }
 
 $commit = (& git -C $GoRacer log -1 --format=%H -- "Content/TrackData/$Track.track.json" "Content/SourceArt/GLB/Tracks/$Track" "Content/SourceArt/$Track/Textures") 2>$null
-$manifest = [ordered]@{ Schema = 1; Track = $Track; Layout = $Route; GoRacerCommit = "$commit"; Files = @($files) }
+$manifest = [ordered]@{ Schema = 1; Track = $Track; Layout = $Route; GoRacerCommit = "$commit"; AddedTextures = @($added.Keys | Sort-Object); Files = @($files) }
 $json = $manifest | ConvertTo-Json -Depth 4
 [IO.File]::WriteAllText((Join-Path (Get-Location) $Pins), $json + "`n", [Text.UTF8Encoding]::new($false))
 Copy-Item -LiteralPath $Pins -Destination (Join-Path $Out 'pins.json')

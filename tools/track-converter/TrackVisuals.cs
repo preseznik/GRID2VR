@@ -49,6 +49,28 @@ internal static class TrackVisuals
     const string LayerSuffix = "|layer";
     const float LayerGap = .1f;
     static string? LayerOf(string target) => target == Decal ? OffsetDecal : target == Cutout ? LayerCutout : null;
+    // Opaque front layers (GoRacer art, frontLayers): a triangle facing sideways (normal y up to
+    // FrontMaxUp) with a same-facing opaque surface FrontGap to LayerGap behind it draws through
+    // the offset ground copy (CutoutShader.LayerGroundGroup). Event banners on barriers, church
+    // windows and stone trim on plaster fought in VR at 50-200 m (iztok4090, visual-08).
+    // Up-facing surfaces (decks, sills) stay plain, so decals on them keep winning.
+    internal const string OpaqueLayer = CutoutShader.LayerGroundGroup + ".fx";
+    const float FrontGap = .002f, FrontFacing = .95f, FrontMaxUp = .7f;
+    // surfaces: opaque meshes (occluder kind 1); hits: scratch list. The front side is e1 x e2, as GoRacer
+    // art winds it (view audit FrontWindingSign 1: it agrees with the vertex normals).
+    internal static bool FrontLayer(SunShadow.Bvh surfaces, Vector3 a, Vector3 b, Vector3 c, List<(int Mesh, int Triangle, float T, Vector3 Normal)> hits)
+    {
+        var n = Vector3.Cross(b - a, c - a); float length = n.Length();
+        if (length < 1e-12f) return false;
+        n /= length; if (n.Y > FrontMaxUp) return false;
+        var centre = (a + b + c) / 3; var back = Vector3.Normalize(-n + new Vector3(1e-5f, 1e-5f, 1e-5f));
+        foreach (var p in new[] { centre, (centre + a) / 2, (centre + b) / 2, (centre + c) / 2 })
+        {
+            surfaces.Hits(p - n * FrontGap, back, LayerGap - FrontGap, hits);
+            if (hits.Any(h => Vector3.Dot(h.Normal, n) >= FrontFacing)) return true;
+        }
+        return false;
+    }
     // Baked lighting. terrain_simple and the decal/cutout shaders take ambient light from
     // the AO texture's RGB and baked sun visibility from its alpha (disassembled offline);
     // white gave every surface full, untinted ambient. Stock lightmaps hold a sky-blue open
@@ -225,8 +247,9 @@ internal static class TrackVisuals
 
     // Builds the venue tracksplit.pssg: donor terrain removed, source visuals as tiles.
     // Returns the tile bounds in VIS identity order.
-    internal static (Box[] Tiles, object Report) Build(AcSource source, string donorVenue, string venueOut, Vector4[]? weightVariants = null, bool lodOverrides = true, bool keepDonorLand = false, int? fixedTiles = null, bool mergeDraws = true, bool lowCopies = false, bool reverseTileIds = false, bool grassTufts = true, bool bakeSun = true, bool foliageCasters = false, List<Pvs.Cell>? pvs = null, uint maxTextureSize = MaxTextureSize, bool fullView = false)
+    internal static (Box[] Tiles, object Report) Build(AcSource source, string donorVenue, string venueOut, Vector4[]? weightVariants = null, bool lodOverrides = true, bool keepDonorLand = false, int? fixedTiles = null, bool mergeDraws = true, bool lowCopies = false, bool reverseTileIds = false, bool grassTufts = true, bool bakeSun = true, bool foliageCasters = false, List<Pvs.Cell>? pvs = null, uint maxTextureSize = MaxTextureSize, bool fullView = false, (float Gap, Func<Mesh, bool> Yields)? clipHiddenLayers = null, Func<Material, bool>? frontLayers = null)
     {
+        string? LayerFor(Material material, string target) => LayerOf(target) ?? (target == Opaque && frontLayers?.Invoke(material) == true ? OpaqueLayer : null);
         var tracksplit = Files.Pssg(Path.Combine(donorVenue, "tracksplit.pssg"));
         var objects = Files.Pssg(Path.Combine(donorVenue, "objects.pssg"));
         var layouts = ShaderInputInfo.CreateFromPssg(objects).Concat(ShaderInputInfo.CreateFromPssg(tracksplit))
@@ -246,7 +269,7 @@ internal static class TrackVisuals
             var cutoutGroup = new XElement(group); cutoutGroup.SetAttributeValue("id", Cutout);
             var cutoutInstance = new XElement(instance); cutoutInstance.SetAttributeValue("shaderGroup", "#" + Cutout);
             templates[Cutout] = (cutoutGroup, cutoutInstance); layouts[Cutout] = layouts[Decal];
-            foreach (var (ground, plain) in new[] { (OffsetDecal, Decal), (LayerCutout, Cutout) })
+            foreach (var (ground, plain) in new[] { (OffsetDecal, Decal), (LayerCutout, Cutout), (OpaqueLayer, Opaque) })
             {
                 var g = new XElement(templates[plain].Group); g.SetAttributeValue("id", ground);
                 var gi = new XElement(templates[plain].Instance); gi.SetAttributeValue("shaderGroup", "#" + ground);
@@ -316,7 +339,8 @@ internal static class TrackVisuals
             .Select(m => MultilayerMaterial.Read(m.Material) is { } layer ? layer.Apply(m, source.Origin) : m).ToList();
         int omittedCoverage = source.Visuals.Sum(m => m.Indices.Length / 3) - visuals.Sum(m => m.Indices.Length / 3);
         (visuals, var coincident) = DropCoincident(visuals);
-        (visuals, var hiddenLayers) = DropHiddenLayers(visuals);
+        // GoRacer tracks cut covered parts away exactly (HiddenLayerClip); the converted Assetto Corsa tracks keep DropHiddenLayers.
+        (visuals, var hiddenLayers) = clipHiddenLayers is var (clipGap, yields) ? HiddenLayerClip.Clip(visuals, clipGap, yields) : DropHiddenLayers(visuals);
         var (sun, rotation, height) = SunShadow.FromLighting(Path.Combine(donorVenue, "lighting_day.xml"));
         // Baked sun shadows toward the location's own sun (the donor's lighting_day.xml,
         // which the venue copy keeps). Grass tufts and blended decals do not occlude.
@@ -397,7 +421,7 @@ internal static class TrackVisuals
             var instance = new XElement(templates[from].Instance); instance.SetAttributeValue("shaderGroup", "#" + target);
             templates[target] = (group, instance); layouts[target] = layouts[from];
         }
-        foreach (var target in materials.Where(m => m.StockGroup is null).Select(Target).SelectMany(t => LayerOf(t) is { } g ? new[] { t, g } : [t]).Distinct())
+        foreach (var target in materials.Where(m => m.StockGroup is null).SelectMany(m => LayerFor(m, Target(m)) is { } g ? new[] { Target(m), g } : [Target(m)]).Distinct())
             if (!Library("SHADERGROUP").Elements().Any(g => (string?)g.Attribute("id") == target)) Library("SHADERGROUP").Add(new XElement(templates[target].Group));
         // Opaque ids carry the specular mask written into alpha ("_opaque" = 255, "_opaque_sN" = N).
         string TextureId(string name, bool opaque, byte spec = 255)
@@ -469,7 +493,7 @@ internal static class TrackVisuals
             instance.SetAttributeValue("parameterSavedCount", instance.Elements("SHADERINPUT").Count());
             Library("SHADERINSTANCE").Add(instance);
             // Layered triangles of this material: the same inputs under the offset group.
-            if (LayerOf(target) is { } groundGroup)
+            if (LayerFor(material, target) is { } groundGroup)
             {
                 var ground = new XElement(instance); ground.SetAttributeValue("id", id + "_layer"); ground.SetAttributeValue("shaderGroup", "#" + groundGroup);
                 Library("SHADERINSTANCE").Add(ground); ids[material.Id + LayerSuffix] = id + "_layer";
@@ -581,6 +605,7 @@ internal static class TrackVisuals
                 if (surfaces.Transmission(p + n * LayerGap, down, 2 * LayerGap) == 0) return true;
             return false;
         }
+        var hits = new List<(int Mesh, int Triangle, float T, Vector3 Normal)>();
         var state = new State(); int meshId = 0, triangles = 0, depthTriangles = 0, casterTriangles = 0, layerTriangles = 0; var bounds = new Box[parts.Count];
         var draws = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int t = 0; t < parts.Count; t++)
@@ -633,15 +658,16 @@ internal static class TrackVisuals
                 yield return AcSource.Compact(mesh, cast) with { Material = mesh.Material with { Id = mesh.Material.Id + CasterSuffix } };
             }
             // Decal and cutout triangles lying on an opaque surface take the depth-offset variant;
-            // free-standing ones (fences, hedges, tree cards) stay plain.
+            // free-standing ones (fences, hedges, tree cards) stay plain. Opaque materials here are
+            // frontLayers ones: only triangles with a same-facing surface close behind them.
             IEnumerable<Mesh> SplitLayers(Mesh mesh)
             {
                 if (!ids.ContainsKey(mesh.Material.Id + LayerSuffix)) { yield return mesh; yield break; }
-                var free = new List<ushort>(); var layered = new List<ushort>();
+                var free = new List<ushort>(); var layered = new List<ushort>(); bool opaqueLayer = IsOpaque(mesh.Material);
                 for (int i = 0; i + 2 < mesh.Indices.Length; i += 3)
                 {
                     Vector3 a = mesh.Positions[mesh.Indices[i]], b = mesh.Positions[mesh.Indices[i + 1]], c = mesh.Positions[mesh.Indices[i + 2]];
-                    var list = Layered(a, b, c) ? layered : free;
+                    var list = (opaqueLayer ? FrontLayer(surfaces, a, b, c, hits) : Layered(a, b, c)) ? layered : free;
                     list.Add(mesh.Indices[i]); list.Add(mesh.Indices[i + 1]); list.Add(mesh.Indices[i + 2]);
                 }
                 var name = mesh.Material.Name;
@@ -765,7 +791,7 @@ internal static class TrackVisuals
         object lod = lodOverrides ? WriteLodOverrides(donorVenue, venueOut, tileSize, Math.Max(tileSize, farSize), highToCull: !lowCopies, viewDistance: viewDistance) : "stock";
         // VIS identities cover every terrain tile, kept LAND tiles included (after ours).
         bounds = [.. bounds, .. savedTiles.Skip(parts.Count).Select(Visibility.Bounds)];
-        return (bounds, new { ViewDistance = viewDistance, SunShadows = sunReport, Visibility = pvsReport, FoliageShadowCasters = new { Materials = foliageShadow.Count, Triangles = casterTriangles, Group = CutoutCaster, CorridorMetres = CasterReach }, DepthOffsetLayers = new { Triangles = layerTriangles, MaximumGapMetres = LayerGap, ByMaterial = layerCounts.ToDictionary(k => k.Key, k => new[] { k.Value.Layered, k.Value.Free }), Groups = new[] { OffsetDecal, LayerCutout } }, CoincidentDuplicates = coincident, HiddenLayersDropped = hiddenLayers, FarLodCopiesDropped = new { Meshes = source.FarLodMeshes, Triangles = source.FarLodTriangles }, KeptDonorLandTiles = keptLand.Count, MaterialMappings = report, Tiles = parts.Count, NearTileSizeMetres = tileSize, FarTileSizeMetres = farSize, LodOverrides = lod, Meshes = meshId,
+        return (bounds, new { ViewDistance = viewDistance, SunShadows = sunReport, Visibility = pvsReport, FoliageShadowCasters = new { Materials = foliageShadow.Count, Triangles = casterTriangles, Group = CutoutCaster, CorridorMetres = CasterReach }, DepthOffsetLayers = new { Triangles = layerTriangles, MaximumGapMetres = LayerGap, ByMaterial = layerCounts.ToDictionary(k => k.Key, k => new[] { k.Value.Layered, k.Value.Free }), Groups = new[] { OffsetDecal, LayerCutout, OpaqueLayer }, FrontLayers = frontLayers is null ? null : new { MinimumGapMetres = FrontGap, Facing = FrontFacing, MaximumNormalY = FrontMaxUp } }, CoincidentDuplicates = coincident, HiddenLayersDropped = hiddenLayers, FarLodCopiesDropped = new { Meshes = source.FarLodMeshes, Triangles = source.FarLodTriangles }, KeptDonorLandTiles = keptLand.Count, MaterialMappings = report, Tiles = parts.Count, NearTileSizeMetres = tileSize, FarTileSizeMetres = farSize, LodOverrides = lod, Meshes = meshId,
             DrawsByMaterial = draws.OrderByDescending(d => d.Value).ThenBy(d => d.Key, StringComparer.Ordinal).ToDictionary(d => d.Key, d => d.Value), Triangles = triangles, OpaqueDepthTriangles = depthTriangles,
             Materials = materials.Length, UniqueTextures = textureBytes.Count, TextureBytes = textureBytes.Values.Sum(b => (long)b.Length), TextureBytesTrimmed = textureBytesTrimmed, MaxTextureSize = maxTextureSize, LowCopies = lowCopies, ReverseTileIds = reverseTileIds, DonorTerrainRemoved = donorTiles.Length, OmittedCoverageTriangles = omittedCoverage });
     }

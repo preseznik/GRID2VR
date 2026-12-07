@@ -48,6 +48,12 @@ internal static class CutoutShader
     // 5x finer near plane (xr-sim runs 20261112-222352-318 / 223129-906): the fight spans ~10-20
     // steps there. Both layer groups therefore pull 32 steps plus twice the slope.
     internal static readonly (float Factor, float Units) DecalOffset = (-2, -32), CutoutOffset = (-2, -32);
+    // Opaque front layers with the same offset: GoRacer art panels a few centimetres proud of
+    // the opaque surface behind them (event banners on barriers, church windows 3 cm out of the
+    // gable, stone trim on plaster). Outside the 2 cm hidden-layer cut, at 50-200 m these still
+    // fought in VR (iztok4090, visual-08). A copy of the finished shadow-min ground; its passes
+    // write depth with LEQUAL, so the pulled layer wins whatever the draw order.
+    internal const string LayerGroundGroup = "terrain_g2vr_simple_layer";
     static void Offset(XElement pass, (float Factor, float Units) offset)
     {
         // Schema order (EGO SHADERGROUPPASS: ... polyFillType, polyOffset*, colorMask*, stencil*,
@@ -212,6 +218,9 @@ internal static class CutoutShader
         foreach (var (g, program) in new[] { (vc, "g2vr_vc.terrain_simple.cg.fp.4359E7BF"), (ground, ShadowPrefix + "terrain_simple.cg.fp.4359E7BF"), (plainDecal, ShadowPrefix + "decal.cg.decal_ao_fp.6AC11FEB"), (cutout, ShadowPrefix + "decal.cg.decal_ao_fp.6AC11FEB") })
             if (!g.Elements("SHADERGROUPPASS").Any(p => (string?)p.Attribute("fragmentProgram") == "#" + program))
                 throw new InvalidDataException($"{g.Attribute("id")} day colour pass lacks the shadow min program {program}.");
+        var layerGround = new XElement(ground); layerGround.SetAttributeValue("id", LayerGroundGroup);
+        foreach (var pass in layerGround.Elements("SHADERGROUPPASS")) Offset(pass, DecalOffset);
+        ground.AddAfterSelf(layerGround);
         // Layered ground: a copy of the finished vc group (vertex colour + shadow min) whose day
         // passes (1, 67108864) run the layer prologue first. Other passes stay single-layer.
         var layered = new XElement(vc); layered.SetAttributeValue("id", LayeredGroup);
@@ -298,7 +307,7 @@ internal static class CutoutShader
             if (!a.AsSpan().SequenceEqual(b)) throw new InvalidDataException("Added shader program changed in serialization.");
             s.Remove();
         }
-        foreach (var (g, what) in new[] { (ground, "Shadow-min terrain group"), (plainDecal, "Shadow-min decal group"), (layered, "Layered terrain group") })
+        foreach (var (g, what) in new[] { (ground, "Shadow-min terrain group"), (layerGround, "Offset terrain layer group"), (plainDecal, "Shadow-min decal group"), (layered, "Layered terrain group") })
         {
             var s = GroupIn(saved, (string)g.Attribute("id")!);
             if (!XNode.DeepEquals(g, s)) throw new InvalidDataException(what + " changed in serialization.");
@@ -315,6 +324,6 @@ internal static class CutoutShader
         if (Files.Hash(source) != inputs[source]) throw new InvalidDataException("Shaderpack changed while converting.");
         return new { Group, Base = "decal_ao_vc_flat", States = "object_2sidedcov cutout (alpha test, coverage, depth write), decal back-face culling",
             DecalGroup, LayerCutoutGroup, DecalOffset = new { DecalOffset.Factor, DecalOffset.Units }, CutoutOffset = new { CutoutOffset.Factor, CutoutOffset.Units },
-            TerrainGroup, TerrainPasses = patched, GroundGroup, PlainDecalGroup, ShadowMin = shadow, LayeredGroup, LayeredPasses = layeredPasses, FoliageShadowGroup, FoliageShadowVertexBytes = vsCode.Length, Animated = animatedReport, StockUnchanged = true, OriginalHash = inputs[source] };
+            TerrainGroup, TerrainPasses = patched, GroundGroup, LayerGroundGroup, PlainDecalGroup, ShadowMin = shadow, LayeredGroup, LayeredPasses = layeredPasses, FoliageShadowGroup, FoliageShadowVertexBytes = vsCode.Length, Animated = animatedReport, StockUnchanged = true, OriginalHash = inputs[source] };
     }
 }

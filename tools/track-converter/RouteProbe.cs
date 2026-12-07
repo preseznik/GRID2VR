@@ -92,7 +92,9 @@ internal static class RouteProbe
             var (animatedGroups, animated) = definition.Flows.Count > 0 || definition.FloatingFiles.Length > 0 || definition.Spins.Length > 0
                 ? Animation.Mark(source, definition) : ([], null);
             var (tiles, report) = TrackVisuals.Build(source, donor, venueOut, reverseTileIds: reverseTileIds, grassTufts: Environment.GetEnvironmentVariable("G2VR_NO_GRASS_TUFTS") is null, pvs: pvs,
-                maxTextureSize: highQuality ? TrackVisuals.HighQualityTextureSize : TrackVisuals.MaxTextureSize, fullView: definition.FullView);
+                maxTextureSize: highQuality ? TrackVisuals.HighQualityTextureSize : TrackVisuals.MaxTextureSize, fullView: definition.FullView,
+                clipHiddenLayers: definition.Kind == SourceKind.GoRacer ? (HiddenLayerClip.GoRacerGap, GoRacerArt.Yields) : null,
+                frontLayers: definition.Kind == SourceKind.GoRacer ? GoRacerArt.FrontLayer : null);
             var donorVis = File.ReadAllBytes(Path.Combine(donorRoute, "track.vis"));
             object visReport = "all visible";
             byte[] vis;

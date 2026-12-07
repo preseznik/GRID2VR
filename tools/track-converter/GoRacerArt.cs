@@ -42,6 +42,10 @@ internal static class GoRacerArt
     // draw with the same texture share one palette (Group), and palettes are as small as their spread
     // of tints allows (Colours). The texture size of each tinted copy:
     const int TintedSize = 512;
+    // Landmark textures TrinityDot made for this conversion (ProJict, 2026-12-05: iztok found the
+    // landmarks flat in VR), pinned in the source snapshot next to GoRacer's own (AddedTextures):
+    // RGB albedo without height, tile size in metres.
+    static readonly Dictionary<string, float> AddedSets = new(StringComparer.Ordinal) { ["LmPlaster"] = 4, ["LmAshlar"] = 2, ["LmCopper"] = 2, ["LmLeaded"] = 1 };
     // Plain colours and flags share one material: a palette texture, one cell per colour.
     static readonly Slot PlainSlot = new(Look.Plain, Specular: 20);
     static readonly Vector3 DefaultTint = new(.8f, .78f, .72f);
@@ -55,6 +59,12 @@ internal static class GoRacerArt
         bool Cutout = false, bool TwoSided = false, byte Specular = 0, Cell? Atlas = null, Func<Vector3, float, Vector3>? Texel = null, float Target = 0,
         string? Group = null, int Colours = 0);
 
+    // Block massing (Mass* slots) stands in for the facade kit and lies 1-13 mm in front of or behind it:
+    // HiddenLayerClip cuts it wherever another surface lies within the gap either way.
+    internal static bool Yields(Mesh mesh) => mesh.Material.Name.StartsWith("LjubljanaCity_Art_Mass", StringComparison.Ordinal);
+    // Art panels close in front of another art or barrier face draw with a depth offset (TrackVisuals.FrontLayer).
+    internal static bool FrontLayer(Material material) => material.Name.StartsWith("LjubljanaCity_Art_", StringComparison.Ordinal);
+
     static float Sat(float x) => Math.Clamp(x, 0, 1);
     // kit_atlas(): Interior and Shopfront 4 x 2 cells; Signs one column of 16 boards.
     static readonly Cell Interior = (u, v) => { float c = MathF.Min(MathF.Floor(Sat(v) * 8), 7); return new((c % 4 + Sat(u.X)) / 4, (MathF.Floor(c / 4) + Sat(u.Y)) / 2); };
@@ -64,6 +74,9 @@ internal static class GoRacerArt
     static readonly Cell Markers = (u, v) => new((MathF.Min(MathF.Floor(Sat(v) * 4), 3) + Sat(u.X)) / 4, .25f + Sat(u.Y) * .25f);
     static readonly Cell Chevrons = (u, v) => new((MathF.Min(MathF.Floor(Sat(v) * 2), 1) + Sat(u.X)) / 2, .5f + Sat(u.Y) * .25f);
 
+    // Roofs are single-sided in GoRacer too, so from the street an overhanging eave showed its culled
+    // underside as a band of sky between wall and roof (iztok's VR lap, 2026-12-05); here they are
+    // drawn from both sides (about 10,000 triangles more), as is the start gantry's banner.
     // art(), furniture(), event_kit(): GLB slot (minus M_LjubljanaCity_) -> how it is drawn. Specular
     // is the GRID 2 terrain mask (stock: concrete 7-12, tarmac 10-35). Kit slots come before the
     // massing so that, where a facade module lies on its block wall, the wall is the copy dropped
@@ -74,7 +87,7 @@ internal static class GoRacerArt
         ("KitRustic", new(Look.Metric, "Rustic", Tint.Instance, Cavity: .55f, Specular: 8, Target: WallTarget, Colours: 4)),
         ("KitTrim", new(Look.Metric, "Limestone", Tint.Instance, .3f, Cavity: .55f, Specular: 10, Target: TrimTarget, Group: "Limestone", Colours: 6)),
         ("KitGranite", new(Look.Metric, "Granite", Cavity: .55f, Specular: 10)),
-        ("KitRoofTiles", new(Look.Metric, "RoofTiles", Cavity: .55f, Specular: 6)),
+        ("KitRoofTiles", new(Look.Metric, "RoofTiles", Cavity: .55f, Specular: 6, TwoSided: true)),
         ("KitWood", new(Look.Metric, "Wood", Tint.Wood, Cavity: .6f, Specular: 10)),
         ("KitSpandrel", new(Look.Metric, "Plaster", Tint.Spandrel, Cavity: .55f, Specular: 8)),
         ("KitSteel", new(Look.Plain, Colour: new(.05f, .052f, .055f), Specular: 30)),
@@ -87,12 +100,21 @@ internal static class GoRacerArt
         ("KitNeon", new(Look.Direct, "Neon_BA", Colour: new(.4f), Cutout: true)),
         ("MassWall", new(Look.Direct, "FarFacade_BA", Tint.Facade, Specular: 8, Colours: 4)),
         ("MassGable", new(Look.Metric, "Plaster", Tint.Vertex, Specular: 8, Target: WallTarget, Group: "Plaster")),
-        ("MassTiles", new(Look.Metric, "RoofTiles", Specular: 6)),
-        ("MassZinc", new(Look.Metric, "Zinc", Specular: 20)),
-        ("MassFlat", new(Look.Metric, "Asphalt", Colour: new(1.9f, 1.85f, 1.8f), Specular: 10)),
-        ("LmStone", new(Look.Metric, "Limestone", Tint.Vertex, .85f, Specular: 10, Target: TrimTarget, Group: "Limestone")),
-        ("LmCopper", new(Look.Metric, "Copper", Specular: 20)),
+        ("MassTiles", new(Look.Metric, "RoofTiles", Specular: 6, TwoSided: true)),
+        ("MassZinc", new(Look.Metric, "Zinc", Specular: 20, TwoSided: true)),
+        ("MassFlat", new(Look.Metric, "Asphalt", Colour: new(1.9f, 1.85f, 1.8f), Specular: 10, TwoSided: true)),
+        // Landmark plaster walls (MassGable in the SM_LjubljanaCity_Lm* GLBs), stone, copper and church
+        // windows (LmGlass arched windows) take TrinityDot's textures (AddedSets).
+        ("LmGable", new(Look.Metric, "LmPlaster", Tint.Vertex, Specular: 8, Target: WallTarget, Colours: 6)),
+        // The modelled churches (LandmarkModels): walls in their own colour (Franciscan pink, cathedral
+        // ochre), white pilasters and mouldings, granite plinths and steps.
+        ("LmRender", new(Look.Metric, "LmPlaster", Tint.Vertex, Colour: new(1.25f), Specular: 8, Colours: 2)),
+        ("LmTrim", new(Look.Metric, "LmPlaster", Colour: new(1.15f, 1.13f, 1.08f), Specular: 10)),
+        ("LmSteps", new(Look.Metric, "Granite", Colour: new(.8f), Specular: 10)),
+        ("LmStone", new(Look.Metric, "LmAshlar", Tint.Vertex, .85f, Specular: 10, Target: TrimTarget, Colours: 4)),
+        ("LmCopper", new(Look.Metric, "LmCopper", Specular: 20, TwoSided: true)),
         ("LmGlass", new(Look.Plain, Colour: new(.035f, .045f, .055f), Specular: 40)),
+        ("LmLeaded", new(Look.Metric, "LmLeaded", Specular: 40)),
         ("LmDark", new(Look.Metric, "Granite", Colour: new(.32f, .31f, .3f), Specular: 10)),
         ("LmFlag", new(Look.Palette, TwoSided: true)),
         ("LmAshlar", new(Look.Metric, "Ashlar", Tint.Vertex, .55f, Specular: 10, Colours: 3)),
@@ -110,7 +132,7 @@ internal static class GoRacerArt
         ("FurnRoadSignBack", new(Look.Direct, "RoadSigns_BA", Cutout: true, Atlas: RoadSigns, Texel: (_, _) => new(.32f, .33f, .34f))),
         ("FurnMarker", new(Look.Direct, "RaceBoards_BA", Specular: 10, Atlas: Markers)),
         ("FurnChevron", new(Look.Direct, "RaceBoards_BA", Specular: 10, Atlas: Chevrons)),
-        ("FurnBanner", new(Look.Direct, "RaceBoards_BA", Specular: 10)),
+        ("FurnBanner", new(Look.Direct, "RaceBoards_BA", Specular: 10, TwoSided: true)),
         ("FurnFence", new(Look.Fence, Cutout: true, TwoSided: true)),
         ("EvPrint", new(Look.Direct, "EventKit_BA", Specular: 10)),
         ("EvFlag", new(Look.Direct, "EventKit_BA", TwoSided: true)),
@@ -134,6 +156,8 @@ internal static class GoRacerArt
     internal static (List<GoRacerVisuals.Surface> Surfaces, object Report) Read(Context context)
     {
         var (input, track, metres, png, store) = context;
+        metres = new(metres, StringComparer.Ordinal);
+        foreach (var (set, size) in AddedSets) metres.Add(set, size);
         using var art = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(input($"Content/TrackData/{track}.art.json")));
         // The driving line (centre waypoints) in the GLB plane, hashed in 20 m cells.
         using var trackJson = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(input($"Content/TrackData/{track}.track.json")));
@@ -154,6 +178,8 @@ internal static class GoRacerArt
         }
 
         // GLB meshes, read once each.
+        int archedWindows = 0;
+        var landmarks = new SortedDictionary<string, object>(StringComparer.Ordinal);
         var meshes = new Dictionary<string, Primitive[]?>(StringComparer.Ordinal);
         Primitive[]? Load(string name)
         {
@@ -180,6 +206,40 @@ internal static class GoRacerArt
                     list.Add(new(material[Prefix.Length..], positions, normals, uv, colours, primitive.GetTriangleIndices().SelectMany(t => new[] { t.A, t.B, t.C }).ToArray()));
                 }
             }
+            // The two churches: the stand-in's triangles inside the site give way to the model.
+            foreach (var site in LandmarkModels.Sites.Where(s => s.Tile == name))
+            {
+                int removed = 0;
+                for (int i = list.Count - 1; i >= 0; i--)
+                {
+                    var p = list[i]; var keep = new List<int>();
+                    for (int t = 0; t < p.Indices.Length / 3; t++)
+                    {
+                        var centre = (p.P[p.Indices[3 * t]] + p.P[p.Indices[3 * t + 1]] + p.P[p.Indices[3 * t + 2]]) / 3;
+                        if (LandmarkModels.Clears(site, centre)) removed++; else keep.Add(t);
+                    }
+                    if (keep.Count == p.Indices.Length / 3) continue;
+                    list.RemoveAt(i);
+                    if (keep.Count > 0) list.Insert(i, Subset(p, keep));
+                }
+                var parts = LandmarkModels.Build(site);
+                foreach (var part in parts) list.Add(new(part.Slot, part.P, part.N, part.UV, part.C, part.Indices));
+                landmarks[site.Name] = new { Tile = name, StandInTriangles = removed, Triangles = parts.Sum(p => p.Indices.Length / 3) };
+            }
+            // Landmarks: their plaster walls take the landmark plaster, not the block massing's.
+            if (name.StartsWith("SM_LjubljanaCity_Lm", StringComparison.Ordinal))
+                for (int i = 0; i < list.Count; i++) if (list[i].Slot == "MassGable") list[i] = list[i] with { Slot = "LmGable" };
+            // Church windows take leaded glass; other LmGlass (hotel and tower glazing, bridge and race
+            // glass) stays plain.
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (list[i].Slot == "LmGlass" && ArchedWindows(list[i]) is { Count: > 0 } arched)
+                {
+                    var glass = list[i]; var rest = Enumerable.Range(0, glass.Indices.Length / 3).Where(t => !arched.Contains(t)).ToList();
+                    list.RemoveAt(i);
+                    if (rest.Count > 0) list.Insert(i, Subset(glass, rest));
+                    list.Add(Subset(glass, [.. arched.Order()]) with { Slot = "LmLeaded" });
+                    archedWindows += arched.Count / 10;
+                }
             return meshes[name] = [.. list];
         }
 
@@ -311,7 +371,7 @@ internal static class GoRacerArt
             if (slot.Tint == Tint.Leaves) colour *= 1.2f;
             if (slot.Look == Look.Fence) return ChainLink(new Vector3(.5f, .51f, .52f) * artLinear);
             var facade = slot.Tint == Tint.Facade ? Linearise(palettes[slotName][variant]) * 1.08f : (Vector3?)null;
-            var source = Base(slot.Set.EndsWith("_BA", StringComparison.Ordinal) || slot.Set.EndsWith("_BH", StringComparison.Ordinal) ? slot.Set : slot.Set + "_BH",
+            var source = Base(slot.Set.EndsWith("_BA", StringComparison.Ordinal) || slot.Set.EndsWith("_BH", StringComparison.Ordinal) || AddedSets.ContainsKey(slot.Set) ? slot.Set : slot.Set + "_BH",
                 variant >= 0 && slot.Tint is not (Tint.Wood or Tint.Spandrel or Tint.Leaves) ? TintedSize : 0);
             colour *= TargetScale(slotName, slot, source, colour);
             var image = source.Clone();
@@ -406,8 +466,39 @@ internal static class GoRacerArt
             Families = families.ToDictionary(f => f.Key, f => new { Lod0 = f.Value[0], Lod1 = f.Value[1], Lod2 = f.Value[2], Culled = f.Value[3] }),
             Skipped = skipped.ToDictionary(s => s.Key, s => new { s.Value.Instances, s.Value.Reason }),
             TintPalettes = palettes.ToDictionary(p => p.Key, p => new { Colours = p.Value.Length, MaxErrorSrgb = Math.Round(tintError.GetValueOrDefault(p.Key), 1) }),
+            Landmarks = landmarks,
+            AddedTextures = new { Sets = AddedSets, ArchedWindows = archedWindows, Rule = "LmGlass pieces of 10 triangles, 8 of them about one point (Frame.arched_windows: a quad and the arch fan)" },
             TrianglesByMaterial = triangles,
         });
+    }
+
+    // Frame.arched_windows: each window is a quad and an 8-triangle fan about its spring point, so a
+    // connected piece of 10 triangles with a corner shared by 8 of them. The piece's triangles.
+    static HashSet<int> ArchedWindows(Primitive glass)
+    {
+        int count = glass.Indices.Length / 3;
+        var key = glass.P.Select(p => (MathF.Round(p.X * 1000), MathF.Round(p.Y * 1000), MathF.Round(p.Z * 1000))).ToArray();
+        var parent = Enumerable.Range(0, count).ToArray();
+        int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
+        var owner = new Dictionary<(float, float, float), int>();
+        for (int t = 0; t < count; t++)
+            for (int k = 0; k < 3; k++)
+                if (owner.TryGetValue(key[glass.Indices[3 * t + k]], out var other)) parent[Find(t)] = Find(other); else owner[key[glass.Indices[3 * t + k]]] = t;
+        var arched = new HashSet<int>();
+        foreach (var piece in Enumerable.Range(0, count).GroupBy(Find).Where(g => g.Count() == 10))
+            if (piece.SelectMany(t => Enumerable.Range(0, 3).Select(k => key[glass.Indices[3 * t + k]]).Distinct()).GroupBy(v => v).Max(g => g.Count()) >= 8)
+                arched.UnionWith(piece);
+        return arched;
+    }
+
+    // The given triangles of a primitive with only the vertices they use.
+    static Primitive Subset(Primitive p, List<int> triangles)
+    {
+        var map = new Dictionary<int, int>(); var indices = new int[triangles.Count * 3];
+        for (int i = 0; i < triangles.Count; i++)
+            for (int k = 0; k < 3; k++) { int v = p.Indices[3 * triangles[i] + k]; if (!map.TryGetValue(v, out var n)) map[v] = n = map.Count; indices[3 * i + k] = n; }
+        var used = map.OrderBy(m => m.Value).Select(m => m.Key).ToArray();
+        return p with { P = [.. used.Select(v => p.P[v])], N = [.. used.Select(v => p.N[v])], UV = p.UV is { } uv ? [.. used.Select(v => uv[v])] : null, C = p.C is { } c ? [.. used.Select(v => c[v])] : null, Indices = indices };
     }
 
     // A vertex-coloured triangle's colour: the mean of its corners.

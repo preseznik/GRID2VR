@@ -168,6 +168,64 @@ internal static class SunShadow
             }
         }
 
+        // Build-order triangles whose bounds overlap the box, and a triangle's corners.
+        internal void Overlapping(Vector3 min, Vector3 max, List<int> found)
+        {
+            found.Clear();
+            Span<int> stack = stackalloc int[96]; int sp = 0; stack[sp++] = 0;
+            while (sp > 0)
+            {
+                var node = nodes[stack[--sp]];
+                if (node.Max.X < min.X || node.Min.X > max.X || node.Max.Y < min.Y || node.Min.Y > max.Y || node.Max.Z < min.Z || node.Min.Z > max.Z) continue;
+                if (node.Left < 0)
+                {
+                    for (int i = node.Start; i < node.Start + node.Count; i++)
+                    {
+                        int tri = order[i]; Vector3 p = a[tri], q = p + e1[tri], r = p + e2[tri];
+                        var lo = Vector3.Min(p, Vector3.Min(q, r)); var hi = Vector3.Max(p, Vector3.Max(q, r));
+                        if (hi.X >= min.X && lo.X <= max.X && hi.Y >= min.Y && lo.Y <= max.Y && hi.Z >= min.Z && lo.Z <= max.Z) found.Add(tri);
+                    }
+                    continue;
+                }
+                if (sp + 2 > stack.Length) throw new InvalidOperationException("Bounding volume hierarchy too deep.");
+                stack[sp++] = node.Left; stack[sp++] = node.Right;
+            }
+        }
+        internal (Vector3 A, Vector3 B, Vector3 C) Corners(int tri) => (a[tri], a[tri] + e1[tri], a[tri] + e2[tri]);
+        internal int MeshOf(int tri) => meshOf[tri];
+
+        // Diagnostics (ViewAudit): the hits up to the nearest front face (geometric normal
+        // e1 x e2 times frontSign against the ray) plus window beyond it, nearest first.
+        internal void FrontHits(Vector3 origin, Vector3 dir, float maxT, float window, float frontSign, List<(int Mesh, int Triangle, float T, Vector3 Normal, bool Front)> hits)
+        {
+            hits.Clear(); var inv = new Vector3(1 / dir.X, 1 / dir.Y, 1 / dir.Z); float limit = maxT;
+            Span<int> stack = stackalloc int[96]; int sp = 0; stack[sp++] = 0;
+            while (sp > 0)
+            {
+                var node = nodes[stack[--sp]];
+                if (!HitBox(node.Min, node.Max, origin, inv, limit)) continue;
+                if (node.Left < 0)
+                {
+                    for (int i = node.Start; i < node.Start + node.Count; i++)
+                    {
+                        int tri = order[i]; var p = Vector3.Cross(dir, e2[tri]); float det = Vector3.Dot(e1[tri], p);
+                        if (MathF.Abs(det) < 1e-9f) continue;
+                        float inv2 = 1 / det; var s0 = origin - a[tri]; float u = Vector3.Dot(s0, p) * inv2; if (u < 0 || u > 1) continue;
+                        var q = Vector3.Cross(s0, e1[tri]); float v = Vector3.Dot(dir, q) * inv2; if (v < 0 || u + v > 1) continue;
+                        float t = Vector3.Dot(e2[tri], q) * inv2; if (t < 1e-4f || t > limit) continue;
+                        var normal = Vector3.Normalize(Vector3.Cross(e1[tri], e2[tri])) * frontSign; bool front = Vector3.Dot(normal, dir) < 0;
+                        hits.Add((meshOf[tri], tri, t, normal, front));
+                        if (front) limit = MathF.Min(limit, t + window);
+                    }
+                    continue;
+                }
+                if (sp + 2 > stack.Length) break;
+                stack[sp++] = node.Left; stack[sp++] = node.Right;
+            }
+            hits.RemoveAll(h => h.T > limit);
+            hits.Sort((x, y) => x.T.CompareTo(y.T));
+        }
+
         static bool HitBox(Vector3 min, Vector3 max, Vector3 o, Vector3 inv, float maxT)
         {
             var t0 = (min - o) * inv; var t1 = (max - o) * inv;
