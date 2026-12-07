@@ -3,10 +3,10 @@
   "packs": [
     {
       "id": "ljubljana_city",
-      "version": "0.1.0-preview.1",
-      "zipBytes": 98561673,
-      "zipSha256": "b5b727ee14c9775459859619cee0b7a9a66d2f83c8837993f5c0c8fc3a767262",
-      "manifestSha256": "e1fa9b7519ebf885fe546b65ee05c6f182a7114ea33caa523fc55a307ff4ee97"
+      "version": "0.1.0-preview.5",
+      "zipBytes": 123009896,
+      "zipSha256": "4df166749d769b455047323255dd43a909d75f9cb1c1dbcd1c00001344b94bd6",
+      "manifestSha256": "5dd9bfac27e8e784d5320dd8ac8741482511a23c8444550d86e58ba6ba508dc7"
     }
   ]
 }

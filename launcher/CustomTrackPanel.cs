@@ -200,9 +200,9 @@ internal sealed class CustomTrackPanel : VerticalStack
                    : download is not null ? $". Track pack {download.Version} is on GRID2VR's releases: install it to update ({DownloadSize(download)} download)."
                    : ". This track pack differs from the installed one: install it to update.")
                 : value?.SourceFolder is { } packPath
-                    ? $"Install this track from its track pack (about 1 minute, about 500 MB). It copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. Found: {packPath}. Installed tracks work offline."
+                    ? $"Install this track from its track pack (about 1 minute, about 550 MB). It copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. Found: {packPath}. Installed tracks work offline."
                     : download is not null
-                    ? $"Install downloads this track's pack ({DownloadSize(download)}) from GRID2VR's releases, then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 500 MB. Installed tracks work offline."
+                    ? $"Install downloads this track's pack ({DownloadSize(download)}) from GRID2VR's releases, then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 550 MB. Installed tracks work offline."
                     : $"Install this track from its track pack: choose the pack's .zip file, or the folder with its {CustomTracks.PackManifestName}. GRID 2 itself is not changed."
             : installed is not null
             ? $"Built {installed.Built:g} · {(installed.HighQuality ? "High quality assets" : "Standard quality")} · {installed.Bytes / (1024.0 * 1024):N0} MB" + (value?.SourceFolder is { } from ? " · from " + from : "") +
@@ -255,9 +255,9 @@ internal sealed class CustomTrackPanel : VerticalStack
         string quality = hq ? "\n\nHigh quality assets: source texture resolutions. Uses more disk space, GPU memory and game memory, especially in VR."
             : "\n\nStandard quality.";
         var question = download is not null
-            ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label}?\n\nGRID2VR downloads its track pack {download.Version} ({DownloadSize(download)}) from GRID2VR's releases, then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 500 MB. Keep GRID 2 closed until it finishes."
+            ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label}?\n\nGRID2VR downloads its track pack {download.Version} ({DownloadSize(download)}) from GRID2VR's releases, then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 550 MB. Keep GRID 2 closed until it finishes."
             : pack
-            ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label} from its track pack?\n\n{value.SourceFolder}\n\nIt copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 1 minute and 500 MB. Keep GRID 2 closed until it finishes."
+            ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label} from its track pack?\n\n{value.SourceFolder}\n\nIt copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 1 minute and 550 MB. Keep GRID 2 closed until it finishes."
             : $"{(rebuild ? "Rebuild" : "Build and install")} {source.Label} from your {source.SourceName} files?{also}{quality}\n\n{value.SourceFolder}\n\nAbout 2 minutes and {(hq ? "1 GB" : "500 MB")}. Keep GRID 2 closed until it finishes.";
         if (MessageBox.Show(this, question + (rebuild ? " The installed copy is replaced only after the new one is complete." : ""),
                 (pack ? (rebuild ? "Reinstall " : "Install ") : rebuild ? "Rebuild " : "Build ") + source.Label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
