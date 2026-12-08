@@ -21,21 +21,25 @@ internal static class TrackPackTests
         static void Write(string path, byte[] bytes) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, bytes); }
         static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
-        // The player's game: a donor venue file and a language file (the executable is not a base).
-        byte[] venue = Bytes(8192), language = Bytes(4096);
-        string gameVenue = Path.Combine(game, "tracks", "locations", "circuits", "brands_hatch", "venue.bin"), gameLanguage = Path.Combine(game, "language", "language_eng.lng");
-        Write(Path.Combine(game, "grid2_avx.exe"), Bytes(64)); Write(gameVenue, venue); Write(gameLanguage, language);
+        // The player's game: a donor venue file and two language files (the executable is not a base).
+        // The languages share a block, and one shares a block with the venue file.
+        byte[] venue = Bytes(8192), language = [.. Bytes(3000), .. venue[5000..5100], .. Bytes(996)], french = [.. language[..1000], .. Bytes(3000)];
+        string gameVenue = Path.Combine(game, "tracks", "locations", "circuits", "brands_hatch", "venue.bin"), gameLanguage = Path.Combine(game, "language", "language_eng.lng"),
+            gameFrench = Path.Combine(game, "language", "language_fre.lng");
+        Write(Path.Combine(game, "grid2_avx.exe"), Bytes(64)); Write(gameVenue, venue); Write(gameLanguage, language); Write(gameFrench, french);
 
-        // A conversion: an unmodified copy, an edited copy and a file entirely our own.
+        // A conversion: an unmodified copy, edited copies and a file entirely our own. The track
+        // file holds bytes that are in a language file too, but must come from the venue file.
         string location = Path.Combine(converted, "overlay", "tracks", "locations", "circuits", "g2vr_test");
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(converted).FullName, "custom-track.json"),
             "{\"schema\":1,\"tracks\":[{\"id\":\"circuits/g2vr_test/route_0\",\"label\":\"Test\"}],\"source\":\"test\",\"kind\":\"route-probe\",\"quality\":\"standard\"}");
         Write(Path.Combine(location, "venue.bin"), venue);
         Write(Path.Combine(converted, "overlay", "language", "language_eng.lng"), [.. language[..2000], .. Bytes(40), .. language[2040..], .. Bytes(30)]);
-        Write(Path.Combine(location, "route_0", "track.jpk"), Bytes(5000));
+        Write(Path.Combine(converted, "overlay", "language", "language_fre.lng"), [.. french[..900], .. Bytes(20), .. french[900..], .. Bytes(30)]);
+        Write(Path.Combine(location, "route_0", "track.jpk"), [.. Bytes(2000), .. venue[5000..5100], .. Bytes(2900)]);
         File.WriteAllText(Path.Combine(converted, "inputs.json"), JsonSerializer.Serialize(new Dictionary<string, string>
         {
-            [Path.Combine(game, "grid2_avx.exe")] = Hash(Path.Combine(game, "grid2_avx.exe")), [gameVenue] = Hash(gameVenue), [gameLanguage] = Hash(gameLanguage),
+            [Path.Combine(game, "grid2_avx.exe")] = Hash(Path.Combine(game, "grid2_avx.exe")), [gameVenue] = Hash(gameVenue), [gameLanguage] = Hash(gameLanguage), [gameFrench] = Hash(gameFrench),
         }));
 
         string error = "";
@@ -56,13 +60,14 @@ internal static class TrackPackTests
         using (var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(pack, "track-pack.json"))))
         {
             var from = manifest.RootElement.GetProperty("Files").EnumerateArray().ToDictionary(f => f.GetProperty("Path").GetString()!, f => f.GetProperty("From").GetString());
-            Check(from.Count == 4 && from["custom-track.json"] == "pack" && from["overlay/tracks/locations/circuits/g2vr_test/venue.bin"] == "game" &&
-                  from["overlay/language/language_eng.lng"] == "patch" && from["overlay/tracks/locations/circuits/g2vr_test/route_0/track.jpk"] == "pack", "file sources");
-            Check(manifest.RootElement.GetProperty("Game").GetArrayLength() == 2, "the executable is not a pack dependency");
+            Check(from.Count == 5 && from["custom-track.json"] == "pack" && from["overlay/tracks/locations/circuits/g2vr_test/venue.bin"] == "game" &&
+                  from["overlay/language/language_eng.lng"] == "patch" && from["overlay/language/language_fre.lng"] == "patch" &&
+                  from["overlay/tracks/locations/circuits/g2vr_test/route_0/track.jpk"] == "patch", "file sources");
+            Check(manifest.RootElement.GetProperty("Game").GetArrayLength() == 3, "the executable is not a pack dependency");
         }
         // No 16-byte run of a game file is anywhere in the pack.
         var windows = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var bytes in new[] { venue, language }) for (int i = 0; i + 16 <= bytes.Length; i++) windows.Add(Convert.ToHexString(bytes, i, 16));
+        foreach (var bytes in new[] { venue, language, french }) for (int i = 0; i + 16 <= bytes.Length; i++) windows.Add(Convert.ToHexString(bytes, i, 16));
         foreach (var file in Tree(pack))
         {
             var bytes = File.ReadAllBytes(Path.Combine(pack, file));
@@ -74,10 +79,21 @@ internal static class TrackPackTests
         var expected = Tree(converted).Where(f => f != "inputs.json").ToArray();
         Check(Tree(installed).SequenceEqual(expected) && expected.All(f => Hash(Path.Combine(installed, f)) == Hash(Path.Combine(converted, f))), "installed files equal the conversion");
 
-        // A player's game file that differs from the pack's version.
+        // A player's game without one language and with another changed: only those two titles are skipped.
+        string languages = Path.Combine(root, "game-languages"); Copy(game, languages);
+        File.Delete(Path.Combine(languages, "language", "language_fre.lng"));
+        var edited = File.ReadAllBytes(Path.Combine(languages, "language", "language_eng.lng")); edited[100] ^= 1; File.WriteAllBytes(Path.Combine(languages, "language", "language_eng.lng"), edited);
+        string partial = Path.Combine(root, "installed-languages");
+        Check(Cli("install-pack", pack, languages, partial) == 0, "missing and changed language files are skipped: " + error);
+        var withoutLanguages = expected.Where(f => !f.StartsWith(Path.Combine("overlay", "language"), StringComparison.Ordinal)).ToArray();
+        Check(withoutLanguages.Length == expected.Length - 2 && Tree(partial).SequenceEqual(withoutLanguages) &&
+              withoutLanguages.All(f => Hash(Path.Combine(partial, f)) == Hash(Path.Combine(converted, f))), "only the language overlays are skipped");
+        // Any other game file that differs from the pack's version, or is missing, is refused.
         string changed = Path.Combine(root, "game-changed"); Copy(game, changed);
-        var edited = File.ReadAllBytes(Path.Combine(changed, "language", "language_eng.lng")); edited[100] ^= 1; File.WriteAllBytes(Path.Combine(changed, "language", "language_eng.lng"), edited);
+        var venueEdited = File.ReadAllBytes(Path.Combine(changed, Path.GetRelativePath(game, gameVenue))); venueEdited[100] ^= 1; File.WriteAllBytes(Path.Combine(changed, Path.GetRelativePath(game, gameVenue)), venueEdited);
         Check(Cli("install-pack", pack, changed, Path.Combine(root, "installed-changed")) == 1 && error.Contains("differs from the version this track was made for"), "a changed game file is refused: " + error);
+        File.Delete(Path.Combine(changed, Path.GetRelativePath(game, gameVenue)));
+        Check(Cli("install-pack", pack, changed, Path.Combine(root, "installed-missing")) == 1 && error.Contains("Your GRID 2 is missing tracks/locations/circuits/brands_hatch/venue.bin"), "a missing game file is refused: " + error);
         // A damaged patch.
         string damaged = Path.Combine(root, "pack-damaged"); Copy(pack, damaged);
         var patch = Path.Combine(damaged, "patches", "overlay", "language", "language_eng.lng.g2vrpatch");

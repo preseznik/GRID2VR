@@ -6,6 +6,10 @@
 //   patch: a game file with our edits, rebuilt from ranges of the player's own game
 //          files and our bytes.
 // Installing only copies, patches and checks SHA-256 hashes; nothing in a pack runs.
+// Language files are optional: a player's GRID 2 may lack some of them (or carry its own
+// translation). Each language overlay is made only from that same language file, and no other
+// file copies from a language file, so installing skips just the title of a language the
+// player's game lacks or has changed.
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -44,6 +48,15 @@ internal static partial class TrackPack
     [GeneratedRegex("^circuits/g2vr_[a-z0-9_]{1,40}/route_[0-9]$")] private static partial Regex TrackIdPattern();
     [GeneratedRegex("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$")] private static partial Regex SegmentPattern();
     [GeneratedRegex("^[0-9A-F]{64}$")] private static partial Regex HashPattern();
+    [GeneratedRegex("^language/language_[a-z]+\\.lng$")] private static partial Regex LanguagePattern();
+    const string OverlayPrefix = "overlay/";
+
+    // A game language file (optional), and the language file an overlay output is made from, if it is one.
+    internal static bool OptionalGame(string gamePath) => LanguagePattern().IsMatch(gamePath);
+    internal static string? OwnLanguage(string path) =>
+        path.StartsWith(OverlayPrefix, StringComparison.Ordinal) && LanguagePattern().IsMatch(path[OverlayPrefix.Length..]) ? path[OverlayPrefix.Length..] : null;
+    // The game files an output may come from: its own language file for a language overlay; otherwise every non-language file.
+    static bool MayUse(string output, string gamePath) => OwnLanguage(output) is { } own ? gamePath == own : !OptionalGame(gamePath);
 
     // pack-track: a converted pack and the game it was converted against → a track pack.
     internal static void Build(string converted, string gameRoot, string id, string output)
@@ -67,10 +80,12 @@ internal static partial class TrackPack
             if (!string.Equals(sha, hash, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Game file changed since the conversion: " + relative);
             game.Add(new(relative!, bytes.Length, sha)); data.Add(bytes);
         }
-        var byHash = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < game.Count; i++) byHash.TryAdd(game[i].Sha256, i);
         Console.WriteLine($"Game files: {game.Count}, {data.Sum(d => (long)d.Length) / 1048576.0:N1} MB.");
-        BlockIndex? index = new(data, Block, CommonBlock);
+        // One index of the non-language files; each language overlay gets one of its own language file.
+        byte[][] Only(Func<int, bool> keep) => [.. data.Select((d, i) => keep(i) ? d : [])];
+        BlockIndex? index = new(Only(i => !OptionalGame(game[i].Path)), Block, CommonBlock);
+        BlockIndex IndexFor(string path) =>
+            OwnLanguage(path) is { } own ? new(Only(i => game[i].Path == own), Block, CommonBlock) : index!;
 
         var files = new List<PackFile>(); var report = new List<object>();
         var paths = Directory.EnumerateFiles(converted, "*", SearchOption.AllDirectories)
@@ -83,14 +98,15 @@ internal static partial class TrackPack
             CheckPath(path);
             var bytes = File.ReadAllBytes(Files.Inside(converted, path));
             var sha = Convert.ToHexString(SHA256.HashData(bytes));
-            if (byHash.TryGetValue(sha, out var same) && game[same].Bytes == bytes.Length)
+            int same = game.FindIndex(g => g.Sha256 == sha && g.Bytes == bytes.Length && MayUse(path, g.Path));
+            if (same >= 0)
             {
                 files.Add(new(path, bytes.Length, sha, "game", Game: same));
                 report.Add(new { Path = path, From = "game", Bytes = bytes.Length, Game = game[same].Path });
             }
             else
             {
-                var ops = Diff(bytes, index!);
+                var ops = Diff(bytes, IndexFor(path));
                 long copied = ops.Sum(o => (long)o.CopyLength), literal = bytes.Length - copied;
                 if (copied == 0)
                 {
@@ -164,11 +180,28 @@ internal static partial class TrackPack
         pack = Path.GetFullPath(pack); gameRoot = Path.GetFullPath(gameRoot);
         Files.NoLinks(pack);
         var manifest = Load(pack);
-        var gamePaths = GamePaths(manifest, gameRoot, progress);
+        var (gamePaths, unusable) = GamePaths(manifest, gameRoot, progress);
         Files.NewOutput(output, pack, gameRoot);
         int done = 0;
         foreach (var file in manifest.Files)
         {
+            string? patch = null;
+            var sources = new HashSet<int>();
+            if (file.From == "game") sources.Add(file.Game!.Value);
+            else if (file.From == "patch")
+            {
+                patch = Files.Inside(pack, "patches/" + file.Path + PatchSuffix);
+                if (!File.Exists(patch) || new FileInfo(patch).Length != file.PatchBytes || Files.Hash(patch) != file.PatchSha256) throw Damaged(file.Path);
+                Literals(patch, manifest.Game, file.Bytes, sources);
+            }
+            // A language overlay made from a language file the player's game lacks or has changed is
+            // skipped (that language keeps GRID 2's own title); any other file needs every game file it uses.
+            if (sources.Order().FirstOrDefault(g => unusable[g] is not null, -1) is var missing and >= 0)
+            {
+                if (OwnLanguage(file.Path) is null) throw unusable[missing]!;
+                progress?.Invoke($"Installed {++done}/{manifest.Files.Length}: {file.Path} (skipped: {manifest.Game[missing].Path} is missing or changed in your GRID 2)");
+                continue;
+            }
             var target = Files.Inside(output, file.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             switch (file.From)
@@ -182,9 +215,7 @@ internal static partial class TrackPack
                     File.Copy(source, target);
                     break;
                 default:
-                    var patch = Files.Inside(pack, "patches/" + file.Path + PatchSuffix);
-                    if (!File.Exists(patch) || new FileInfo(patch).Length != file.PatchBytes || Files.Hash(patch) != file.PatchSha256) throw Damaged(file.Path);
-                    ApplyPatch(patch, manifest.Game, gamePaths, target, file.Bytes);
+                    ApplyPatch(patch!, manifest.Game, gamePaths, target, file.Bytes);
                     break;
             }
             if (new FileInfo(target).Length != file.Bytes || Files.Hash(target) != file.Sha256) throw Damaged(file.Path);
@@ -194,20 +225,25 @@ internal static partial class TrackPack
 
     static InvalidDataException Damaged(string path) => new("This track pack is damaged (" + path + "). Download it again.");
 
-    // The player's game files, exactly the versions the pack was made from.
-    static string[] GamePaths(Manifest manifest, string gameRoot, Action<string>? progress)
+    // The player's game files, exactly the versions the pack was made from. A missing or changed
+    // language file is not fatal here (Unusable holds why); any other one is.
+    static (string[] Paths, InvalidDataException?[] Unusable) GamePaths(Manifest manifest, string gameRoot, Action<string>? progress)
     {
         var paths = new string[manifest.Game.Length];
+        var unusable = new InvalidDataException?[paths.Length];
         for (int i = 0; i < paths.Length; i++)
         {
             var game = manifest.Game[i];
             paths[i] = Files.Inside(gameRoot, game.Path);
-            if (!File.Exists(paths[i])) throw new InvalidDataException($"Your GRID 2 is missing {game.Path}. Verify the game's files in Steam.");
-            if (new FileInfo(paths[i]).Length != game.Bytes || Files.Hash(paths[i]) != game.Sha256)
-                throw new InvalidDataException($"Your GRID 2 file {game.Path} differs from the version this track was made for. Verify the game's files in Steam; modded game files are not supported.");
-            progress?.Invoke($"Checked game file {i + 1}/{paths.Length}: {game.Path}");
+            InvalidDataException? problem = null;
+            if (!File.Exists(paths[i])) problem = new($"Your GRID 2 is missing {game.Path}. Verify the game's files in Steam.");
+            else if (new FileInfo(paths[i]).Length != game.Bytes || Files.Hash(paths[i]) != game.Sha256)
+                problem = new($"Your GRID 2 file {game.Path} differs from the version this track was made for. Verify the game's files in Steam; modded game files are not supported.");
+            if (problem is not null && !OptionalGame(game.Path)) throw problem;
+            unusable[i] = problem;
+            progress?.Invoke($"Checked game file {i + 1}/{paths.Length}: {game.Path}" + (problem is null ? "" : File.Exists(paths[i]) ? " (changed, not used)" : " (not installed)"));
         }
-        return paths;
+        return (paths, unusable);
     }
 
     internal static Manifest Load(string pack)
@@ -294,8 +330,9 @@ internal static partial class TrackPack
         output.Write(EndOp);
     }
 
-    // Literal runs of a patch: (start in the patch file, length). Validates the whole stream.
-    static List<(long Start, long Length)> Literals(string patch, IReadOnlyList<GameFile> game, long bytes)
+    // Literal runs of a patch: (start in the patch file, length), and into sources the game files
+    // it copies from. Validates the whole stream.
+    static List<(long Start, long Length)> Literals(string patch, IReadOnlyList<GameFile> game, long bytes, HashSet<int>? sources = null)
     {
         var literals = new List<(long, long)>();
         using var input = new BinaryReader(File.OpenRead(patch));
@@ -316,6 +353,7 @@ internal static partial class TrackPack
             {
                 int file = input.Read7BitEncodedInt(); long offset = input.Read7BitEncodedInt64(), length = input.Read7BitEncodedInt64();
                 if (file < 0 || file >= game.Count || offset < 0 || length <= 0 || offset + length > game[file].Bytes || (written += length) > bytes) throw new InvalidDataException("Bad patch copy: " + patch);
+                sources?.Add(file);
             }
             else throw new InvalidDataException("Bad patch operation: " + patch);
         }
@@ -383,23 +421,29 @@ internal static partial class TrackPack
             if (hashes.Contains(Convert.ToHexString(SHA256.HashData(bytes)))) throw new InvalidDataException("Track pack ships a game file: " + path);
             foreach (var run in index.Runs(bytes, 0, SharedRunLimit))
             {
+                if (Content(bytes.AsSpan(run.Start, run.Length)) < SharedRunLimit) continue;
                 runs++; shared += run.Length; perFile[path] = perFile.GetValueOrDefault(path) + run.Length;
                 if (run.Length > longest) { longest = run.Length; worst = path; }
             }
         }
         foreach (var file in manifest.Files)
         {
-            if (file.From == "pack") Scan(file.Path, File.ReadAllBytes(Files.Inside(pack, "files/" + file.Path)));
-            else if (file.From == "patch")
+            var sources = new HashSet<int>();
+            if (file.From == "game") sources.Add(file.Game!.Value);
+            else if (file.From == "pack") Scan(file.Path, File.ReadAllBytes(Files.Inside(pack, "files/" + file.Path)));
+            else
             {
                 var patch = Files.Inside(pack, "patches/" + file.Path + PatchSuffix);
                 using var input = File.OpenRead(patch);
-                foreach (var (start, length) in Literals(patch, manifest.Game, file.Bytes))
+                foreach (var (start, length) in Literals(patch, manifest.Game, file.Bytes, sources))
                 {
                     var bytes = new byte[length]; input.Position = start; input.ReadExactly(bytes);
                     Scan(file.Path, bytes);
                 }
             }
+            // A missing language file must cost only its own title (see Install).
+            foreach (var g in sources)
+                if (!MayUse(file.Path, manifest.Game[g].Path)) throw new InvalidDataException($"Track pack file {file.Path} is made from {manifest.Game[g].Path}, which a player's GRID 2 may lack.");
         }
         var result = new
         {
@@ -410,6 +454,17 @@ internal static partial class TrackPack
             (worst is null ? ")." : $", longest {longest} in {worst})."));
         if (runs > 0) throw new InvalidDataException($"Track pack carries game bytes: {runs} runs of {SharedRunLimit}+ bytes shared with game files, longest {longest} in {worst}.");
         return result;
+    }
+
+    // A shared run without padding (Block or more bytes of one value) at either end: as flat blocks
+    // are not indexed, padding is boilerplate, not game content. Our track.jpk holds 18 zero bytes and
+    // a 4-byte value that a language file holds too.
+    static int Content(ReadOnlySpan<byte> run)
+    {
+        int lead = 1; while (lead < run.Length && run[lead] == run[0]) lead++;
+        if (lead == run.Length) return 0;
+        int trail = 1; while (run[^(trail + 1)] == run[^1]) trail++;
+        return run.Length - (lead >= Block ? lead : 0) - (trail >= Block ? trail : 0);
     }
 
     // Aligned blocks of the game files, found again anywhere in other data by a rolling hash.
