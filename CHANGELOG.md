@@ -1,3 +1,7 @@
+# GRID2VR 0.2.34 — Experimental
+
+- **Ljubljana City Circuit installs without every GRID 2 language.** In 0.2.33, **Install…** stopped with "Your GRID 2 is missing language/language_bra.lng" when that language file wasn't in the game folder. The track uses the language files only to show its name in the race intro. **Install…** now skips any language your GRID 2 doesn't have, or has changed, and installs the rest. The track pack is updated to 0.1.0-preview.6 for this (124 MB); the track itself is the same. With 0.2.33's track already installed, the track shows **Update available**; installing it again is optional.
+
 # GRID2VR 0.2.33 — Experimental
 
 - **Custom tracks: Ljubljana City Circuit (Experimental).** With **CUSTOM tracks** on, Ljubljana City Circuit is a 2.9 km street circuit through Ljubljana's old town and along the Ljubljanica river, from GoRacer. It passes the pink Franciscan church on Prešeren Square and St Nicholas Cathedral, both modelled after the real buildings, below the castle on its hill. **Install…** downloads its track pack (124 MB) from GRID2VR's releases, then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. Installing takes about 2 minutes and 550 MB, and the installed track works offline. Practice and Race, in VR and Desktop, with **Daylight**, **Evening** and **Morning Fog**. AI pace is approximate.
