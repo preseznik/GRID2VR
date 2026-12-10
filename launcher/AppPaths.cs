@@ -21,10 +21,11 @@ internal static class AppPaths
     // GRID2VR_GAME_ROOT overrides it.
     static readonly Lazy<string> SteamGame = new(() => Installation.Discover() ?? Path.Combine(ProfileService.SteamRoot(), "steamapps", "common", "grid 2"));
     static string DevelopmentGame() => Environment.GetEnvironmentVariable("GRID2VR_GAME_ROOT") is { Length: > 0 } game ? Path.GetFullPath(game) : SteamGame.Value;
+    internal static string InstallId(string game) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(game.ToUpperInvariant())))[..24];
     public static string Data(string root)
     {
         if (!Packaged(root)) return Path.Combine(root, "artifacts");
-        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Game(root).ToUpperInvariant())))[..24];
+        var id = InstallId(Game(root));
         var basePath = Environment.GetEnvironmentVariable("GRID2VR_USER_BASE") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GRID2VR");
         if (!Path.IsPathFullyQualified(basePath)) throw new IOException("User-data location must be absolute.");
         return Path.Combine(basePath, id);

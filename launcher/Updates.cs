@@ -105,6 +105,16 @@ internal sealed class Updates(HttpClient http)
             foreach (var item in rows.EnumerateArray())
             {
                 var release = ReadRelease(item, experimental);
+                // Stable-only checks still teach cleanup about verified Experimental
+                // downloads. A malformed release on a filtered channel cannot break Check.
+                try
+                {
+                    var observed = release ?? (!experimental ? ReadRelease(item, true) : null);
+                    if (observed?.Installer is { } asset)
+                        DownloadCleanup.Remember(asset, item.GetProperty("prerelease").GetBoolean() || observed.Version.Pre.Length != 0);
+                }
+                catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+                { Debug.WriteLine("Skipped optional download cleanup metadata: " + error.Message); }
                 if (release is not null && (allowOlder || release.Version.CompareTo(current) > 0) && (newest is null || release.Version.CompareTo(newest.Version) > 0)) newest = release;
             }
             if (rows.GetArrayLength() < 100) return newest;
@@ -152,6 +162,7 @@ internal sealed class Updates(HttpClient http)
         if (asset.Size is <= 0 or > MaxInstaller || Path.GetFileName(asset.Name) != asset.Name || !Regex.IsMatch(asset.Sha256, @"\A[0-9a-f]{64}\z") ||
             !asset.Url.AbsoluteUri.StartsWith(Repository + "/releases/download/", StringComparison.Ordinal)) throw new IOException("Invalid download metadata.");
         var folder = Path.Combine(AppPaths.Data(root), "updates"); PlainPath(folder); Directory.CreateDirectory(folder);
+        using var activity = await DownloadCleanup.Downloading(root, cancellation).ConfigureAwait(false);
         var target = Path.Combine(folder, asset.Name); PlainPath(target);
         var partial = target + "." + Guid.NewGuid().ToString("N") + ".part";
         try

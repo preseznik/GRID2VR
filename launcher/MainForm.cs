@@ -83,6 +83,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly TextBox details = new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical };
     private readonly CustomTrackPanel customTracks;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 2000 };
+    private readonly CancellationTokenSource cleanupLifetime = new();
     private bool loaded, busy, polling, pending, active, headset, rendering, stopped, known;
     private DateTime launchGrace;
     private Process? launchWorker;
@@ -375,7 +376,7 @@ internal sealed partial class MainForm : LauncherForm
         logs.Click += async (_, _) => await Act(() => { Process.Start(new ProcessStartInfo(client.LogsFolder()) { UseShellExecute = true }); return Task.CompletedTask; });
         customTracks.Changed += (_, _) => { ApplyCustomTrackVisibility(); UpdateRequestedSession(); EnableActions(); };
         timer.Tick += async (_, _) => await RefreshStatus();
-        FormClosed += (_, _) => { timer.Stop(); timer.Dispose(); tips.Dispose(); launchProgress?.Dispose(); launchWorker?.Dispose(); launchWorker = null; };
+        FormClosed += (_, _) => { cleanupLifetime.Cancel(); cleanupLifetime.Dispose(); timer.Stop(); timer.Dispose(); tips.Dispose(); launchProgress?.Dispose(); launchWorker?.Dispose(); launchWorker = null; };
         SizeChanged += (_, _) =>
         {
             if (!windowLoaded || WindowState == FormWindowState.Minimized) return;
@@ -392,6 +393,7 @@ internal sealed partial class MainForm : LauncherForm
         {
             if (PreviewMode) return; // Passive screenshot: no update check, catalog, status poll or headset query.
             var updateCheck = updates.Start();
+            _ = DownloadCleanup.WhileOpen(client.Root, updateCheck, cleanupLifetime.Token);
             RestoreWindow();
             profiles.Reload();
             await Act(async () =>
@@ -719,6 +721,7 @@ internal sealed partial class MainForm : LauncherForm
 
     private async Task Launch(bool inVr)
     {
+        DownloadCleanup.PauseForLaunch();
         if (!EnsureCockpitTextures() || !CheckDrivingDevices()) return;
         launchProgress?.Dispose();
         launchProgress = new LaunchProgressForm(inVr);

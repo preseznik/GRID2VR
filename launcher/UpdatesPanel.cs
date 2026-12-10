@@ -143,6 +143,7 @@ internal sealed class UpdatesPanel : UserControl
         try
         {
             var token = operation.Token;
+            using var activity = await DownloadCleanup.Downloading(root, token);
             var reporting = new Progress<int>(p => { if (!IsDisposed) progress.Value = p; });
             var file = await Task.Run(() => new Updates(http).Download(asset, root, reporting, token), token);
             if (IsDisposed || token.IsCancellationRequested) return;

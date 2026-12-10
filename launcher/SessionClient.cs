@@ -231,14 +231,15 @@ internal sealed class SessionClient(string root)
         return Artifacts;
     }
 
-    internal string? OwnedLogFolder(string path)
+    internal string? OwnedLogFolder(string path) => OwnedLogFolder(Artifacts, path);
+    internal static string? OwnedLogFolder(string artifacts, string path)
     {
         if (!Path.IsPathFullyQualified(path)) return null;
         var folder = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
         var parent = Path.GetDirectoryName(folder);
-        var legacy = string.Equals(parent, Artifacts, StringComparison.OrdinalIgnoreCase) &&
+        var legacy = string.Equals(parent, artifacts, StringComparison.OrdinalIgnoreCase) &&
             Regex.IsMatch(Path.GetFileName(folder), @"\Adiagnostic-\d{8}-\d{6}-\d{3}\z");
-        var grouped = string.Equals(parent, Path.Combine(Artifacts, "logs"), StringComparison.OrdinalIgnoreCase) &&
+        var grouped = string.Equals(parent, Path.Combine(artifacts, "logs"), StringComparison.OrdinalIgnoreCase) &&
             Regex.IsMatch(Path.GetFileName(folder), @"\A\d{8}-\d{6}-\d{3}\z");
         if ((!legacy && !grouped) || !Directory.Exists(folder)) return null;
         for (var current = new DirectoryInfo(folder); current != null; current = current.Parent)

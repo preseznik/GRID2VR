@@ -359,6 +359,7 @@ internal static class SelfTests
             CockpitTests.Run(client);
             CockpitTexturePackTests.Run(root, fixture);
             LauncherFeaturesTests.Run(fixture);
+            DownloadCleanupTests.Run(fixture);
             DesktopSeatTests.Run(fixture);
             UpdateNotificationTests.Run(root, client);
             InstallationTests.Run(fixture);

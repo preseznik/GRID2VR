@@ -11,7 +11,7 @@ internal sealed class CockpitTexturePack(SessionClient client, HttpClient http,
 {
     // The catalog is embedded at build time. Each build downloads its compatible
     // artwork from its own release; newer releases never retarget older builds.
-    private static readonly JsonElement Catalog = ReadCatalog();
+    internal static readonly JsonElement Catalog = ReadCatalog();
     internal static readonly string Version = Catalog.GetProperty("version").GetString()!;
     internal static readonly ReleaseInstaller Asset = new(
         "GRID2VR-CockpitTextures-" + Version + ".zip",
@@ -39,6 +39,7 @@ internal sealed class CockpitTexturePack(SessionClient client, HttpClient http,
         }
         Installation.RequireIdle(client.Root);
         progress.Report(new($"Downloading cockpit textures ({Math.Ceiling(Asset.Size / 1_000_000d):0} MB)…"));
+        using var activity = await DownloadCleanup.Downloading(client.Root, cancellation);
         var zip = await new Updates(http).Download(download ?? Asset, client.Root,
             new DownloadProgress(progress), cancellation);
         cancellation.ThrowIfCancellationRequested();
