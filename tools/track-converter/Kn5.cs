@@ -15,6 +15,7 @@ internal sealed record Material(string Id, string Name, string Shader, byte Blen
     internal float? FlowV { get; init; }
     internal bool Floating { get; init; }
     internal Spin? Spin { get; init; }
+    internal Transit? Transit { get; init; }
 }
 internal sealed record Mesh(string Name, Material Material, bool Physical, Vector3[] Positions, Vector3[] Normals, Vector2[] UV, Vector3[] Tangents, ushort[] Indices)
 {

@@ -217,8 +217,12 @@ def catalog(game_root):
 def configuration(installed, car, track, livery='user', mode='benchmark', lighting='day', weather='dry', laps=1, control='ai', cycle_camera=False, opponents=0, opponent_cars='same', opponent_seed=0):
     if (mode, control) not in (('benchmark', 'ai'), ('attract', 'ai'), ('practice', 'human'), ('race', 'human')):
         raise ValueError('Human control requires practice or race mode and its guarded flow bundle')
-    if type(opponents) is not int or (mode == 'race' and not 1 <= opponents <= 7) or (mode != 'race' and opponents != 0):
-        raise ValueError('Race requires 1 to 7 opponents; other modes require zero')
+    # Native benchmarks accept the shipped eight-car grid and drive every car.
+    # This permits unattended multi-lap track checks through the verified session path.
+    minimum = 1 if mode == 'race' else 0
+    maximum = 7 if mode in ('race', 'benchmark') else 0
+    if type(opponents) is not int or not minimum <= opponents <= maximum:
+        raise ValueError(f'{mode} requires {minimum} to {maximum} opponents')
     if opponent_cars not in ('same', 'mixed', 'class'):
         raise ValueError('Unknown opponent car selection')
     if type(opponent_seed) is not int or not 0 <= opponent_seed < 2**64:

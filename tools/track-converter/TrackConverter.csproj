@@ -18,6 +18,9 @@
     <EmbeddedResource Include="misty-loch-sources.json" LogicalName="GRID2VR.Tracks.misty-loch-sources.json" />
     <EmbeddedResource Include="misty-loch-reverse-sources.json" LogicalName="GRID2VR.Tracks.misty-loch-reverse-sources.json" />
     <EmbeddedResource Include="ljubljana-city-sources.json" LogicalName="GRID2VR.Tracks.ljubljana-city-sources.json" />
+    <EmbeddedResource Include="spillway-nine-sources.json" LogicalName="GRID2VR.Tracks.spillway-nine-sources.json" />
+    <EmbeddedResource Include="spillway-nine-reverse-sources.json" LogicalName="GRID2VR.Tracks.spillway-nine-reverse-sources.json" />
+    <EmbeddedResource Include="spillway-nine-snow-sources.json" LogicalName="GRID2VR.Tracks.spillway-nine-snow-sources.json" />
     <ProjectReference Include="../../.deps/Ego-Engine-Modding/src/EgoEngineLibrary/EgoEngineLibrary.csproj" />
   </ItemGroup>
 </Project>

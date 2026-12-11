@@ -26,6 +26,29 @@ internal sealed record Spin(Vector3 Hub, Vector3 Axis, float RadiansPerSecond, s
 // (right-handed about the disc axis oriented upward).
 internal sealed record SpinSource(string Material, float CspUPerSecond, float RadiansPerSecond);
 
+// The environment GLB names each vehicle with its travel in EGO axes.
+// Never substitute arbitrary node text into the shader.
+internal sealed record Transit(string Group, Vector3 Travel, float Seconds, bool Shuttle, int FlightSlot)
+{
+    internal bool Sleigh => FlightSlot >= 0;
+
+    internal static Transit? Read(string? name)
+    {
+        if (name == null || !name.StartsWith("Ride_", StringComparison.Ordinal)) return null;
+        var parts = name.Split('_');
+        int slot = -1;
+        if (parts.Length < 6 || parts[1] is not ("rail" or "cab" or "sled") || !int.TryParse(parts[2], out int site) || site < 0
+            || (parts[1] == "sled" ? parts.Length != 7 || !int.TryParse(parts[6], out slot) || slot is < 0 or > 3 : parts.Length != 6))
+            throw new InvalidDataException("Invalid transit node " + name);
+        float Number(int i) => float.Parse(parts[i], CultureInfo.InvariantCulture);
+        var travel = new Vector3(Number(3), 0, Number(4));
+        var seconds = Number(5);
+        if (!Kn5.Finite(travel) || travel.Length() is < 1 or > 35 || !float.IsFinite(seconds) || seconds is < 2 or > 60)
+            throw new InvalidDataException("Invalid transit path " + name);
+        return new($"g2vr_{parts[1]}_{site}", travel, seconds, parts[1] == "rail", slot);
+    }
+}
+
 internal static class Animation
 {
     internal const string FloatGroup = "terrain_g2vr_float";
@@ -86,6 +109,36 @@ internal static class Animation
         return new([hub.X, hub.Y, hub.Z], [axis.X, axis.Y, axis.Z], flat, radii.Min(), rMax, (rim.Max() - rim.Min()) / rMax, u, uFit, v, vFit, p.Length, mesh.Indices.Length / 3);
     }
 
+    // All paint and light passes share a single local frame. Only the lower
+    // legs ahead of the sleigh flex. Runners, reins and harnesses stay rigid.
+    static string SleighMotion(AcSource source, Transit ride)
+    {
+        var vertices = source.Visuals.Where(m => m.Material.Transit == ride).SelectMany(m => m.Positions);
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (var p in vertices)
+        {
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        var centre = (min + max) / 2;
+        centre.Y = min.Y;
+        // A shared four-slot cycle allows just one team to leave its bay.
+        // Use the derivative of the smooth 8 m climb to pitch the entire
+        // harness about the back of the runners, then level out on arrival.
+        return $"float slot = frac(t * {F(1 / (4 * ride.Seconds))}) * 4 - {ride.FlightSlot}; " +
+            "float a = saturate(slot); float visible = saturate(100 * min(slot, 1 - slot)); " +
+            $"float3 f = {F3(Vector3.Normalize(ride.Travel))}; float3 r = v.xyz - {F3(centre)}; " +
+            "float x = dot(r, f); float y = dot(r, float3(f.z, 0, -f.x)); " +
+            "float pulse = sin(t * 9.4 + x * 1.6 + y * 2.1); " +
+            "float foot = saturate((1.30 - r.y) * 1.25) * saturate((x + 1.08) * 3.0); " +
+            "float q = saturate((a - 0.30) / 0.70); float lift = 8 * q * q * (3 - 2 * q); " +
+            $"float slope = {F(48 / (1.4f * ride.Travel.Length()))} * q * (1 - q); " +
+            "float c = rsqrt(1 + slope * slope); float s = slope * c; " +
+            "float l = x + 7 + 0.22 * pulse * foot; float h = r.y + (1 + pulse) * 0.06 * foot; " +
+            "r += f * (l * c - h * s - x - 7); r.y = l * s + h * c; " +
+            $"v.xyz = {F3(centre)} + {F3(ride.Travel)} * (a * 2 - 1) + float3(0, lift, 0) + r * visible;";
+    }
+
     // Marks source materials by definition (flows by AC material name, floats by source file,
     // spins per mesh of a rotor material) and returns the groups the shaderpack needs.
     internal static (List<AnimatedGroup> Groups, object Report) Mark(AcSource source, TrackDefinition definition)
@@ -119,6 +172,20 @@ internal static class Animation
         foreach (var name in definition.Flows.Keys.Concat(definition.Spins.Select(s => s.Material)))
             if (!source.Visuals.Any(m => m.Material.Name == name)) throw new InvalidDataException("Animated material missing: " + name);
         if (definition.FloatingFiles.Length > 0 && floating == 0) throw new InvalidDataException("Floating source meshes missing.");
+        var rides = source.Visuals.Select(m => m.Material.Transit).OfType<Transit>().Distinct().ToArray();
+        var teams = rides.Where(r => r.Sleigh).ToArray();
+        if (teams.Length > 0 && (!teams.Select(r => r.FlightSlot).Order().SequenceEqual([0, 1, 2, 3])
+            || teams.Select(r => r.Seconds).Distinct().Count() != 1))
+            throw new InvalidDataException("Sleigh crossings need four distinct slots on a shared clock.");
+        foreach (var ride in rides)
+        {
+            // Each shuttle eases into both platforms. Flyers wrap inside opaque hangars.
+            string phase = $"frac(t * {F(1 / ride.Seconds)})";
+            string offset = ride.Shuttle ? $"sin({phase} * 6.28318548)" : $"({phase} * 2 - 1)";
+            string body = ride.Sleigh ? SleighMotion(source, ride) : $"v.xyz += {F3(ride.Travel)} * {offset};";
+            groups.Add(new(ride.Group, "ground", "POSITION", body,
+                new { ride.Group, ride.Seconds, ride.Shuttle, ride.FlightSlot, Travel = new[] { ride.Travel.X, ride.Travel.Y, ride.Travel.Z } }));
+        }
         foreach (var speed in definition.Flows.Values.Distinct().Order())
             groups.Add(new(FlowGroup(speed), "decal", "TEXCOORD", $"v.y += frac(t * {F(speed)});", new { Group = FlowGroup(speed), SpeedV = speed }));
         if (floating > 0)

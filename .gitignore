@@ -1,4 +1,7 @@
 /artifacts/
+# Keep the original Spillway Nine artwork and Blender authoring inputs local.
+/tools/spillway-nine/artwork/
+/tools/spillway-nine/*.py
 /build/
 /.deps/
 __pycache__/

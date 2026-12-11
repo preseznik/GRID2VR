@@ -1,0 +1,313 @@
+{
+  "Schema": 1,
+  "Track": "SpillwayNineReverse",
+  "Layout": "route_0",
+  "GoRacerCommit": "",
+  "AddedTextures": [],
+  "Files": [
+    {
+      "Path": "Artifacts/SpillwayNineReverse/road/road-report.json",
+      "Sha256": "79C03C92CE282025F08562AE346E3CE04E32EB659E515707DE27AF86366F4E04"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineReverse/Runtime/SM_SpillwayNineReverse_Barriers.glb",
+      "Sha256": "F509DA3919B09F094E69E0B12B828E79B19BA479AAC57011476C172E291F2069"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineReverse/Runtime/SM_SpillwayNineReverse_Driveable.glb",
+      "Sha256": "7052CCFDD1988A779650346DD59671BFBFE4B21B3393CDE84EB04133D014CBD1"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineReverse/Runtime/SM_SpillwayNineReverse_Environment_day_alt.glb",
+      "Sha256": "58879FC2D284EF13549729C92F32E017D245EC3D1A5AB73283A72F483D6FF12A"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineReverse/Runtime/SM_SpillwayNineReverse_Environment_night.glb",
+      "Sha256": "885D8FAE4F2B07006992BB686FC3E91E9383C4386A516629938F312DBD3DF7DA"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineReverse/Runtime/SM_SpillwayNineReverse_Environment.glb",
+      "Sha256": "FE07FDDA32E8F2B751FAEA178784AA5211D792DBD52C68286796576483757008"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineReverse/Runtime/SM_SpillwayNineReverse_Terrain.glb",
+      "Sha256": "4AB5E7A0657E0AC09FE243EF3083B1FC3BC051F516226537CBF8B42177046333"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Amber.png",
+      "Sha256": "63E0AD3BDC073FD609CDED36CBFA6D347AB7953CB8A4A38ED2CDCF287261F3FC"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/ArcadeRoad.png",
+      "Sha256": "E185531BA298249B65A64142AB0C868B3A2C4D70E9983491FCE450F54B878CA4"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Asphalt.png",
+      "Sha256": "C7F912EC0D6F66A450DB13DC4B4FAC9A16D4192D169BEB2D1516337169915269"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Awning.png",
+      "Sha256": "12CBA18452485E4B4E194EA5492A62F27B549141629D8E3AD06EE89C2B3ABFAC"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/BridgeRoad.png",
+      "Sha256": "FC58BD7DFFA75DD5107E6FB2092A8B56B839EE6EF8E5BB203E2CFD2DE4A1716D"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Caution.png",
+      "Sha256": "758C8414AC19435117D41193CFC568917DE733FD892B1C50C2F8118F3693219B"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Channel.png",
+      "Sha256": "41D46941DCE4E6D605C4B22B8084138CB9B0A271EDD2D4B0E6404A31743E9581"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Chevron.png",
+      "Sha256": "BBD44D9E6A33F185D97EDD07E01A1EBFCA139BDB1666889BF3D543F60822CCA3"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Cloud.png",
+      "Sha256": "C2A253E05EB817C2B8C45EA8ABD0C08BE7B2AA942099CD1B4BA6177EA03B010E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Concrete.png",
+      "Sha256": "D75B40457F2DB309109A0CB1BE63B0BA406C8B7985547ABE014D76F62D80F9E4"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Cyan.png",
+      "Sha256": "8F1877B64FA6809A39E194243A7462340610FD6B45664E4CD6B896EF04C3802C"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Amber.png",
+      "Sha256": "F559FEEF0B7D9BC8DE82913844F01A26C9B03DDBF4BA56EB91428A5BD8A11B24"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Awning.png",
+      "Sha256": "6F9C7892469A56CFB199BCC78A2CDA8F0C238CF5A00FF53840809FE8CFFBD94C"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Caution.png",
+      "Sha256": "E21F65B6F7A776B3EF13CB39EA538CE384245F554DE121478A8D86D4732BE080"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Concrete.png",
+      "Sha256": "44249C29738E4F66E0344798E04EEDA8F4912124361C4BB597F3765C4A6C66DC"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Cyan.png",
+      "Sha256": "4B8ECBA96DF007154555AD134AF63965AFFE95374519F7C93E73A00CCE763D1C"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Facades.png",
+      "Sha256": "F07DE7250A468031A30679C03D8FAD24878C409D83102CDD94B46CD66D495767"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Glass.png",
+      "Sha256": "D03B618DD00668F1268C1A95BB64FE4330F1B971093A43443A639E5175D39E2C"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Iron.png",
+      "Sha256": "0A9CA3F846AF2928061D6AEAE0DE429904104FF18E40A6491160C781F8A20F0E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Kerb.png",
+      "Sha256": "6A6897E56B063C9B44FFDC912CDAD479B84807831B28DDF5BDAF0A669F2AEA1E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Neon.png",
+      "Sha256": "0016CF3B8B049107152746357A914FC56893FBDE1C9816428A40EBD0DBF1DE5E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Patina.png",
+      "Sha256": "2F0A8AD0B4DD9AF68F928647429A0F1C9AC080D6A62096AF020E61B4FFC2567B"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Rose.png",
+      "Sha256": "412F6B97D176740B4EB80D6B3F9691DA3E94AEF0FBB855848C95D0B5307388C6"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Shutter.png",
+      "Sha256": "E114BCDF1DEA4A07EB05E74E1A444FFEA35EE80252BEE494DA9FC1A277A949EA"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_SignRose.png",
+      "Sha256": "37D0CBE83BB059E3E97405A6F170DCB4EDF21B0920D2E1F9ABCD4385BB623E68"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Stalls.png",
+      "Sha256": "EA6D082032A182431B4C2D7FA402592C838E3CB3824C50CA68260FDDA3D91540"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Tenement.png",
+      "Sha256": "99970A027C64830B26E478028D721ED9B35276C399D7C2E30BF437F8AC7AA57B"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/day_alt_Tube.png",
+      "Sha256": "21052F8140409D1FFE418503F0C193FF5D163F33FA60AB3945D298F54F04C9EF"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/DeckRoad.png",
+      "Sha256": "0D3A303A943DE2E7AE9E61A2566BF42A6BAD25DB119F8D56A85219364653AD05"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Depth.png",
+      "Sha256": "B355126B6C4B7753AD10E18413E7B55588F8560D60CCADF1C1AA8BDC848A52C4"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Facades.png",
+      "Sha256": "137FE8628652C9367513899EA78B7FF007A1767F0817FFBD1FEF143C9DA3D960"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Gallery.png",
+      "Sha256": "CBBBCA7E48AC7669DC84AFBCE9BB75C85C5C00D8F013DA3BDA4EE4B50505FD69"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/GateBoard.png",
+      "Sha256": "CB08B43414E9E3AA445D41518F460A0C56DD3E31E0EC5CA0B6529E2997E82C98"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Glass.png",
+      "Sha256": "067B99C4C4DF5789D01983AA3E9B152CFD0028898A351FB6887D6EC6FF30E5F4"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Housing.png",
+      "Sha256": "883120743F01C18423E2B676431F085A1D868EA80790D3D895237A240F12DE84"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Iron.png",
+      "Sha256": "15B48405CB0888586AF5B9974D3A37DC4D9302AE8F9CA20B00B5347723653FCD"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Kerb.png",
+      "Sha256": "04DB66F804C862CA64A383A96DF5515AEDE0EE7C47F5109D999529C7E61DFBFE"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Neon.png",
+      "Sha256": "A2BAA911DE5CBACDF6D1A355E4233BEF33DDEF06FCC610E27F43B37262F36D42"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Amber.png",
+      "Sha256": "D3137AD68C8300EB9A05EB9A37D8F1D840FACFF4F6D6903C7CB32496A0026368"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Awning.png",
+      "Sha256": "D215D6605E5770FC5B3A3A402E93F0BFD1A155790651BC893EE0AA5A740ED766"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Caution.png",
+      "Sha256": "89E230AF3FDA52BEFED31E680E74BA509D298DA927F86419DECFE863DB8A048D"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Concrete.png",
+      "Sha256": "AC460A2DF13FAB88D13A7AEB343D149F747D59A38577F3A92C4BA578A8EBA89A"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Cyan.png",
+      "Sha256": "CAB39AB9F4ABAC15145F6986A7059D703A48E048DC3F35C39B5F7D33D3109F8D"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Facades.png",
+      "Sha256": "479264E3D4AB073392FD4ED795B580CAB540EB7F785E0F86E72081AFC89777BA"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Glass.png",
+      "Sha256": "421EBFA7F4C997F53A5C62C188DE9FA32B2DF1E1F2E2925FD6E82D3185FB1747"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Iron.png",
+      "Sha256": "F142AA750DE8D2088B28CF143AC3714DC81D53C7CCF84F96C040488BF99E94CC"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Kerb.png",
+      "Sha256": "929A83B66AAF4BFFE8BA81DE4F8ED3D2FE7B7A97B7CA9ACB6FD61E9482CC7614"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Patina.png",
+      "Sha256": "21333EF02FADDF983D3CE7D45D6723BAA611FAA82D9CDC6F447CFCDEC4574C71"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Rose.png",
+      "Sha256": "977F8E9902D3D69AB36CC6E6D16B16ADEDEC670057533D98D7781A9E70C2A45E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Shutter.png",
+      "Sha256": "3D83A001F5714E3D8CD69F46FF3DD5BCB4D10EC6370A125DD4CC2F14AA34F555"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_SignRose.png",
+      "Sha256": "9B13733FDF47AC369AB9FB961AF40608012D50D0E64939743D9D5D90AA9AEF0D"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Stalls.png",
+      "Sha256": "01BD5A41C5D3438D2F0C880FA11E8D03CB9D2F615AD8405761E90651FA9161EF"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Tenement.png",
+      "Sha256": "C63E807F2F3CE462A90311F328D963439CBCB8AE816C93227456748C00540397"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/night_Tube.png",
+      "Sha256": "B4437EC5E19B112A75F6D5F89A69874308293895338BD6E5444FB40708153EDC"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Office.png",
+      "Sha256": "9EAC5D64ECBD8B650F736853ED823E2945D05A8D4FDA2B765E85B6BE23FA7B0E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Paint.png",
+      "Sha256": "6C475A8A32AF98C962B97FF1743BD719FD5C79325CE84E183C6076AEE941D59C"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Patina.png",
+      "Sha256": "FCA67D1ADD540C2D088B3D5C1A795760C9E78BF9C6716C762AA31A11604B4404"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/PortBoard.png",
+      "Sha256": "A643B7A5865760A432033D97FE597DD9C16E39C71AE0C4100BF22276E880DA3E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/QuayBoard.png",
+      "Sha256": "E0C64317B62EC71907A83254B3CC6E4B6F858D8977A062AF8E59C10247D022C9"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Rose.png",
+      "Sha256": "92437FC81CA1F9F4B6ABDD3383B9047DA53C575366F39CE014CEDD44F7924060"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Shutter.png",
+      "Sha256": "D8625753CF6C1D0273B5CF30B6D35DD9C6BC26D8B72792311CE6BF7B7E8F31B5"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/SignRose.png",
+      "Sha256": "1E8F331D582F4E0D2FF6BE92C13303D4C6D142C3EED09F30E4C0BDF3D1F917BD"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Stalls.png",
+      "Sha256": "1E45E1059E723A4C9D02006DAEF4EF3C13EEB7D39C0053861BF50916F5DC4CCB"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/StartRoad.png",
+      "Sha256": "723C0F24EB4D145DDA1C956A0DA4906963BD89069C4B5DB9C7A1858394C23444"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/T_SpillwayNineReverse_RoadLine_LUT.png",
+      "Sha256": "47206B2FB484127EEB3DF2798311D184E4A0DBD0513B4CA7BF8E1AA6D50F2119"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Tenement.png",
+      "Sha256": "8619AEB91CE961E390398CDC157F2A6261C93C2E4A2A550ECA1EE67332197A1A"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/TramRoad.png",
+      "Sha256": "E0D4CA5F52E72CEA31790F0B288023F570BF439C9F5DF6885EA9E2B771A7CAE4"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineReverse/Textures/Tube.png",
+      "Sha256": "979E15459401D079AC71989D3A18B77F3DC7ADA6C633036ABB8DF1D84306CDF9"
+    },
+    {
+      "Path": "Content/TrackData/SpillwayNineReverse.track.json",
+      "Sha256": "B20A5960EAF9498B322F531230CBE6A3A7F8A968F83BAEEA1ABF6C094B52C59B"
+    }
+  ]
+}

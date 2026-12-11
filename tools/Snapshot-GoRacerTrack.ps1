@@ -15,7 +15,7 @@ pinned, and listed under AddedTextures. A name GoRacer already uses is refused.
 #>
 param(
     [Parameter(Mandatory)][string]$GoRacer,
-    [Parameter(Mandatory)][ValidateSet('LjubljanaCity')][string]$Track,
+    [Parameter(Mandatory)][ValidateSet('LjubljanaCity','SpillwayNine','SpillwayNineReverse','SpillwayNineSnow')][string]$Track,
     [Parameter(Mandatory)][string]$Out,
     [Parameter(Mandatory)][string]$Pins,
     [string]$Route = 'route_0',
@@ -28,13 +28,18 @@ if (Test-Path -LiteralPath $Out) { throw "Snapshot folder must be new: $Out" }
 # Relative to the GoRacer root; kept as-is in the snapshot so either root can be converted.
 $relative = @(
     "Content/TrackData/$Track.track.json",
-    "Content/TrackData/$Track.manifest.json",
-    "Content/TrackData/$Track.art.json",
-    "Content/TrackData/Surfaces/$Track.surface.png",
     "Artifacts/$Track/road/road-report.json"
 )
+if ($Track -eq 'LjubljanaCity') {
+    $relative += "Content/TrackData/$Track.manifest.json","Content/TrackData/$Track.art.json","Content/TrackData/Surfaces/$Track.surface.png"
+}
 foreach ($name in 'Driveable', 'Terrain', 'Barriers', 'Environment') {
     $relative += "Content/SourceArt/GLB/Tracks/$Track/Runtime/SM_${Track}_$name.glb"
+}
+if ($Track -in 'SpillwayNine', 'SpillwayNineReverse') {
+    foreach ($set in 'night', 'day_alt') {
+        $relative += "Content/SourceArt/GLB/Tracks/$Track/Runtime/SM_${Track}_Environment_$set.glb"
+    }
 }
 $relative += Get-ChildItem -LiteralPath (Join-Path $GoRacer "Content/SourceArt/GLB/Tracks/$Track/Art") -Filter *.glb -File |
     ForEach-Object { "Content/SourceArt/GLB/Tracks/$Track/Art/$($_.Name)" }
@@ -62,7 +67,9 @@ $files = foreach ($path in $relative | Sort-Object -Unique) {
     [ordered]@{ Path = $path; Sha256 = $hash }
 }
 
-$commit = (& git -C $GoRacer log -1 --format=%H -- "Content/TrackData/$Track.track.json" "Content/SourceArt/GLB/Tracks/$Track" "Content/SourceArt/$Track/Textures") 2>$null
+$commit = if ($Track -eq 'LjubljanaCity') {
+    (& git -C $GoRacer log -1 --format=%H -- "Content/TrackData/$Track.track.json" "Content/SourceArt/GLB/Tracks/$Track" "Content/SourceArt/$Track/Textures") 2>$null
+}
 $manifest = [ordered]@{ Schema = 1; Track = $Track; Layout = $Route; GoRacerCommit = "$commit"; AddedTextures = @($added.Keys | Sort-Object); Files = @($files) }
 $json = $manifest | ConvertTo-Json -Depth 4
 [IO.File]::WriteAllText((Join-Path (Get-Location) $Pins), $json + "`n", [Text.UTF8Encoding]::new($false))

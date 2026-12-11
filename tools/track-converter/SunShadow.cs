@@ -21,13 +21,13 @@ internal static class SunShadow
         return Vector3.Normalize(new(-MathF.Sin(r) * MathF.Cos(h), MathF.Sin(h), MathF.Cos(r) * MathF.Cos(h)));
     }
 
-    internal static (Vector3 Direction, float Rotation, float Height) FromLighting(string lightingXml)
+    internal static (Vector3 Direction, float Rotation, float Height) FromLighting(string lightingXml, bool allowNight = false)
     {
         using var stream = File.OpenRead(lightingXml);
         var doc = XDocument.Parse(new EgoEngineLibrary.Xml.XmlFile(stream).Document.OuterXml);
         float Value(string name) => float.Parse(doc.Descendants("param").Attributes(name).Single().Value, System.Globalization.CultureInfo.InvariantCulture);
         float rotation = Value("rotationangle"), height = Value("heightangle");
-        if (!float.IsFinite(rotation) || !float.IsFinite(height) || height is <= 0 or > 90) throw new InvalidDataException("Unsupported sun angles in " + lightingXml);
+        if (!float.IsFinite(rotation) || !float.IsFinite(height) || height > 90 || (height <= 0 && !(allowNight && height == -90))) throw new InvalidDataException("Unsupported sun angles in " + lightingXml);
         return (Direction(rotation, height), rotation, height);
     }
 

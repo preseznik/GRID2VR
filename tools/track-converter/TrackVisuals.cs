@@ -84,7 +84,7 @@ internal static class TrackVisuals
     // shader as (s,s,1) with alpha s: lavender road lines and thinner foliage (xr-sim run
     // 20261112-015202-285).
     internal static Vector4 ShaderColor(float r, float g, float b, float a) => new(g, r, a, b);
-    static Vector4 VertexLight(float a, float s)
+    internal static Vector4 VertexLight(float a, float s)
     {
         a = Math.Clamp(a, 0, 1); return ShaderColor(Sky.R / 255f * a, Sky.G / 255f * a, Sky.B / 255f * a, Math.Clamp(s, 0, 1));
     }
@@ -98,6 +98,7 @@ internal static class TrackVisuals
     // and likewise stopped treating source alpha as specular.
     // Non-AC sources (GoRacerVisuals) set the mask directly.
     internal const string SpecularProperty = "g2vrSpecular";
+    internal const string Lightbox = "g2vrLightbox";
     internal static byte Specular(Material material)
     {
         if (material.Properties.TryGetValue(SpecularProperty, out var mask) && mask.Length > 0) return (byte)Math.Clamp(mask[0], 0, 255);
@@ -136,6 +137,8 @@ internal static class TrackVisuals
     {
         if (material.StockGroup is not null) return material.StockGroup;
         if (!Supported.Contains(material.Shader)) throw new InvalidDataException("Unmapped AC shader: " + material.Shader);
+        if (material.Transit != null) return material.Transit.Group + ".fx";
+        if (material.Properties.ContainsKey(SpillwayLighting.Receiver)) return TerrainVc;
         var target = IsOpaque(material) ? (MultilayerMaterial.Read(material) is { } layer ? layer.Layers is not null ? TerrainLayered : TerrainVc : Opaque) : IsAlphaTested(material) ? Cutout : Decal;
         // Animated (Animation.cs): flowing water blends as a decal; plain opaque meshes float.
         if (material.FlowV is { } speed) return target is Opaque or TerrainVc or TerrainLayered ? throw new InvalidDataException("Opaque flow material: " + material.Id) : Animation.FlowGroup(speed) + ".fx";
@@ -247,7 +250,7 @@ internal static class TrackVisuals
 
     // Builds the venue tracksplit.pssg: donor terrain removed, source visuals as tiles.
     // Returns the tile bounds in VIS identity order.
-    internal static (Box[] Tiles, object Report) Build(AcSource source, string donorVenue, string venueOut, Vector4[]? weightVariants = null, bool lodOverrides = true, bool keepDonorLand = false, int? fixedTiles = null, bool mergeDraws = true, bool lowCopies = false, bool reverseTileIds = false, bool grassTufts = true, bool bakeSun = true, bool foliageCasters = false, List<Pvs.Cell>? pvs = null, uint maxTextureSize = MaxTextureSize, bool fullView = false, (float Gap, Func<Mesh, bool> Yields)? clipHiddenLayers = null, Func<Material, bool>? frontLayers = null)
+    internal static (Box[] Tiles, object Report) Build(AcSource source, string donorVenue, string venueOut, Vector4[]? weightVariants = null, bool lodOverrides = true, bool keepDonorLand = false, int? fixedTiles = null, bool mergeDraws = true, bool lowCopies = false, bool reverseTileIds = false, bool grassTufts = true, bool bakeSun = true, bool foliageCasters = false, List<Pvs.Cell>? pvs = null, uint maxTextureSize = MaxTextureSize, bool fullView = false, (float Gap, Func<Mesh, bool> Yields)? clipHiddenLayers = null, Func<Material, bool>? frontLayers = null, string? cityLighting = null)
     {
         string? LayerFor(Material material, string target) => LayerOf(target) ?? (target == Opaque && frontLayers?.Invoke(material) == true ? OpaqueLayer : null);
         var tracksplit = Files.Pssg(Path.Combine(donorVenue, "tracksplit.pssg"));
@@ -338,19 +341,23 @@ internal static class TrackVisuals
         var visuals = source.Visuals.Where(m => grassTufts || m.Material.StockGroup is not null || m.Material.Shader != "ksGrass")
             .Select(m => MultilayerMaterial.Read(m.Material) is { } layer ? layer.Apply(m, source.Origin) : m).ToList();
         int omittedCoverage = source.Visuals.Sum(m => m.Indices.Length / 3) - visuals.Sum(m => m.Indices.Length / 3);
+        // A moving vehicle cannot cast a baked shadow or hide a static face at its rest pose.
+        var transit = visuals.Where(m => m.Material.Transit != null).ToArray();
+        visuals.RemoveAll(m => m.Material.Transit != null);
         (visuals, var coincident) = DropCoincident(visuals);
         // GoRacer tracks cut covered parts away exactly (HiddenLayerClip); the converted Assetto Corsa tracks keep DropHiddenLayers.
         (visuals, var hiddenLayers) = clipHiddenLayers is var (clipGap, yields) ? HiddenLayerClip.Clip(visuals, clipGap, yields) : DropHiddenLayers(visuals);
-        var (sun, rotation, height) = SunShadow.FromLighting(Path.Combine(donorVenue, "lighting_day.xml"));
-        // Baked sun shadows toward the location's own sun (the donor's lighting_day.xml,
-        // which the venue copy keeps). Grass tufts and blended decals do not occlude.
-        object? sunReport = null;
-        if (bakeSun)
+        var (sun, rotation, height) = SunShadow.FromLighting(cityLighting ?? Path.Combine(donorVenue, "lighting_day.xml"), allowNight: cityLighting != null);
+        // Preset cities have independent solar elevations. Never bake the donor sun into a night scene.
+        object? sunReport = null, localLights = null;
+        if (bakeSun && height > 0)
         {
             Console.WriteLine($"Baking sun shadows (sun {rotation} deg / {height} deg)...");
             (visuals, var bake) = SunShadow.Bake(visuals, m => m.Material.StockGroup is not null || m.Material.Shader == "ksGrass" ? 0 : IsOpaque(m.Material) ? 1 : IsAlphaTested(m.Material) ? 2 : 0, sun);
             sunReport = new { Rotation = rotation, Height = height, Bake = bake };
         }
+        if (cityLighting != null) localLights = SpillwayLighting.Bake(visuals, height);
+        visuals.AddRange(transit);
         List<List<Mesh>> parts; int tileSize, farSize = 0;
         if (source.Gates.Length > 0)
         {
@@ -383,7 +390,7 @@ internal static class TrackVisuals
         if (pvs is not null && source.Gates.Length > 0)
         {
             Console.WriteLine("Computing visibility from the driving line...");
-            var (cells, cellsReport) = Pvs.Compute(parts, visuals, m => m.Material.StockGroup is null && IsOpaque(m.Material), source.Gates, keepDonorLand ? Visibility.TerrainTiles(tracksplit).Count(t => t.Id.StartsWith("LAND_", StringComparison.Ordinal)) : 0, viewDistance);
+            var (cells, cellsReport) = Pvs.Compute(parts, visuals, m => m.Material.Transit == null && m.Material.StockGroup is null && IsOpaque(m.Material), source.Gates, keepDonorLand ? Visibility.TerrainTiles(tracksplit).Count(t => t.Id.StartsWith("LAND_", StringComparison.Ordinal)) : 0, viewDistance);
             pvs.AddRange(cells); pvsReport = cellsReport;
         }
         int width = (int)MathF.Ceiling(MathF.Sqrt(parts.Count));
@@ -416,7 +423,7 @@ internal static class TrackVisuals
         // Animated targets: the plain decal's / ground's tracksplit group and inputs under their own ids.
         foreach (var target in materials.Where(m => m.StockGroup is null).Select(Target).Distinct().Where(t => !templates.ContainsKey(t)).ToArray())
         {
-            string from = Animation.IsFlow(target) || Animation.IsSpin(target) ? Decal : target == FloatTarget ? Opaque : throw new InvalidDataException("No template for " + target);
+            string from = Animation.IsFlow(target) || Animation.IsSpin(target) ? Decal : target == FloatTarget || transit.Any(m => Target(m.Material) == target) ? Opaque : throw new InvalidDataException("No template for " + target);
             var group = new XElement(templates[from].Group); group.SetAttributeValue("id", target);
             var instance = new XElement(templates[from].Instance); instance.SetAttributeValue("shaderGroup", "#" + target);
             templates[target] = (group, instance); layouts[target] = layouts[from];
@@ -460,6 +467,7 @@ internal static class TrackVisuals
                     "TDiffuseAlphaMap" or "TDiffuseSpecMap1" => diffuseId,
                     // Baked ambient (RGB) and sun visibility (A): per-vertex ramp lookup, or
                     // open-sky constant where the AO UV set carries the multilayer shading map.
+                    "TOcclusionMap" or "TAmbientOcclusion" or "TAmbientOcclusionMap" when material.Properties.ContainsKey(Lightbox) => "g2vr_white",
                     "TOcclusionMap" or "TAmbientOcclusion" or "TAmbientOcclusionMap" => layer is null ? AmbientRamp : SkyAmbient,
                     // Grey x ColourMapScale 2 = unchanged colour; multilayer: AC shading map x 1.
                     "TColourMap" => colourId,
@@ -714,6 +722,14 @@ internal static class TrackVisuals
                 // Animated geometry leaves its rest pose: the node box (GRID 2 culls by it) covers
                 // a rotor's whole swept disc and a floating mesh's whole bob.
                 if (mesh.Material.Spin is { } spin) Grow(drawNode, [spin.Hub - new Vector3(spin.Radius), spin.Hub + new Vector3(spin.Radius)]);
+                if (mesh.Material.Transit is { } ride)
+                {
+                    // Allow for the 8 m climb, pitch about the tail and hoof motion.
+                    var travel = ride.Sleigh ? ride.Travel + Vector3.Normalize(ride.Travel) * 2.5f : ride.Travel;
+                    var lift = ride.Sleigh ? Vector3.UnitY * 13 : Vector3.Zero;
+                    Grow(drawNode, mesh.Positions.Select(p => p + travel + lift).ToArray());
+                    Grow(drawNode, mesh.Positions.Select(p => p - travel - (ride.Sleigh ? Vector3.UnitY : Vector3.Zero)).ToArray());
+                }
                 if (mesh.Material.Floating) Grow(drawNode, [.. mesh.Positions.Select(p => p + Vector3.UnitY * Animation.Amplitude), .. mesh.Positions.Select(p => p - Vector3.UnitY * Animation.Amplitude)]);
                 // LOW: the same triangles through terrain_lod.fx (position + UV).
                 if (lowCopies && lowIds.TryGetValue(mesh.Material.Id, out var lowShader))
@@ -725,7 +741,7 @@ internal static class TrackVisuals
                 }
                 triangles += mesh.Indices.Length / 3;
                 // Floating meshes move; a static depth copy would cut into them.
-                if (IsOpaque(mesh.Material) && !mesh.Material.Floating) { opaque.Add(mesh); depthTriangles += mesh.Indices.Length / 3; }
+                if (IsOpaque(mesh.Material) && !mesh.Material.Floating && mesh.Material.Transit == null) { opaque.Add(mesh); depthTriangles += mesh.Indices.Length / 3; }
                 else if (mesh.Material.Id.EndsWith(CasterSuffix, StringComparison.Ordinal)) casterTriangles += mesh.Indices.Length / 3;
                 if (mesh.Material.Id.EndsWith(LayerSuffix, StringComparison.Ordinal)) layerTriangles += mesh.Indices.Length / 3;
             }
@@ -791,7 +807,7 @@ internal static class TrackVisuals
         object lod = lodOverrides ? WriteLodOverrides(donorVenue, venueOut, tileSize, Math.Max(tileSize, farSize), highToCull: !lowCopies, viewDistance: viewDistance) : "stock";
         // VIS identities cover every terrain tile, kept LAND tiles included (after ours).
         bounds = [.. bounds, .. savedTiles.Skip(parts.Count).Select(Visibility.Bounds)];
-        return (bounds, new { ViewDistance = viewDistance, SunShadows = sunReport, Visibility = pvsReport, FoliageShadowCasters = new { Materials = foliageShadow.Count, Triangles = casterTriangles, Group = CutoutCaster, CorridorMetres = CasterReach }, DepthOffsetLayers = new { Triangles = layerTriangles, MaximumGapMetres = LayerGap, ByMaterial = layerCounts.ToDictionary(k => k.Key, k => new[] { k.Value.Layered, k.Value.Free }), Groups = new[] { OffsetDecal, LayerCutout, OpaqueLayer }, FrontLayers = frontLayers is null ? null : new { MinimumGapMetres = FrontGap, Facing = FrontFacing, MaximumNormalY = FrontMaxUp } }, CoincidentDuplicates = coincident, HiddenLayersDropped = hiddenLayers, FarLodCopiesDropped = new { Meshes = source.FarLodMeshes, Triangles = source.FarLodTriangles }, KeptDonorLandTiles = keptLand.Count, MaterialMappings = report, Tiles = parts.Count, NearTileSizeMetres = tileSize, FarTileSizeMetres = farSize, LodOverrides = lod, Meshes = meshId,
+        return (bounds, new { ViewDistance = viewDistance, SunShadows = sunReport, LocalLights = localLights, Visibility = pvsReport, FoliageShadowCasters = new { Materials = foliageShadow.Count, Triangles = casterTriangles, Group = CutoutCaster, CorridorMetres = CasterReach }, DepthOffsetLayers = new { Triangles = layerTriangles, MaximumGapMetres = LayerGap, ByMaterial = layerCounts.ToDictionary(k => k.Key, k => new[] { k.Value.Layered, k.Value.Free }), Groups = new[] { OffsetDecal, LayerCutout, OpaqueLayer }, FrontLayers = frontLayers is null ? null : new { MinimumGapMetres = FrontGap, Facing = FrontFacing, MaximumNormalY = FrontMaxUp } }, CoincidentDuplicates = coincident, HiddenLayersDropped = hiddenLayers, FarLodCopiesDropped = new { Meshes = source.FarLodMeshes, Triangles = source.FarLodTriangles }, KeptDonorLandTiles = keptLand.Count, MaterialMappings = report, Tiles = parts.Count, NearTileSizeMetres = tileSize, FarTileSizeMetres = farSize, LodOverrides = lod, Meshes = meshId,
             DrawsByMaterial = draws.OrderByDescending(d => d.Value).ThenBy(d => d.Key, StringComparer.Ordinal).ToDictionary(d => d.Key, d => d.Value), Triangles = triangles, OpaqueDepthTriangles = depthTriangles,
             Materials = materials.Length, UniqueTextures = textureBytes.Count, TextureBytes = textureBytes.Values.Sum(b => (long)b.Length), TextureBytesTrimmed = textureBytesTrimmed, MaxTextureSize = maxTextureSize, LowCopies = lowCopies, ReverseTileIds = reverseTileIds, DonorTerrainRemoved = donorTiles.Length, OmittedCoverageTriangles = omittedCoverage });
     }
@@ -811,7 +827,8 @@ internal static class TrackVisuals
             var stored = new Box(node.BoundingBox.BoundsMin, node.BoundingBox.BoundsMax);
             var geometry = Visibility.Bounds(node);
             bool animated = node.ChildElements.OfType<PssgRenderStreamInstance>().Any(d =>
-                d.GetShaderInstance().ShaderGroup.TrimStart('#') is var g && (g == FloatTarget || Animation.IsSpin(g)));
+                d.GetShaderInstance().ShaderGroup.TrimStart('#') is var g && (g == FloatTarget || Animation.IsSpin(g) ||
+                    g.StartsWith("g2vr_rail_", StringComparison.Ordinal) || g.StartsWith("g2vr_cab_", StringComparison.Ordinal)));
             // Box.Contains also requires the boxes to be close; an animated node only has to enclose.
             bool encloses = Vector3.Min(geometry.Min, stored.Min) == stored.Min && Vector3.Max(geometry.Max, stored.Max) == stored.Max;
             if (animated ? !encloses : !stored.Contains(geometry) || !geometry.Contains(stored))

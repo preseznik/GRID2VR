@@ -11,6 +11,7 @@ internal enum SourceKind { AssettoCorsa, GoRacer }
 internal sealed record TrackDefinition(string AcTrack, string Layout, string Pins, string Location, string TitleLocation, string TitleRoute, string Label)
 {
     internal SourceKind Kind { get; init; } = SourceKind.AssettoCorsa;
+    internal bool IsSpillway => AcTrack is "SpillwayNine" or "SpillwayNineReverse" or "SpillwayNineSnow";
     internal string[] LakeMaterials { get; init; } = [];
     // Animation.cs: AC material name -> V scroll (UV/s, CSP offsetDSpeed); source kn5 files whose meshes float.
     internal Dictionary<string, float> Flows { get; init; } = [];
@@ -74,6 +75,21 @@ internal static class TrackDefinitions
             LakeMaterials = [GoRacerVisuals.WaterMaterial],
             // The same presets as Misty Loch: Daylight (day), Evening (day_alt), Morning Fog (night_alt).
             LightingPresets = [Tracks.LightingPresets.Evening, Tracks.LightingPresets.MorningFog],
+        },
+        new("SpillwayNine", "route_0", "spillway-nine-sources.json", "g2vr_spillway_nine", "SPILLWAY NINE", "SEAWALL CIRCUIT", "Spillway Nine")
+        {
+            Kind = SourceKind.GoRacer,
+            LightingPresets = [Tracks.LightingPresets.MarketNight, Tracks.LightingPresets.Sunset],
+        },
+        new("SpillwayNineReverse", "route_0", "spillway-nine-reverse-sources.json", "g2vr_spillway_reverse", "SPILLWAY NINE", "REVERSE", "Spillway Nine Reverse")
+        {
+            Kind = SourceKind.GoRacer,
+            LightingPresets = [Tracks.LightingPresets.Sunset, Tracks.LightingPresets.MarketNight],
+        },
+        new("SpillwayNineSnow", "route_0", "spillway-nine-snow-sources.json", "g2vr_spillway_snow", "SPILLWAY NINE", "SNOW LOOP", "Spillway Nine Snow Loop")
+        {
+            Kind = SourceKind.GoRacer,
+            LightingPresets = [Tracks.LightingPresets.Winter],
         },
     ];
 

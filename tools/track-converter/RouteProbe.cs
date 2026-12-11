@@ -75,40 +75,67 @@ internal static class RouteProbe
             (visuals ? $", {source.Visuals.Sum(m => m.Indices.Length / 3):N0} visual triangles, {source.Textures.Count} textures." : "."));
 
         WriteCollision(source, routeOut);
-        var route = WriteRoute(source, donorRoute, routeOut, [.. definition.BrakeZones.Where(z => z.Layout == layout), .. source.SourceBrakeZones]);
+        var route = WriteRoute(source, donorRoute, routeOut, [.. definition.BrakeZones.Where(z => z.Layout == layout), .. source.SourceBrakeZones], definition.AcTrack == "SpillwayNineSnow");
         var grid = WriteGrid(source, donorRoute, routeOut);
         // Drawn scenery for the intro shots' clearance and sight lines (glass does not block a view).
         var scenery = new SceneryHeights(visuals ? source.Visuals.Where(m => !m.Material.Name.Contains("glass", StringComparison.OrdinalIgnoreCase)) : []);
         var cameras = ReplayCameras.Write(donorRoute, routeOut, source.Collision, scenery);
-        WriteRecovery(source, routeOut);
+        if (definition.IsSpillway)
+        {
+            TrackCrossing.WriteRecovery(source.Gates, routeOut, definition.AcTrack == "SpillwayNineSnow");
+            Files.Json(Path.Combine(output, "crossing.json"), TrackCrossing.Audit(routeOut));
+        }
+        else WriteRecovery(source, routeOut);
         object? visualReport = null;
         if (visuals)
         {
             Console.WriteLine("Converting scenery, materials and textures...");
-            // G2VR_NO_GRASS_TUFTS (diagnostic): leave ksGrass tufts out, to measure their cost.
-            // G2VR_ALL_VISIBLE (diagnostic): the conservative all-visible track.vis instead of the PVS.
-            var pvs = Environment.GetEnvironmentVariable("G2VR_ALL_VISIBLE") is null ? new List<Pvs.Cell>() : null;
             var (lake, lakeSplit) = definition.LakeMaterials.Length > 0 ? LakeWater.Detach(source, definition.LakeMaterials) : (null, null);
-            var (animatedGroups, animated) = definition.Flows.Count > 0 || definition.FloatingFiles.Length > 0 || definition.Spins.Length > 0
+            var (animatedGroups, animated) = definition.IsSpillway || definition.Flows.Count > 0 || definition.FloatingFiles.Length > 0 || definition.Spins.Length > 0
                 ? Animation.Mark(source, definition) : ([], null);
-            var (tiles, report) = TrackVisuals.Build(source, donor, venueOut, reverseTileIds: reverseTileIds, grassTufts: Environment.GetEnvironmentVariable("G2VR_NO_GRASS_TUFTS") is null, pvs: pvs,
-                maxTextureSize: highQuality ? TrackVisuals.HighQualityTextureSize : TrackVisuals.MaxTextureSize, fullView: definition.FullView,
-                clipHiddenLayers: definition.Kind == SourceKind.GoRacer ? (HiddenLayerClip.GoRacerGap, GoRacerArt.Yields) : null,
-                frontLayers: definition.Kind == SourceKind.GoRacer ? GoRacerArt.FrontLayer : null);
-            var donorVis = File.ReadAllBytes(Path.Combine(donorRoute, "track.vis"));
-            object visReport = "all visible";
-            byte[] vis;
-            if (pvs is { Count: > 0 }) (vis, visReport) = Visibility.WritePvs(tiles, donorVis, pvs);
-            else vis = Visibility.Write(tiles, donorVis);
-            File.WriteAllBytes(Replace(routeOut, "track.vis"), vis);
+            (object Scenery, object Visibility) BuildCity(AcSource city, string target)
+            {
+                // G2VR_NO_GRASS_TUFTS (diagnostic): leave ksGrass tufts out, to measure their cost.
+                // G2VR_ALL_VISIBLE (diagnostic): the conservative all-visible track.vis instead of the PVS.
+                var pvs = Environment.GetEnvironmentVariable("G2VR_ALL_VISIBLE") is null ? new List<Pvs.Cell>() : null;
+                var (tiles, report) = TrackVisuals.Build(city, donor, target, reverseTileIds: reverseTileIds, grassTufts: Environment.GetEnvironmentVariable("G2VR_NO_GRASS_TUFTS") is null, pvs: pvs,
+                    maxTextureSize: highQuality ? TrackVisuals.HighQualityTextureSize : TrackVisuals.MaxTextureSize, fullView: definition.FullView,
+                    clipHiddenLayers: definition.Kind == SourceKind.GoRacer ? (HiddenLayerClip.GoRacerGap, GoRacerArt.Yields) : null,
+                    frontLayers: definition.Kind == SourceKind.GoRacer ? GoRacerArt.FrontLayer : null,
+                    cityLighting: definition.IsSpillway ? Path.Combine(target, "lighting_day.xml") : null);
+                var donorVis = File.ReadAllBytes(Path.Combine(donorRoute, "track.vis"));
+                object visReport = "all visible";
+                byte[] vis;
+                if (pvs is { Count: > 0 }) (vis, visReport) = Visibility.WritePvs(tiles, donorVis, pvs);
+                else vis = Visibility.Write(tiles, donorVis);
+                File.WriteAllBytes(Replace(Path.Combine(target, Route), "track.vis"), vis);
+                Console.WriteLine($"Visuals: {tiles.Length} tiles in tracksplit.pssg, {(pvs is { Count: > 0 } ? "visibility-culled" : "conservative all-visible")} track.vis.");
+                return (report, visReport);
+            }
+
+            var (report, visReport) = BuildCity(source, venueOut);
             var water = lake is null ? null : new { Split = lakeSplit, Patches = LakeWater.Write(lake, gameRoot, venueOut, routeOut, inputs) };
             // After the water: presets carry their own water definitions.
             var presets = definition.LightingPresets.Length > 0
                 ? new { Venue = LightingPresets.Write(gameRoot, venueOut, PresetVenue, definition.LightingPresets, inputs), Route = LightingPresets.WriteRoute(gameRoot, set => Path.Combine(PresetVenue(set), Route), definition.LightingPresets, inputs) } : null;
-            visualReport = new { Scenery = report, TrackVis = visReport, Water = water, Animated = animated, LightingPresets = presets,
+            var cities = new Dictionary<string, object>();
+            if (definition.IsSpillway)
+                foreach (var preset in definition.LightingPresets)
+                {
+                    string set = LightingPresets.Set(preset);
+                    // Snow Mist uses the Winter Sun geometry with a lower sun and a new light bake.
+                    var city = definition.AcTrack == "SpillwayNineSnow" ? source : SpillwayVisuals.City(source, acTrack, definition, set);
+                    // Presets share the venue shader pack. A mismatched route would
+                    // send a vehicle through the wrong side of its station.
+                    if (!city.Visuals.Select(m => m.Material.Transit).ToHashSet().SetEquals(source.Visuals.Select(m => m.Material.Transit)))
+                        throw new InvalidDataException("Mismatched Spillway vehicle paths for " + set);
+                    foreach (var (path, hash) in city.Inputs) inputs[path] = hash;
+                    var built = BuildCity(city, PresetVenue(set));
+                    cities.Add(set, new { Source = city.Report, built.Scenery, TrackVis = built.Visibility });
+                }
+            visualReport = new { Scenery = report, TrackVis = visReport, Water = water, Animated = animated, LightingPresets = presets, Cities = cities,
                 CutoutShader = CutoutShader.Write(gameRoot, Path.Combine(output, "overlay"), inputs, animatedGroups),
                 VertexAmbient = (object?)source.Ambient?.Report() ?? "none (Custom Shaders Patch ambient occlusion not found or not readable); open-sky ambient" };
-            Console.WriteLine($"Visuals: {tiles.Length} tiles in tracksplit.pssg, {(pvs is { Count: > 0 } ? "visibility-culled" : "conservative all-visible")} track.vis.");
         }
         // Further layouts of the venue as further routes: their own collision, driving line,
         // progress, grid, cameras and recovery; the venue's scenery, lighting and water shared.
@@ -211,7 +238,7 @@ internal static class RouteProbe
         Console.WriteLine($"Collision: {readback.Length:N0} triangles read back, 0 unmatched at 2 cm.");
     }
 
-    static object WriteRoute(AcSource source, string donorRoute, string routeOut, BrakeZone[] brakeZones)
+    static object WriteRoute(AcSource source, string donorRoute, string routeOut, BrakeZone[] brakeZones, bool snowLoop = false)
     {
         var gates = source.Gates;
         // Progress: circuit type, gate 0 on the start/finish line, three timed splits.
@@ -222,7 +249,14 @@ internal static class RouteProbe
         {
             var g = gates[progressIndices[i]]; var left = LeftOf(g.Tangent);
             var l = g.Position + left * (g.Left + 1); var r = g.Position - left * (g.Right + 1);
-            progress.Add(new XElement("gate", new XAttribute("id", i), new XAttribute("distance", F(g.Distance + 1)), Vec("left", l), Vec("right", r), Vec("crossing", (l + r) / 2)));
+            var crossing = (l + r) / 2;
+            // The single looping deck doubles back above its entrance.
+            if (snowLoop)
+            {
+                var margin = left * TrackCrossing.LoopExtension(g.Distance);
+                l += margin; r -= margin;
+            }
+            progress.Add(new XElement("gate", new XAttribute("id", i), new XAttribute("distance", F(g.Distance + 1)), Vec("left", l), Vec("right", r), Vec("crossing", crossing)));
         }
         var splits = new XElement("route", new XAttribute("id", 0), new XAttribute("direction", "forwards"), new XAttribute("num_splits", 4),
             new XElement("split", new XAttribute("id", 0), new XAttribute("type", "finish"), new XAttribute("gate", 0)));

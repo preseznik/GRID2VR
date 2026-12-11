@@ -487,13 +487,22 @@ class SessionConfigurationTests(unittest.TestCase):
     def test_race_rejects_invalid_count_control_and_missing_flow(self):
         cases = [dict(mode='race', control='human', opponents=count) for count in (0, 8, -1, True, 1.5, '2')]
         cases += [dict(mode='race', opponents=1), dict(mode='race', control='human', opponents=1),
-                  dict(opponents=1), dict(mode='practice', control='human', opponents=1),
+                  dict(opponents=8), dict(mode='practice', control='human', opponents=1),
                   dict(mode='normal', control='human')]
         for options in cases:
             destination = Path(self.temp.name)/'invalid race'
             with self.subTest(options=options), self.assertRaises(ValueError):
                 self.prepare(destination, **options)
             self.assertFalse(destination.exists())
+
+    def test_ai_benchmark_verifies_an_eight_car_grid(self):
+        destination = Path(self.temp.name)/'ai grid'
+        data = self.prepare(destination, mode='benchmark', control='ai', opponents=7, laps=3)
+        grid = ET.parse(destination/'session.xml').getroot().find('track')
+        self.assertEqual((grid.get('number_cars'), grid.get('laps')), ('8', '3'))
+        self.assertEqual([car.get('grid') for car in grid], list(map(str, range(8))))
+        with patch.object(sessions, 'SUPPORTED_AVX_SHA256', self.digest):
+            self.assertEqual(sessions.verify(self.root, destination), data)
 
     def add_car(self, code, livery='user'):
         folder = self.root/'cars/models'/code

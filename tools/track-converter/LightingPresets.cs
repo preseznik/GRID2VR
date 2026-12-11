@@ -25,8 +25,9 @@ namespace GRID2VR.Tracks;
 
 internal static class LightingPresets
 {
-    internal const string Evening = "Evening", MorningFog = "Morning Fog";
-    internal static string Set(string preset) => preset switch { Evening => "day_alt", MorningFog => "night_alt", _ => throw new ArgumentException("Unknown lighting preset: " + preset) };
+    internal const string Evening = "Evening", MorningFog = "Morning Fog", MarketNight = "Market Night",
+        Sunset = "Golden Sunset", Winter = "Snow Mist";
+    internal static string Set(string preset) => preset switch { Evening or Sunset => "day_alt", MorningFog or Winter => "night_alt", MarketNight => "night", _ => throw new ArgumentException("Unknown lighting preset: " + preset) };
 
     const string SunsetDonor = "tracks/locations/p2p/california";
     // A California sunset route (TrackNames sunset routes): its sky dome for Evening.
@@ -38,7 +39,9 @@ internal static class LightingPresets
     // Okutama's night_alt set is GRID 2's fog (grey fog at 100 m under a flat grey dome): Morning Fog's sky.
     const string FogDonor = "tracks/locations/p2p/okutama";
     const string FogSky = "tracks/locations/p2p/okutama/route_3/sky_night_alt.pssg";
-    static string Sky(string preset) => preset == Evening ? SunsetSky : FogSky;
+    const string CityDonor = "tracks/locations/cities/chicago";
+    const string NightSky = CityDonor + "/route_0/sky_night.pssg";
+    static string Sky(string preset) => preset switch { Evening or Sunset => SunsetSky, MarketNight => NightSky, _ => FogSky };
     // How bright the dome draws (the venue's 1.4 inner gamma darkens it).
     static readonly string[] SkyGamma = ["skyGammaInnerAngle", "skyGammaInnerGamma", "skyGammaInnerScale", "skyGammaOuterAngle", "skyGammaOuterGamma", "skyGammaOuterScale"];
 
@@ -86,7 +89,30 @@ internal static class LightingPresets
             Directory.CreateDirectory(target);
             XDocument lighting; var copies = new Dictionary<string, string>(StringComparer.Ordinal);
             Dictionary<string, string> changed;
-            if (preset == Evening)
+            if (preset == MarketNight)
+            {
+                var donor = Files.Inside(gameRoot, CityDonor);
+                lighting = Read(Path.Combine(donor, "lighting_night.xml"), inputs);
+                changed = Geography.ToDictionary(key => key, key => (string)Param(day, key).Attribute(key)!);
+                // Keep the native night dome, gamma, reflection maps and sun together.
+                changed["backlight_ambient_colour"] = "0.330 0.375 0.440";
+                changed["backlight_sky_colour"] = "0.475 0.545 0.650";
+                foreach (var prefix in new[] { "fog", "fogConsole" })
+                {
+                    changed[prefix + "Colour"] = "0.178 0.234 0.440";
+                    changed[prefix + "ColourBrightness"] = F(.74f);
+                    changed[prefix + "HazeColour"] = "0.100 0.175 0.395";
+                    changed[prefix + "HazeColour2"] = "0.310 0.145 0.390";
+                    changed[prefix + "HazeDistance"] = F(395);
+                    changed[prefix + "Start"] = F(22);
+                    changed[prefix + "Distance"] = F(240);
+                    changed[prefix + "DensityCap"] = F(.66f);
+                }
+                copies["skymap"] = Path.Combine(donor, "skymap_night.clm");
+                copies["envmap"] = Path.Combine(donor, "envmap_night.pssg");
+                copies["ambientmaps"] = Path.Combine(donor, "ambientmaps_night.pssg");
+            }
+            else if (preset is Evening or Sunset)
             {
                 string donor = Files.Inside(gameRoot, SunsetDonor);
                 lighting = Read(Path.Combine(donor, "lighting_day_alt.xml"), inputs);
@@ -95,6 +121,21 @@ internal static class LightingPresets
                 float turn = azimuth - Value(lighting, "rotationangle");
                 changed = new() { ["rotationangle"] = F(azimuth), ["spec_rotationangle"] = F(azimuth), ["skyRotationAngle"] = F(Value(lighting, "skyRotationAngle") + turn),
                     ["flagLightRotation"] = F(Value(lighting, "flagLightRotation") + turn), ["teardropLightRotation"] = F(Value(lighting, "teardropLightRotation") + turn) };
+                if (preset == Sunset)
+                {
+                    changed["backlight_sun_colour"] = "1.000 0.665 0.307";
+                    changed["backlight_sky_colour"] = "0.950 0.687 0.530";
+                    changed["specular_colour"] = "1.000 0.705 0.405";
+                    foreach (var prefix in new[] { "fog", "fogConsole" })
+                    {
+                        changed[prefix + "Colour"] = "0.965 0.613 0.372";
+                        changed[prefix + "HazeColour"] = "1.000 0.665 0.285";
+                        changed[prefix + "HazeColour2"] = "0.930 0.448 0.405";
+                        changed[prefix + "Start"] = F(38);
+                        changed[prefix + "Distance"] = F(390);
+                        changed[prefix + "DensityCap"] = F(.59f);
+                    }
+                }
                 // The venue's ground-cover palette and ambient maps stay (the pack's day files).
                 copies["skymap"] = Path.Combine(donor, "skymap_day_alt.clm"); copies["envmap"] = Path.Combine(donor, "envmap_day_alt.pssg");
                 copies["waterdefs"] = File.Exists(Venue("waterdefs_day.xml")) ? Files.Inside(gameRoot, SunsetWater) : "";
@@ -121,6 +162,17 @@ internal static class LightingPresets
                 string donor = Files.Inside(gameRoot, FogDonor);
                 var fog = Read(Path.Combine(donor, "lighting_night_alt.xml"), inputs);
                 foreach (var key in SkyGamma) changed[key] = (string)Param(fog, key).Attribute(key)!;
+                if (preset == Winter)
+                {
+                    changed["skyGlobalColour"] = "0.750 0.835 0.955";
+                    foreach (var prefix in new[] { "fog", "fogConsole" })
+                    {
+                        changed[prefix + "Colour"] = "0.700 0.792 0.906";
+                        changed[prefix + "HazeColour"] = "0.590 0.725 0.860";
+                        changed[prefix + "Distance"] = F(210);
+                        changed[prefix + "DensityCap"] = F(.78f);
+                    }
+                }
                 changed["skyRotationAngle"] = F(Value(fog, "skyRotationAngle") + azimuth - Value(fog, "rotationangle"));
                 copies["skymap"] = Path.Combine(donor, "skymap_night_alt.clm"); copies["envmap"] = Path.Combine(donor, "envmap_night_alt.pssg");
                 // Ambient maps, palette and water stay the pack's day files.
@@ -137,7 +189,8 @@ internal static class LightingPresets
             // Read back: the set parses and carries the preset's values.
             var saved = Read(Path.Combine(target, "lighting_day.xml"), new Dictionary<string, string>());
             foreach (var (key, value) in changed) if ((string?)Param(saved, key).Attribute(key) != value) throw new InvalidDataException($"{preset} lighting lost {key}.");
-            report.Add(new { Preset = preset, Set = set, Files = written, Values = changed, SunAzimuth = azimuth, SunHeight = Value(saved, "heightangle"), Source = preset == Evening ? SunsetDonor + " day_alt" : "venue day set; sky " + FogDonor + " night_alt" });
+            report.Add(new { Preset = preset, Set = set, Files = written, Values = changed, SunAzimuth = Value(saved, "rotationangle"), SunHeight = Value(saved, "heightangle"),
+                Source = preset switch { Evening or Sunset => SunsetDonor + " day_alt", MarketNight => CityDonor + " night; sky " + NightSky, _ => "venue day set; sky " + FogDonor + " night_alt" } });
         }
         return report;
     }

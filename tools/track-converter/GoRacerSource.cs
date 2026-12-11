@@ -102,6 +102,21 @@ internal static class GoRacerSource
             throw new InvalidDataException($"Racing line side is ambiguous (centre {centreEnergy:0.###}, +{plus:0.###}, -{minus:0.###}).");
         var line = Enumerable.Range(0, n).Select(i => centre[i] + leftC[i] * (sign * lateral[i])).ToArray();
 
+        if (definition.AcTrack == "SpillwayNineSnow")
+        {
+            // GRID 2 projects AI gates horizontally. Keep the run-up straight, then
+            // guide the car onto the offset exit. Only the rotating deck connects them.
+            static float Ease(float u) { u = Math.Clamp(u, 0, 1); return u * u * (3 - 2 * u); }
+            for (int i = 2800; i <= 3090; i++)
+            {
+                float exit = Ease((i - 2931) / 55f) * (1 - Ease((i - 2960) / 130f));
+                centre[i] -= leftC[i] * (16.5f * exit);
+                float blend = Ease((i - 2800) / 60f) * (1 - Ease((i - 3000) / 90f));
+                line[i] = Vector3.Lerp(line[i], centre[i], blend);
+                halves[i] -= blend;
+            }
+        }
+
         var min = line.Aggregate(Vector3.Min); var max = line.Aggregate(Vector3.Max);
         source.Origin = placeOrigin(min, max);
         var gates = new List<Gate>(); float minEdge = float.MaxValue;
@@ -142,7 +157,8 @@ internal static class GoRacerSource
         foreach (var (a, b, c, _) in Triangles(Input(Runtime(definition, "Terrain"))))
         {
             // Barriers line the whole course: terrain the cars cannot reach is no collision.
-            if (!reach.Near(a) && !reach.Near(b) && !reach.Near(c) && !reach.Near((a + b + c) / 3)) { beyondReach++; continue; }
+            // Spillway's sparse, invisible catch tray must have no holes outside the circuit.
+            if (!definition.IsSpillway && !reach.Near(a) && !reach.Near(b) && !reach.Near(c) && !reach.Near((a + b + c) / 3)) { beyondReach++; continue; }
             // GoRacer's terrain also runs under the road: a second road surface at the same height.
             if (new[] { a, b, c, (a + b + c) / 3 }.All(p => onDriveable.At(p) is not null)) { underDriveable++; continue; }
             string key = ground.At((a + b + c) / 3) ?? "unclassified";
@@ -153,7 +169,9 @@ internal static class GoRacerSource
         }
         source.SourceBrakeZones = BrakeZones(Input($"Artifacts/{Track(definition)}/road/road-report.json"), definition.Layout);
         // Scenery (M2): the Environment GLB's materials as GRID 2 terrain and decals (GoRacerVisuals).
-        var visualReport = visuals ? GoRacerVisuals.Read(source, Input, Track(definition), length) : null;
+        var visualReport = !visuals ? null : definition.IsSpillway
+            ? SpillwayVisuals.Read(source, Input, Track(definition), Runtime(definition, "Environment"))
+            : GoRacerVisuals.Read(source, Input, Track(definition), length);
         source.Report = new
         {
             GoRacerTrack = Track(definition), Route = definition.Layout, Waypoints = n, LengthMetres = length, Gates = source.Gates.Length,

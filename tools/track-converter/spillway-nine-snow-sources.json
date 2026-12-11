@@ -1,0 +1,189 @@
+{
+  "Schema": 1,
+  "Track": "SpillwayNineSnow",
+  "Layout": "route_0",
+  "GoRacerCommit": "",
+  "AddedTextures": [],
+  "Files": [
+    {
+      "Path": "Artifacts/SpillwayNineSnow/road/road-report.json",
+      "Sha256": "B330743D3ACC3FD77D081264B77E5375BA6A07377C287047E5B0572FAB52821C"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineSnow/Runtime/SM_SpillwayNineSnow_Barriers.glb",
+      "Sha256": "670EDF8D31F4592D99BA6EF6CE481E20CDDA1F3B0CB7BAF5534DB6FC893CFE3E"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineSnow/Runtime/SM_SpillwayNineSnow_Driveable.glb",
+      "Sha256": "FCDFC997979CE95FBCCB258D1EDD1E18B2E45663345E6118AEDB600A2CAC85EE"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineSnow/Runtime/SM_SpillwayNineSnow_Environment.glb",
+      "Sha256": "EA40B26810041FF40F39B9E101F215936FC3B280FE6E0178601D5EB98CD43C71"
+    },
+    {
+      "Path": "Content/SourceArt/GLB/Tracks/SpillwayNineSnow/Runtime/SM_SpillwayNineSnow_Terrain.glb",
+      "Sha256": "4AB5E7A0657E0AC09FE243EF3083B1FC3BC051F516226537CBF8B42177046333"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Amber.png",
+      "Sha256": "166F6B982BDD4F66DAFE5C4E401EB18FB57B07BFF9F0769B7470DF24E61E01E8"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/ArcadeRoad.png",
+      "Sha256": "DE031B79130F696F0630F36C9D68D783F11334C2A9618B6946D116C6CC6FA273"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Asphalt.png",
+      "Sha256": "C7F912EC0D6F66A450DB13DC4B4FAC9A16D4192D169BEB2D1516337169915269"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Awning.png",
+      "Sha256": "FDFEF5B6C9E4C2A717DD610039F940A04855CF1FB6AFE3CAFBDB579BECFE3EC6"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/BridgeRoad.png",
+      "Sha256": "039E4C93303510F1C130918FB542901456B4B42CE79DBEA5159C421A1AE315A3"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Caution.png",
+      "Sha256": "1BF9963ED3CD581C388125440D61ACAD3F82F2C6921282E6D2C7EF748CE4ACBC"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Channel.png",
+      "Sha256": "41D46941DCE4E6D605C4B22B8084138CB9B0A271EDD2D4B0E6404A31743E9581"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Chevron.png",
+      "Sha256": "BBD44D9E6A33F185D97EDD07E01A1EBFCA139BDB1666889BF3D543F60822CCA3"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Cloud.png",
+      "Sha256": "C2A253E05EB817C2B8C45EA8ABD0C08BE7B2AA942099CD1B4BA6177EA03B010E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Concrete.png",
+      "Sha256": "7C62C0802A03197EE380918BF8AC7D36FF648B4C026399A6AE85A442F2706E09"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Cyan.png",
+      "Sha256": "80754769B659FAA2A0289297E02080B92531A8444861082402F65349F3955057"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/DeckRoad.png",
+      "Sha256": "DE031B79130F696F0630F36C9D68D783F11334C2A9618B6946D116C6CC6FA273"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Depth.png",
+      "Sha256": "B355126B6C4B7753AD10E18413E7B55588F8560D60CCADF1C1AA8BDC848A52C4"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Facades.png",
+      "Sha256": "8E18C118F1254CAAE3E046D58769B97170006E60FD523FC2C733B21D795700F2"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Gallery.png",
+      "Sha256": "CBBBCA7E48AC7669DC84AFBCE9BB75C85C5C00D8F013DA3BDA4EE4B50505FD69"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/GateBoard.png",
+      "Sha256": "CB08B43414E9E3AA445D41518F460A0C56DD3E31E0EC5CA0B6529E2997E82C98"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Glass.png",
+      "Sha256": "1340DA7BFF5EC4236CA3AA41BE5B17AA79F1704ECEFF687EC242BDBA26B90317"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Housing.png",
+      "Sha256": "883120743F01C18423E2B676431F085A1D868EA80790D3D895237A240F12DE84"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Iron.png",
+      "Sha256": "2A368636AD4E8A8AA914EBDED8F47D26D0C441052D118C4670AE454C801C3ACC"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Kerb.png",
+      "Sha256": "EB306D8301675B0A901457F310E975246ACEFDCB8E7DA1FA530546D8684007C3"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/LoopBoard.png",
+      "Sha256": "C2AF78305C459DD8DE89AE3F5868008995F7F04A6FE7081A1D7D772854CBB8B8"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/LoopRoad.png",
+      "Sha256": "CEAFE6B5E03D7128B438D909099F9E20CB7288FAB34A48C5CE300981C0E4F9A8"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Neon.png",
+      "Sha256": "865EDB18F0D42224949CC5E5ACA1413F756CE2C5B573BB9CC56A46D9FAC4E2EF"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Office.png",
+      "Sha256": "9EAC5D64ECBD8B650F736853ED823E2945D05A8D4FDA2B765E85B6BE23FA7B0E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Paint.png",
+      "Sha256": "6C475A8A32AF98C962B97FF1743BD719FD5C79325CE84E183C6076AEE941D59C"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Patina.png",
+      "Sha256": "AEB1C91FC5F849A50974FB15402091EE5837B2C1577A1CE289A2885142DB7837"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/PortBoard.png",
+      "Sha256": "A643B7A5865760A432033D97FE597DD9C16E39C71AE0C4100BF22276E880DA3E"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/QuayBoard.png",
+      "Sha256": "E0C64317B62EC71907A83254B3CC6E4B6F858D8977A062AF8E59C10247D022C9"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Rose.png",
+      "Sha256": "FE688A0E67145585E3EE8BA39C36455F9F94B86F0D4469D75F661AEBB5DC0131"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Shutter.png",
+      "Sha256": "1E6EEA785110A93CC1D32D7EB98C86A8910632700CDC98E01241DEFB009C0229"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/SignRose.png",
+      "Sha256": "E8E7A56CE549788373FD64F0A5BD8BC4F58A0870356F3D985862090341A094A6"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Sleigh.png",
+      "Sha256": "49D7B6C5A63D23FD2192E50168162DAB5061B1607BEDD398DB04E422AFF8B108"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Snow.png",
+      "Sha256": "B1C732E6C9EA88B26BC05FE12F41B4E5AD98EB8EC9CA4C8076D6CBB7593E4F7D"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Stalls.png",
+      "Sha256": "BEC688712BBD8B2290DA25BE02A1B473AC8EF9EFCAC0CDBDC09A819F14C4E6C8"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/StartRoad.png",
+      "Sha256": "694DE9085F7B2666EC3BF7DCD4E1EA1ED7820763BB930D3468B2BF78DBFA7107"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/T_SpillwayNineSnow_RoadLine_LUT.png",
+      "Sha256": "3CC9C92B8CA92BC5F090AEBC507317693D119E7AA214A8253A27AA522E3C7800"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Tenement.png",
+      "Sha256": "66768ED097B98CF057D9BC36E675EEFA4DD5EDB7B9ED7F2633853753EC2D519D"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/TramRoad.png",
+      "Sha256": "35036B4DDD63DCE306093224915FB8FB51B2BDF1F3B297DB8F4CABB96AEF6531"
+    },
+    {
+      "Path": "Content/SourceArt/SpillwayNineSnow/Textures/Tube.png",
+      "Sha256": "367E27084EBA8D97ED4F82C704C1F83F78338A968908735C5817E54D63997779"
+    },
+    {
+      "Path": "Content/TrackData/SpillwayNineSnow.track.json",
+      "Sha256": "D1556B911B1C43F1916270CF091BBD9597A9B370775D136008F91345BA06B942"
+    }
+  ]
+}
