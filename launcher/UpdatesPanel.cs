@@ -39,7 +39,8 @@ internal sealed class UpdatesPanel : UserControl
     private readonly Func<bool, CancellationToken, Task<AppRelease?>> checkForRelease;
     private CancellationTokenSource? operation;
     private AppRelease? release;
-    private bool sessionIdle;
+    private string? installBlock = "Waiting for session status…";
+    private event Action<string?>? InstallBlockChanged;
     public event Action<AppRelease?>? UpdateAvailable;
     public AppRelease? AvailableUpdate => returningStable ? null : release;
     private bool returningStable;
@@ -91,20 +92,43 @@ internal sealed class UpdatesPanel : UserControl
         try { new UpdatePreferences(startup.Checked, experimental.Checked).Save(root); }
         catch (Exception ex) { status.Text = ex.Message; }
     }
-    public void SetIdle(bool idle) { sessionIdle = idle; Enable(); }
+    // The modal About dialog can open while the main launcher is still loading.
+    internal void FollowSession(UpdatesPanel launcher)
+    {
+        SetInstallBlock(launcher.installBlock);
+        launcher.InstallBlockChanged += SetInstallBlock;
+        Disposed += (_, _) => launcher.InstallBlockChanged -= SetInstallBlock;
+    }
+    internal void SetInstallBlock(string? reason)
+    {
+        if (installBlock == reason) return;
+        installBlock = reason;
+        if (operation is null && release?.Installer is not null) ShowOffer();
+        Enable();
+        InstallBlockChanged?.Invoke(reason);
+    }
     internal void SetRelease(AppRelease? value)
     {
         if (IsDisposed) return;
         release = value; returningStable = false;
-        status.Text = release is null ? "You have the latest available release." : $"Update available: {release.Tag}" + (release.Installer is null ? ". No verified installer is attached; open GitHub releases." : ". Ready to download.");
+        ShowOffer();
         Enable(); UpdateAvailable?.Invoke(release);
+    }
+    private void ShowOffer()
+    {
+        if (release is null) { status.Text = "You have the latest available release."; return; }
+        var prefix = returningStable ? "Stable release selected." : $"Update available: {release.Tag}.";
+        var action = release.Installer is null ? "No verified installer is attached. Open GitHub releases."
+            : installBlock ?? (returningStable ? "Choose Download and install to continue." : "Ready to download.");
+        status.Text = $"{prefix} {action}";
     }
     private void Enable()
     {
         check.Enabled = experimental.Enabled = operation is null;
         notes.Enabled=operation is null && release is not null;
-        stable.Enabled=sessionIdle && operation is null;
-        install.Enabled = sessionIdle && operation is null && release?.Installer is not null;
+        var canInstall = installBlock is null && operation is null;
+        stable.Enabled = canInstall;
+        install.Enabled = canInstall && release?.Installer is not null;
     }
     private async Task Check()
     {
@@ -125,20 +149,20 @@ internal sealed class UpdatesPanel : UserControl
     }
     private async Task ReturnStable()
     {
-        if(operation is not null || !sessionIdle)return;
+        if(operation is not null || installBlock is not null)return;
         operation=new();Enable();status.Text="Finding the latest Stable release…";
         try {
             var candidate=await new Updates(http).Check(false,operation.Token,allowOlder:true);
             if(IsDisposed)return;
             if(candidate?.Installer is null)throw new IOException("No verified Stable installer is available yet.");
             if(MessageBox.Show(this,$"Install Stable {candidate.Tag}? This may be an older version. Settings and careers are kept.","Return to stable",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
-            release=candidate;returningStable=true;status.Text="Stable release selected. Choose Download and install to continue.";
+            release=candidate;returningStable=true;ShowOffer();
         } catch(Exception ex){if(!IsDisposed)status.Text=ex.Message;}
         finally{operation.Dispose();operation=null;if(!IsDisposed)Enable();}
     }
     private async Task Download()
     {
-        if (operation is not null || release?.Installer is not { } asset || !sessionIdle) return;
+        if (operation is not null || release?.Installer is not { } asset || installBlock is not null) return;
         operation = new(); Enable(); progress.Value = 0; progress.Visible = cancel.Visible = true; status.Text = "Downloading " + release.Tag + "…";
         try
         {
@@ -147,7 +171,7 @@ internal sealed class UpdatesPanel : UserControl
             var reporting = new Progress<int>(p => { if (!IsDisposed) progress.Value = p; });
             var file = await Task.Run(() => new Updates(http).Download(asset, root, reporting, token), token);
             if (IsDisposed || token.IsCancellationRequested) return;
-            if (!sessionIdle) throw new IOException("Download verified. Finish the session before installing.");
+            if (installBlock is not null) throw new IOException("Download verified. " + installBlock);
             Updates.BackupPreferences(root);
             var previous=UpdatePreferences.Load(root);
             if(returningStable)new UpdatePreferences(previous.CheckAtStartup,false).Save(root);

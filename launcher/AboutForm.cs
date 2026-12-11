@@ -5,7 +5,7 @@ internal sealed class AboutForm : LauncherForm
     private readonly UpdatesPanel updates;
     public AppRelease? AvailableUpdate => updates.AvailableUpdate;
     public event Action<AppRelease?>? UpdateAvailable;
-    public AboutForm(string root, int recenterKey, int recenterModifiers, string? topic = null, bool sessionIdle = true,
+    public AboutForm(string root, int recenterKey, int recenterModifiers, string? topic = null, UpdatesPanel? launcherUpdates = null,
         AppRelease? knownUpdate = null, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null)
     {
         Text = "GRID2VR — Help / About";
@@ -42,9 +42,10 @@ internal sealed class AboutForm : LauncherForm
         Link("GitHub / report an issue",Updates.Repository+"/issues"); Link("Releases",Updates.Repository+"/releases");
         Link("Support on Patreon",Branding.Patreon).Name="SupportPatreon";content.Controls.Add(links);
         updates=new UpdatesPanel(root,about:true,releaseCheck:releaseCheck);content.Controls.Add(updates);
+        if (launcherUpdates is not null) updates.FollowSession(launcherUpdates);
         updates.UpdateAvailable += result => UpdateAvailable?.Invoke(result);
         if (knownUpdate is not null) updates.SetRelease(knownUpdate);
-        Shown+=async (_,_)=>{updates.SetIdle(sessionIdle);await updates.Start(forceCheck:true);};
+        Shown += async (_, _) => await updates.Start(forceCheck: true);
 
         var instructionLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         instructionLayout.ColumnStyles.Add(new(SizeType.Percent, 100));

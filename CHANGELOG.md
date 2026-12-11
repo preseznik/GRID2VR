@@ -1,3 +1,8 @@
+# GRID2VR 0.2.36 — Experimental
+
+- **CUSTOM tracks** now shows manual installs first. Ljubljana City Circuit and Spillway Nine appear below a divider under **In-app Download**. You can collapse that section, and the launcher remembers your choice.
+- **Launcher updates** now work even if you open Help / About during startup. **Download and install** becomes available as soon as the launcher is ready. If you need to wait, the launcher explains why.
+
 # GRID2VR 0.2.35 — Experimental
 
 - **Spillway Nine** is a new street circuit above a futuristic city. Race through the industrial market in **Daylight**, under neon towers in **Market Night**, or past white buildings and blue domes in **Golden Sunset**. All three settings are available on **Forward** and **Reverse**.

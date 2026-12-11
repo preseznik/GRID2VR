@@ -121,6 +121,7 @@ internal sealed partial class MainForm : LauncherForm
         layout.Controls.Add(tabs);
         var launcherPage = Page(tabs, "Launcher");
         customTracks = new CustomTrackPanel(client.Root);
+        RememberSection(customTracks.DownloadHeader);
         launcherPage.Controls.Add(customTracks);
         var selectionColumns = Columns(launcherPage); var selection = selectionColumns.First;
         Section(selection, "Event selection");
@@ -837,7 +838,13 @@ internal sealed partial class MainForm : LauncherForm
     {
         var idle = known && !pending && !active && launchWorker is null && DateTime.UtcNow >= launchGrace && !busy;
         profiles.SetIdle(idle);
-        updates.SetIdle(idle);
+        updates.SetInstallBlock(active ? "End the GRID 2 session before updating."
+            : pending ? "Restore original files before updating."
+            : busy ? "Waiting for the launcher to finish…"
+            : !known ? "Waiting for session status. Check the Launcher tab if this continues."
+            : !idle ? "Waiting for GRID 2 to finish starting…"
+            : customTracks.IsWorking ? "Wait for the track installation to finish."
+            : null);
         var selected = loaded && car.SelectedItem != null && track.SelectedItem != null && runtime.SelectedItem != null;
         desktop.Enabled = vr.Enabled = selected && idle && !capturingRecenter;
         vr.Enabled &= !queryingHeadset;
@@ -873,7 +880,7 @@ internal sealed partial class MainForm : LauncherForm
     }
     private async void ShowAbout(string? topic = null)
     {
-        using var dialog = new AboutForm(client.Root, recenterKey, recenterModifiers, topic, sessionIdle: !active && !pending && !busy, knownUpdate: availableUpdate);
+        using var dialog = new AboutForm(client.Root, recenterKey, recenterModifiers, topic, launcherUpdates: updates, knownUpdate: availableUpdate);
         dialog.UpdateAvailable += ShowUpdateNotice;
         dialog.ShowDialog(this);
         if (!IsDisposed)
@@ -967,19 +974,25 @@ internal sealed partial class MainForm : LauncherForm
     private void Section(Control content, string title)
     {
         var header = new SectionHeader(title) { Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 12, 0, 8) };
+        RememberSection(header);
+        content.Controls.Add(header);
+    }
+    private void RememberSection(SectionHeader header)
+    {
         header.CollapsedChanged += (_, _) =>
         {
             // Headers sharing a title (Simple and Advanced views) open and close together.
-            foreach (var other in sectionHeaders) if (other.Title == title) other.Collapsed = header.Collapsed;
+            foreach (var other in sectionHeaders) if (other.Title == header.Title) other.Collapsed = header.Collapsed;
             window = window.WithCollapsed(sectionHeaders.Where(h => h.Collapsed).Select(h => h.Title).Distinct());
         };
-        sectionHeaders.Add(header); content.Controls.Add(header);
+        sectionHeaders.Add(header);
     }
     internal IReadOnlyList<SectionHeader> SectionHeaders => sectionHeaders;
     internal string? CollapsedSections => window.CollapsedSections;
     internal void ApplyCollapsedSections(string? saved)
     {
         var collapsed = (window with { CollapsedSections = saved }).Collapsed();
+        if (collapsed.Remove("GRID2VR on GitHub")) collapsed.Add(customTracks.DownloadHeader.Title);
         foreach (var header in sectionHeaders) header.Collapsed = collapsed.Contains(header.Title);
     }
     private static void Field(Control content, string title, Control control)

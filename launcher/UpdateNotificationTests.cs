@@ -70,15 +70,44 @@ internal static class UpdateNotificationTests
         {
             Complete(panel.Start()); Check(aboutCalls == 0);
         }
-        using (var about = new AboutForm(path, 121, 0, sessionIdle: false, knownUpdate: offer,
+        using var launcher = new MainForm(client, new ProfileStore(path, () => { }, () => null));
+        var launcherUpdates = (UpdatesPanel)launcher.Controls.Find("Updates", true).Single();
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        void SetState(string field, bool value)
+        {
+            typeof(MainForm).GetField(field, hidden)!.SetValue(launcher, value);
+            typeof(MainForm).GetMethod("EnableActions", hidden)!.Invoke(launcher, null);
+        }
+        SetState("busy", true);
+        using (var about = new AboutForm(path, 121, 0, launcherUpdates: launcherUpdates, knownUpdate: offer,
             releaseCheck: (preview, _) => { Check(preview); ++aboutCalls; return Task.FromResult<AppRelease?>(offer); }))
         {
             Check(about.AvailableUpdate == offer && aboutCalls == 0);
             AppRelease? reported = null; about.UpdateAvailable += result => reported = result;
             typeof(Form).GetMethod("OnShown", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(about, [EventArgs.Empty]);
             Check(aboutCalls == 1 && reported == offer && !about.Visible);
-            Check(!Descendants(about).OfType<Button>().Single(b => b.Text == "Download and install…").Enabled);
+            var buttons = Descendants(about).OfType<Button>().ToArray();
+            var install = buttons.Single(b => b.Text == "Download and install…");
+            var stable = buttons.Single(b => b.Text == "Return to stable…");
+            var status = about.Controls.Find("UpdateStatus", true).Single();
+            Check(!install.Enabled && !stable.Enabled && status.Text.Contains("Waiting for the launcher"));
+            SetState("busy", false);
+            Check(!install.Enabled && status.Text.Contains("Waiting for session status"));
+            SetState("known", true);
+            Check(install.Enabled && stable.Enabled && status.Text.Contains("Ready to download"));
+            SetState("active", true);
+            Check(!install.Enabled && !stable.Enabled && status.Text.Contains("End the GRID 2 session"));
+            SetState("pending", true);
+            SetState("active", false);
+            Check(!install.Enabled && status.Text.Contains("Restore original files"));
+            SetState("pending", false);
+            Check(install.Enabled && stable.Enabled && aboutCalls == 1);
+            ((UpdatesPanel)about.Controls.Find("Updates", true).Single()).SetRelease(offer with { Installer = null });
+            Check(!install.Enabled && status.Text.Contains("No verified installer"));
         }
+        // Opening Help with an already idle launcher must work without waiting for a state change.
+        using (var about = new AboutForm(path, 121, 0, launcherUpdates: launcherUpdates, knownUpdate: offer))
+            Check(Descendants(about).OfType<Button>().Single(b => b.Text == "Download and install…").Enabled);
         new UpdatePreferences().Save(path);
         using (var panel = new UpdatesPanel(path, releaseCheck: (_, _) => Task.FromException<AppRelease?>(new IOException("Offline fixture"))))
         {
@@ -106,6 +135,7 @@ internal static class UpdateNotificationTests
         {
             startupCheck = true, disabledStartupRespected = true, aboutChecksAutomatically = true, channelChangesCheck = true,
             noUpdateClearsNotice = true, staleChannelIgnored = true, offlineHandled = true, closingCancelsCheck = true,
+            aboutFollowsSession = true, busyReasonShown = true, missingInstallerBlocked = true,
             visibleWindows = 0, gameLaunched = false, layouts = evidence
         }, new JsonSerializerOptions { WriteIndented = true }));
     }

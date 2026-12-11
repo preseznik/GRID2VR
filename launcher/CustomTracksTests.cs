@@ -109,18 +109,20 @@ internal static class CustomTracksTests
         Check(new[] { "CustomTrackList", "BuildCustomTrack", "ChooseCustomTrackSource", "ManageCustomTrack", "StopCustomTrack", "CustomTrackStatus", "CustomTrackProgress", "CustomTrackHighQuality" }
               .All(name => launcherTab.Controls.Find(name, true).Length == 1), "the CUSTOM tracks browser and actions are on the Launcher tab");
         var list = (ListBox)launcherTab.Controls.Find("CustomTrackList", true).Single();
+        var downloads = (ListBox)launcherTab.Controls.Find("CustomTrackDownloads", true).Single();
         var listed = CustomTracks.Supported.Where(s => CustomTracks.Listed(s, CustomTracks.Status(client.Root, s))).ToArray();
-        Check(list.Items.Cast<CustomTrackSource>().SequenceEqual(listed.DistinctBy(s => s.BrowserKey)) && CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert).All(listed.Contains),
-              "the browser lists the tracks that can be installed or are");
+        Check(list.Items.Cast<CustomTrackSource>().SequenceEqual(CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert))
+              && downloads.Items.Cast<CustomTrackSource>().SequenceEqual(listed.Where(s => s.Kind == CustomTrackKind.Pack).DistinctBy(s => s.BrowserKey)),
+              "manual tracks and GRID2VR downloads have separate lists");
         Check(list.Parent!.Parent is CustomTrackPanel && !VerticalStack.IsShown(eventRow) && !VerticalStack.IsShown(trackRow), "on: the browser replaces the Event and Track rows");
         // A track pack track joins the list once its pack can be installed (here: its release is published), and leaves it again.
         if (!listed.Contains(ljubljana))
         {
             var panel = (CustomTrackPanel)list.Parent!.Parent!;
             panel.ApplyPreview(new(ljubljana, null, null, Download: CustomTracks.Downloads["ljubljana_city"]), true, null, null);
-            Check(list.Items.Contains(ljubljana) && Equals(list.SelectedItem, ljubljana), "a track pack whose release is published is listed");
+            Check(downloads.Items.Contains(ljubljana) && Equals(downloads.SelectedItem, ljubljana) && list.SelectedIndex == -1, "a published pack joins the downloads group");
             panel.ApplyPreview(new(ljubljana, null, null), true, null, null);
-            Check(!list.Items.Contains(ljubljana) && list.SelectedItem is CustomTrackSource, "a track pack with nothing to install from is not listed");
+            Check(!downloads.Items.Contains(ljubljana) && list.SelectedItem is CustomTrackSource, "a track pack with nothing to install from is not listed");
         }
         // A layout is still a first-class launch/management target when the browser groups its venue.
         {
@@ -150,11 +152,28 @@ internal static class CustomTracksTests
             }
             panel.SetIdle(true);
             Check(!all.Enabled, "no batch to install when all three layouts are current");
-            Check(list.Items.Cast<CustomTrackSource>().Count(s => s.Venue == "Spillway Nine") == 1 &&
+            Check(downloads.Items.Cast<CustomTrackSource>().Count(s => s.Venue == "Spillway Nine") == 1 &&
                   picker.Items.Cast<CustomTrackSource>().Select(s => picker.GetItemText(s)).SequenceEqual(["Forward", "Reverse", "Snow Loop"]),
                   "one Spillway Nine entry offers three layouts in course order");
             panel.Load(true, reverse.Id, "market_night");
             Check(panel.Selected == reverse && panel.SelectedCondition == "market_night", "restore a saved reverse preset");
+            var header = panel.DownloadHeader;
+            Check(header.Top > list.Bottom && downloads.Top >= header.Bottom, "divider and downloads follow the manual list");
+            Check(header.Title == "In-app Download", "download section title");
+            form.ApplyCollapsedSections("GRID2VR on GitHub");
+            Check(header.Collapsed, "the previous section name keeps downloads hidden");
+            Check(form.CollapsedSections == header.Title && downloads.SelectedIndex == -1 && panel.Selected.Kind == CustomTrackKind.Convert,
+                "collapsing downloads remembers the section and leaves a visible manual selection");
+            panel.Load(true, reverse.Id, "market_night");
+            Check(header.Collapsed && downloads.SelectedIndex == -1, "a saved route cannot silently select a hidden track");
+            form.ApplyCollapsedSections(null);
+            Check(panel.Selected == reverse && panel.SelectedCondition == "market_night", "expanding restores the layout and preset");
+            form.ApplyCollapsedSections(header.Title);
+            list.SelectedIndex = 1;
+            header.Collapsed = false;
+            Check(Equals(panel.Selected, list.SelectedItem) && list.SelectedIndex == 1 && downloads.SelectedIndex == -1,
+                "selecting a manual track cancels the hidden selection");
+            panel.Load(true, reverse.Id, "market_night");
             picker.SelectedIndex = 2;
             Check(panel.Selected == winter && panel.SelectedCondition == "snow_mist" && panel.LaunchBlockReason() == "",
                   "switching layouts changes the session and the available conditions");
@@ -260,25 +279,35 @@ internal static class CustomTracksTests
             ("ljubljana-installing", ljubljana with { Installed = null }, true, 62, "Installed 30/91: overlay/tracks/locations/circuits/g2vr_ljubljana_city/route_0/track.jpk")];
         var spillway = CustomTracks.Supported.Where(s => s.Venue == "Spillway Nine").Select(s => CustomTracks.Status(repository, s)).ToArray();
         var fresh = spillway.Select(s => new CustomTrackStatus(s.Source, null, null, Download: CustomTracks.Downloads[s.Source.Pack])).ToArray();
-        states = [.. states, ("spillway-download", fresh[0], true, null, null)];
+        states = [.. states, ("spillway-download", fresh[0], true, null, null),
+            ("downloads-expanded", fresh[0], true, null, null), ("downloads-hidden", status, true, null, null)];
         if (spillway.All(s => s.Installed != null)) states = [.. states, ("spillway", spillway[0], true, null, null)];
         foreach (var state in states)
         {
+            var grouped = state.Name.StartsWith("downloads-", StringComparison.Ordinal);
             using var form = new MainForm(fixture, new ProfileStore(fixture.Root, () => { }, () => null))
             {
                 PreviewMode = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
-                Location = new Point(SystemInformation.VirtualScreen.Right + 400, SystemInformation.VirtualScreen.Top), ClientSize = new Size(1000, 1000),
+                Location = new Point(SystemInformation.VirtualScreen.Right + 400, SystemInformation.VirtualScreen.Top),
+                ClientSize = grouped ? new Size(1420, 1110) : new Size(1000, 1000),
             };
             LauncherAppearance.Modern = true; LauncherAppearance.Apply(form);
             form.Show();
-            if (state.Name is "spillway" or "spillway-download")
+            if (grouped)
+                foreach (var manual in CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert))
+                    form.ShowCustomTrackPreview(CustomTracks.Status(repository, manual), catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", true);
+            if (grouped || state.Name is "spillway" or "spillway-download")
+            {
+                form.ShowCustomTrackPreview(ljubljana with { Download = released }, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", true);
                 foreach (var route in (state.Name == "spillway" ? spillway : fresh).Skip(1))
                     form.ShowCustomTrackPreview(route, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", true);
+            }
             form.ShowCustomTrackPreview(state.Status, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", state.Enabled, state.Percent, state.Line);
+            if (state.Name == "downloads-hidden") form.ApplyCollapsedSections("In-app Download");
             if (catalog.Cars.FirstOrDefault(c => c.Id == "z28") is { } camaro) ((ComboBox)form.Controls.Find("PracticeCar", true).Single()).SelectedItem = camaro;
             if (state.Name.StartsWith("simple", StringComparison.Ordinal)) form.SelectSimplePreview(); else form.SelectPreviewTab("Launcher");
             for (int i = 0; i < 30; i++) { Application.DoEvents(); Thread.Sleep(20); }
-            // The track pack states show the detail (status, hint, actions) below the four-track list.
+            // Scroll narrow previews to include the selected track's installation actions.
             if ((state.Name.StartsWith("spillway", StringComparison.Ordinal) || state.Name.StartsWith("ljubljana", StringComparison.Ordinal)) && form.Controls.Find("CustomTrackActions", true).SingleOrDefault() is { } actions)
             {
                 for (var parent = actions.Parent; parent is not null; parent = parent.Parent)

@@ -11,7 +11,10 @@ internal sealed class CustomTrackPanel : VerticalStack
     private readonly string root;
     private readonly CheckBox toggle = new() { Text = "CUSTOM tracks (Experimental)", Name = "CustomTracks", AutoSize = true, Margin = new Padding(0, 4, 0, 8) };
     private readonly TrackBrowser browser;
-    private readonly ListBox list = new() { Name = "CustomTrackList", AccessibleName = "Custom tracks", DrawMode = DrawMode.OwnerDrawVariable, IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
+    private static ListBox TrackList(string name, string label) => new() { Name = name, AccessibleName = label, DrawMode = DrawMode.OwnerDrawVariable, IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
+    private readonly ListBox list = TrackList("CustomTrackList", "Manual install");
+    private readonly ListBox downloads = TrackList("CustomTrackDownloads", "GRID2VR tracks available in the launcher");
+    internal readonly SectionHeader DownloadHeader = new("In-app Download");
     private readonly VerticalStack detail = new() { Name = "CustomTrackDetail" };
     private readonly Label title = new() { Name = "CustomTrackTitle", AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 4) };
     private readonly Label description = new() { Name = "CustomTrackDescription", AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 8) };
@@ -44,10 +47,8 @@ internal sealed class CustomTrackPanel : VerticalStack
     internal CustomTrackPanel(string launcherRoot)
     {
         root = launcherRoot; Name = "CustomTrackPanel";
-        browser = new TrackBrowser(list, detail, RowHeight) { Name = "CustomTrackBrowser" };
+        browser = new TrackBrowser(list, downloads, DownloadHeader, detail, RowHeight) { Name = "CustomTrackBrowser" };
         Controls.Add(toggle);
-        list.Items.AddRange(Listed().DistinctBy(s => s.BrowserKey).ToArray());
-        list.SelectedIndex = 0;
         title.Font = new Font("Segoe UI", 12, FontStyle.Bold); status.Font = new Font("Segoe UI", 11, FontStyle.Bold);
         actions.Controls.AddRange([install, installAll, chooseSource, manage, stop]);
         layoutRow.Controls.AddRange([new Label { Text = "Layout", MinimumSize = new Size(116, 0), AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 6, 8, 0) }, layouts]);
@@ -77,14 +78,25 @@ internal sealed class CustomTrackPanel : VerticalStack
         chooseSource.Click += async (_, _) => await ChooseSource();
         manage.Click += (_, _) => menu.Show(manage, new Point(0, manage.Height));
         stop.Click += (_, _) => { stop.Enabled = false; cancellation?.Cancel(); };
-        list.MeasureItem += (_, e) => e.ItemHeight = RowHeight();
-        list.DrawItem += DrawTrack;
-        list.SelectedIndexChanged += (_, _) =>
+        foreach (var tracks in new[] { list, downloads })
         {
-            if (loading || list.SelectedItem is not CustomTrackSource row) return;
-            requestedTrack = null;
-            SelectLayout(row, null);
-            if (row.Venue != null) preferredCondition = Selected.Conditions[0].Id;
+            tracks.MeasureItem += (_, e) => e.ItemHeight = RowHeight();
+            tracks.DrawItem += DrawTrack;
+            tracks.SelectedIndexChanged += (_, _) =>
+            {
+                if (loading || tracks.SelectedItem is not CustomTrackSource row) return;
+                (tracks == list ? downloads : list).ClearSelected();
+                requestedTrack = null;
+                SelectLayout(row, null);
+                if (row.Venue != null) preferredCondition = Selected.Conditions[0].Id;
+                ShowSelected(); Changed?.Invoke(this, EventArgs.Empty);
+            };
+        }
+        DownloadHeader.CollapsedChanged += (_, _) =>
+        {
+            // Never launch a hidden selection. Restore its layout on expansion unless the user picked another track.
+            if (DownloadHeader.Collapsed && downloads.SelectedItem != null) requestedTrack = Selected.Id;
+            SyncList();
             ShowSelected(); Changed?.Invoke(this, EventArgs.Empty);
         };
         toggle.CheckedChanged += (_, _) =>
@@ -95,14 +107,14 @@ internal sealed class CustomTrackPanel : VerticalStack
             if (!loading) Changed?.Invoke(this, EventArgs.Empty);
         };
         Disposed += (_, _) => { cancellation?.Cancel(); menu.Dispose(); if (browser.Parent is null) browser.Dispose(); };
-        ShowSelected();
+        SyncList(); ShowSelected();
     }
 
     // Every row: name, summary and status lines plus padding.
     private int RowHeight() => (int)Math.Ceiling(Font.GetHeight() * 3 + LauncherAppearance.Px(this, 18));
     internal bool CustomEnabled => toggle.Checked;
     internal bool IsWorking => cancellation is not null;
-    internal CustomTrackSource Selected => layouts.SelectedItem as CustomTrackSource ?? list.SelectedItem as CustomTrackSource ?? CustomTracks.Supported[0];
+    internal CustomTrackSource Selected => layouts.SelectedItem as CustomTrackSource ?? downloads.SelectedItem as CustomTrackSource ?? list.SelectedItem as CustomTrackSource ?? CustomTracks.Supported[0];
     internal bool SelectedInstalled => statuses.TryGetValue(Selected.Id, out var value) && value.Installed is not null;
     internal string SelectedLabel => Selected.RouteLabel + " (custom)";
     // The chosen preset when the selected track's installed pack offers it; Daylight otherwise.
@@ -138,7 +150,8 @@ internal sealed class CustomTrackPanel : VerticalStack
     {
         idle = value;
         toggle.Enabled = value && !IsWorking;
-        list.Enabled = !IsWorking; layouts.Enabled = conditions.Enabled = value && !IsWorking;
+        list.Enabled = downloads.Enabled = DownloadHeader.Enabled = !IsWorking;
+        layouts.Enabled = conditions.Enabled = value && !IsWorking;
         chooseSource.Enabled = manage.Enabled = highQuality.Enabled = value && !IsWorking;
         UpdateInstallActions();
         stop.Enabled = cancellation is { IsCancellationRequested: false };
@@ -168,7 +181,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         if (IsDisposed) return;
         foreach (var value in found) statuses[value.Source.Id] = value;
         SyncList();
-        list.Invalidate(); ShowSelected();
+        ShowSelected();
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -205,18 +218,31 @@ internal sealed class CustomTrackPanel : VerticalStack
     // stays listed, and a saved track that just became listed is selected.
     private void SyncList()
     {
+        // Use the embedded catalog even offline, so previously installed downloads stay in their group.
+        static bool Supplied(CustomTrackSource s) => s.Kind == CustomTrackKind.Pack && CustomTracks.Downloads.ContainsKey(s.Pack);
+        static void Fill(ListBox target, CustomTrackSource[] rows)
+        {
+            if (target.Items.Cast<CustomTrackSource>().SequenceEqual(rows)) return;
+            target.BeginUpdate();
+            try { target.Items.Clear(); target.Items.AddRange(rows); }
+            finally { target.EndUpdate(); }
+        }
         var sources = Listed().ToArray();
-        var listed = sources.DistinctBy(s => s.BrowserKey).ToArray();
-        var current = list.Items.Cast<CustomTrackSource>().ToArray();
-        var wanted = sources.FirstOrDefault(s => s.Id == requestedTrack)
-            ?? (sources.Contains(Selected) ? Selected : sources.FirstOrDefault(s => s.BrowserKey == Selected.BrowserKey) ?? listed[0]);
-        var row = listed.First(s => s.BrowserKey == wanted.BrowserKey);
+        var rows = sources.DistinctBy(s => s.BrowserKey).ToArray();
+        var visible = DownloadHeader.Collapsed ? sources.Where(s => !Supplied(s)).ToArray() : sources;
+        var wanted = visible.FirstOrDefault(s => s.Id == requestedTrack)
+            ?? (visible.Contains(Selected) ? Selected : visible.FirstOrDefault(s => s.BrowserKey == Selected.BrowserKey) ?? visible[0]);
+        var row = rows.First(s => s.BrowserKey == wanted.BrowserKey);
         bool wasLoading = loading; loading = true;
         try
         {
-            if (!current.SequenceEqual(listed)) { list.BeginUpdate(); list.Items.Clear(); list.Items.AddRange(listed); list.EndUpdate(); browser.PerformLayout(); }
-            if (!ReferenceEquals(list.SelectedItem, row)) list.SelectedItem = row;
+            Fill(list, rows.Where(s => !Supplied(s)).ToArray());
+            Fill(downloads, rows.Where(Supplied).ToArray());
+            var target = Supplied(row) ? downloads : list;
+            (target == list ? downloads : list).ClearSelected();
+            if (!ReferenceEquals(target.SelectedItem, row)) target.SelectedItem = row;
             SelectLayout(row, wanted);
+            browser.PerformLayout();
         }
         finally { loading = wasLoading; }
         if (wanted.Id == requestedTrack) requestedTrack = null;
@@ -283,7 +309,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         stop.Visible = IsWorking;
         VerticalStack.SetShown(progress, IsWorking); VerticalStack.SetShown(progressText, IsWorking);
         if (IsWorking) progress.Height = LauncherAppearance.Px(this, 18);
-        list.Invalidate();
+        list.Invalidate(); downloads.Invalidate();
     }
 
     private static string DownloadSize(TrackPackDownload download) => $"{Math.Ceiling(download.Asset.Size / 1_000_000d):0} MB";
@@ -408,7 +434,7 @@ internal sealed class CustomTrackPanel : VerticalStack
 
     private void DrawTrack(object? sender, DrawItemEventArgs e)
     {
-        if (e.Index < 0 || list.Items[e.Index] is not CustomTrackSource source) return;
+        if (e.Index < 0 || sender is not ListBox tracks || tracks.Items[e.Index] is not CustomTrackSource source) return;
         e.DrawBackground();
         statuses.TryGetValue(source.Id, out var value);
         var state = value is null ? "Checking…" : value.Installed is not null ? (value.Update ? "Update available" : "Installed")
@@ -429,19 +455,28 @@ internal sealed class CustomTrackPanel : VerticalStack
         var bounds = new Rectangle(e.Bounds.Left + pad, e.Bounds.Top + pad, e.Bounds.Width - pad * 2, line);
         using var bold = new Font(Font, FontStyle.Bold);
         const TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        TextRenderer.DrawText(e.Graphics, source.Venue ?? source.Label, bold, bounds, e.ForeColor, flags);
-        bounds.Offset(0, line + 2); TextRenderer.DrawText(e.Graphics, summary, Font, bounds, e.ForeColor, flags);
-        bounds.Offset(0, line + 2); TextRenderer.DrawText(e.Graphics, state, Font, bounds, e.ForeColor, flags);
+        var ink = e.State.HasFlag(DrawItemState.Selected) && !SystemInformation.HighContrast && e.BackColor.GetBrightness() < .5f
+            ? Color.White : e.ForeColor;
+        TextRenderer.DrawText(e.Graphics, source.Venue ?? source.Label, bold, bounds, ink, flags);
+        bounds.Offset(0, line + 2); TextRenderer.DrawText(e.Graphics, summary, Font, bounds, ink, flags);
+        bounds.Offset(0, line + 2); TextRenderer.DrawText(e.Graphics, state, Font, bounds, ink, flags);
     }
 
     // List beside the detail when there is room; above it otherwise.
     private sealed class TrackBrowser : Panel
     {
-        private readonly ListBox list; private readonly VerticalStack detail; private readonly Func<int> rowHeight; private bool arranging;
-        internal TrackBrowser(ListBox list, VerticalStack detail, Func<int> rowHeight)
+        private readonly Label manual = new() { Text = "Manual install", Tag = "section", TextAlign = ContentAlignment.MiddleLeft };
+        private readonly Label divider = new() { BorderStyle = BorderStyle.Fixed3D };
+        private readonly ListBox list, downloads;
+        private readonly SectionHeader header;
+        private readonly VerticalStack detail; private readonly Func<int> rowHeight; private bool arranging;
+        internal TrackBrowser(ListBox list, ListBox downloads, SectionHeader header, VerticalStack detail, Func<int> rowHeight)
         {
+            this.downloads = downloads; this.header = header;
             this.list = list; this.detail = detail; this.rowHeight = rowHeight; Margin = new Padding(0, 0, 0, 12); TabStop = false;
-            Controls.Add(list); Controls.Add(detail);
+            manual.Font = header.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            header.AutoSize = false;
+            Controls.AddRange([manual, list, divider, header, downloads, detail]);
             detail.SizeChanged += (_, _) => PerformLayout();
         }
         protected override void OnLayout(LayoutEventArgs e)
@@ -454,10 +489,18 @@ internal sealed class CustomTrackPanel : VerticalStack
                 var gap = LauncherAppearance.Px(this, 20);
                 // Not ListBox.GetItemHeight: during handle (re)creation the native list is still being
                 // refilled and that call fails (Win32Exception 0 with three tracks in the preview).
-                var listHeight = list.Items.Count * rowHeight() + 4;
                 var wide = ClientSize.Width >= LauncherAppearance.Px(this, 620);
                 var listWidth = wide ? Math.Min(LauncherAppearance.Px(this, 240), ClientSize.Width / 3) : ClientSize.Width;
-                list.SetBounds(0, 0, listWidth, listHeight);
+                var heading = Math.Max(header.PreferredSize.Height, LauncherAppearance.Px(this, 32));
+                manual.SetBounds(0, 0, listWidth, heading);
+                list.SetBounds(0, manual.Bottom, listWidth, list.Items.Count * rowHeight() + 4);
+                var hasDownloads = downloads.Items.Count > 0;
+                divider.Visible = header.Visible = hasDownloads;
+                downloads.Visible = hasDownloads && !header.Collapsed;
+                divider.SetBounds(0, list.Bottom + gap / 2, listWidth, 2);
+                header.SetBounds(0, divider.Bottom, listWidth, heading);
+                downloads.SetBounds(0, header.Bottom, listWidth, downloads.Items.Count * rowHeight() + 4);
+                var listHeight = !hasDownloads ? list.Bottom : header.Collapsed ? header.Bottom : downloads.Bottom;
                 var left = wide ? listWidth + gap : 0; var top = wide ? 0 : listHeight + gap;
                 detail.SetBounds(left, top, Math.Max(1, ClientSize.Width - left), detail.Height);
                 detail.PerformLayout();
