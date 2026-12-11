@@ -17,6 +17,11 @@ internal enum CustomTrackKind { Convert, Pack }
 internal sealed record CustomTrackSource(string Id, string Label, string SteamAppId, string SourceTrack, string Layout, string Pack, string Requirement, long RequiredBytes,
     string SourceName, string Summary, string Description)
 {
+    // Several independently installed routes can belong to one entry in the browser.
+    internal string? Venue { get; init; }
+    internal string BrowserKey => Venue ?? Id;
+    public string LayoutName { get; init; } = "";
+    internal string RouteLabel => Venue == null ? Label : $"{Venue} {LayoutName}";
     internal CustomTrackKind Kind { get; init; } = CustomTrackKind.Convert;
     // Lighting presets the converter builds (tools/track-converter/LightingPresets.cs): the
     // launcher choice, its label and the GRID 2 lighting set it loads. Daylight is the venue's day set.
@@ -71,6 +76,21 @@ internal static class CustomTracks
             "track pack", "Street circuit · 2.9 km",
             "Ljubljana City Circuit, a street circuit through the old town and along the Ljubljanica, from GoRacer. Installs from its track pack and your own GRID 2 files. 2.9 km street circuit · Daylight, Evening and Morning Fog · Practice and Race · Desktop and VR. Experimental: AI pace is approximate.")
         { Kind = CustomTrackKind.Pack, Conditions = [Daylight, new("evening", "Evening", "day_alt"), new("morning_fog", "Morning Fog", "night_alt")] },
+        new("circuits/g2vr_spillway_nine/route_0", "Spillway Nine", "", "SpillwayNine", "route_0", "spillway_nine",
+            "its GRID2VR track pack (spillway_nine)", 1024L * 1024 * 1024,
+            "track pack", "3.4 km",
+            "Race through the old industrial market in Daylight, a city of glass and neon at Market Night or the blue domes of Atlantis at Golden Sunset.")
+        { Kind = CustomTrackKind.Pack, Venue = "Spillway Nine", LayoutName = "Forward", Conditions = [new("market_night", "Market Night", "night"), new("golden_sunset", "Golden Sunset", "day_alt"), Daylight] },
+        new("circuits/g2vr_spillway_reverse/route_0", "Spillway Nine Reverse", "", "SpillwayNineReverse", "route_0", "spillway_reverse",
+            "its GRID2VR track pack (spillway_reverse)", 1024L * 1024 * 1024,
+            "track pack", "3.4 km",
+            "Race downhill through the white colonnades and blue domes of Atlantis at Golden Sunset. Market Night brings neon towers and Daylight returns to the old city.")
+        { Kind = CustomTrackKind.Pack, Venue = "Spillway Nine", LayoutName = "Reverse", Conditions = [new("golden_sunset", "Golden Sunset", "day_alt"), new("market_night", "Market Night", "night"), Daylight] },
+        new("circuits/g2vr_spillway_snow/route_0", "Spillway Nine Snow Loop", "", "SpillwayNineSnow", "route_0", "spillway_snow",
+            "its GRID2VR track pack (spillway_snow)", 1024L * 1024 * 1024,
+            "track pack", "3.5 km",
+            "Visit the Christmas market under strings of lights. The 16 m wide vertical loop is mandatory. Carry speed into the climb. Fast cars recommended. Snow is visual. Normal asphalt grip.")
+        { Kind = CustomTrackKind.Pack, Venue = "Spillway Nine", LayoutName = "Snow Loop", Conditions = [new("snow_mist", "Snow Mist", "night_alt"), new("day", "Winter Sun", "day")] },
     ];
 
     // The entry whose layout a pack is built from (the first one naming that pack).
@@ -383,6 +403,22 @@ internal static class CustomTracks
         var found = picked ?? (download is null ? FindPack(root, source, chosen: "") : null);
         var wanted = found?.Sha256 ?? download?.ManifestSha256;
         return new(source, found?.Path, installed, installed is not null && wanted is not null && installed.PackSha256 != wanted, download);
+    }
+
+    // Check every route, even when a missing release has hidden it from the picker.
+    // A partial installation can resume without reinstalling completed layouts.
+    internal static CustomTrackStatus[] PendingLayouts(CustomTrackSource selected, IReadOnlyDictionary<string, CustomTrackStatus> statuses)
+    {
+        if (selected.Venue is null) return [];
+        var pending = new List<CustomTrackStatus>();
+        foreach (var route in Supported.Where(s => s.Venue == selected.Venue))
+        {
+            if (route.Kind != CustomTrackKind.Pack || !statuses.TryGetValue(route.Id, out var status)) return [];
+            if (status.Installed != null && !status.Update) continue;
+            if (status.SourceFolder is null && status.Download is null) return [];
+            pending.Add(status);
+        }
+        return [.. pending];
     }
 
     static TrackPackSource? ChosenPack(string root, CustomTrackSource source) =>

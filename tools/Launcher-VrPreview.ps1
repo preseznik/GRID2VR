@@ -3,7 +3,7 @@
 # remain owned by the existing user-session worker and diagnostic transaction.
 function Get-LauncherVrPreviewProxy {
     param([string]$Root,[switch]$HeadsetResolution)
-    if(Test-Grid2Package $Root) { return Get-Grid2Proxy $Root }
+    if((Test-Grid2Package $Root) -or $env:GRID2VR_LAB_VERSION) { return Get-Grid2Proxy $Root }
     if($HeadsetResolution) {
         # Current main renderer: nearby-opponent LOD (controlled activation, user-
         # accepted in 0.2.9) and HUD camera rounding (user-accepted in 0.2.10),

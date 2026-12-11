@@ -11,6 +11,7 @@ internal static class BuildInfo
     public static string Channel => Metadata("ReleaseChannel", "Development");
     public static string Built => Metadata("BuildUtc", "Development build");
     public static string Revision => Metadata("BuildRevision", "local");
+    public static string ExperimentalLab => Metadata("ExperimentalLab", "");
 }
 
 internal static class AppPaths

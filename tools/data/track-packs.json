@@ -7,6 +7,27 @@
       "zipBytes": 123010062,
       "zipSha256": "babe091a9bf4275c215150311f61bb2ad6d7e5f65738a772b18b1a34734a8372",
       "manifestSha256": "fd73cb835b6e1cc3051410bf0c285bee524f2fd263c098a519cac9cd38c3827c"
+    },
+    {
+      "id": "spillway_nine",
+      "version": "0.1.0-preview.1",
+      "zipBytes": 64832705,
+      "zipSha256": "fdbd13c4709001d3bb47e177841c791755bf89b494f5a454b29c3ffc3188615f",
+      "manifestSha256": "9232089f1c27c80932c2d02acac02257d3821b3db2af48dceb30119e427a8f6b"
+    },
+    {
+      "id": "spillway_reverse",
+      "version": "0.1.0-preview.1",
+      "zipBytes": 64858402,
+      "zipSha256": "27fb814fd8e06073a6f51a27aeb3c7b38f4bc116d23f48677046a8ca6ef4d347",
+      "manifestSha256": "95a48c20ab51a1808a946255286cdb26c5144149422a830bb1066724ad311a48"
+    },
+    {
+      "id": "spillway_snow",
+      "version": "0.1.0-preview.1",
+      "zipBytes": 54443214,
+      "zipSha256": "03e30335a8b69040af156ff09dd9f80b2aa3ca1495fead1dc87a7764b982839c",
+      "manifestSha256": "65974d30159bae9eb5a32295fa4eb618b4d597a88d03cd17b77d6ffa6d89c3da"
     }
   ]
 }

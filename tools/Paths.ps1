@@ -65,6 +65,11 @@ function Get-Grid2Python([string]$Root) {
 }
 function Get-Grid2Proxy([string]$Root) {
     if(Test-Grid2Package $Root) { return Get-Grid2PackageFile $Root 'payload/d3d11.dll' }
+    if($env:GRID2VR_LAB_VERSION) {
+        $lab = & (Join-Path $Root 'tools/spillway-nine/Experimental.ps1')
+        if ($lab.Version -ne $env:GRID2VR_LAB_VERSION) { throw 'Rebuild the lab launcher against the current Experimental release.' }
+        return $lab.Proxy
+    }
     return Join-Path $Root 'build/win32/bin/RelWithDebInfo/d3d11.dll'
 }
 function Get-Grid2Launcher([string]$Root) {

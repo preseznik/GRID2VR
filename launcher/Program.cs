@@ -37,10 +37,11 @@ internal static class Program
             catch { return 1; } // Hidden helper must never interrupt the game with a dialog.
         }
         if (args.Length != 0 && args is not ["--preview-custom-tracks"]) return 1;
+        // Set before SetColorMode creates a WinForms handle. Unattended previews must never wait in a dialog.
+        if (args is ["--preview-custom-tracks"]) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         ApplicationConfiguration.Initialize();
         Application.SetColorMode(SystemColorMode.System);
-        // Unattended captures: a UI exception must end the run with its stack, never wait in a dialog.
-        if (args is ["--preview-custom-tracks"]) { Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException); return CustomTracksTests.Preview(); }
+        if (args is ["--preview-custom-tracks"]) return CustomTracksTests.Preview();
         try
         {
             var root = SessionClient.FindRoot(AppContext.BaseDirectory);

@@ -17,6 +17,8 @@ internal sealed class CustomTrackPanel : VerticalStack
     private readonly Label description = new() { Name = "CustomTrackDescription", AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 8) };
     private readonly TrackStatusLabel status = new() { Name = "CustomTrackStatus", AutoSize = true, UseMnemonic = false, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 8) };
     private readonly Label hint = new() { Name = "CustomTrackHint", AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 8) };
+    private readonly FlowLayoutPanel layoutRow = new() { Name = "CustomTrackLayoutRow", AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 8) };
+    private readonly ComboBox layouts = new() { Name = "CustomTrackLayout", AccessibleName = "Layout", DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, DisplayMember = nameof(CustomTrackSource.LayoutName) };
     // Lighting presets of the selected track, shown when its installed pack has more than Daylight.
     private readonly FlowLayoutPanel conditionsRow = new() { Name = "CustomTrackConditionsRow", AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 0, 8) };
     private readonly ComboBox conditions = new() { Name = "CustomTrackConditions", AccessibleName = "Conditions", DropDownStyle = ComboBoxStyle.DropDownList, Width = 180 };
@@ -26,6 +28,7 @@ internal sealed class CustomTrackPanel : VerticalStack
     private string? qualityShownFor;
     private readonly FlowLayoutPanel actions = new() { Name = "CustomTrackActions", AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 8) };
     private readonly Button install = new() { Text = "Build and install…", Name = "BuildCustomTrack", AutoSize = true, Padding = new Padding(5, 2, 5, 2) };
+    private readonly Button installAll = new() { Text = "Install all layouts…", Name = "InstallAllLayouts", AutoSize = true, Padding = new Padding(5, 2, 5, 2) };
     private readonly Button chooseSource = new() { Text = "Choose Assetto Corsa folder…", Name = "ChooseCustomTrackSource", AutoSize = true, Padding = new Padding(5, 2, 5, 2) };
     private readonly Button manage = new() { Text = "Manage…", Name = "ManageCustomTrack", AutoSize = true, Padding = new Padding(5, 2, 5, 2) };
     private readonly Button stop = new() { Text = "Stop build", Name = "StopCustomTrack", AutoSize = true, Padding = new Padding(5, 2, 5, 2) };
@@ -43,17 +46,25 @@ internal sealed class CustomTrackPanel : VerticalStack
         root = launcherRoot; Name = "CustomTrackPanel";
         browser = new TrackBrowser(list, detail, RowHeight) { Name = "CustomTrackBrowser" };
         Controls.Add(toggle);
-        foreach (var source in CustomTracks.Supported.Where(s => CustomTracks.Listed(s, null))) list.Items.Add(source);
+        list.Items.AddRange(Listed().DistinctBy(s => s.BrowserKey).ToArray());
         list.SelectedIndex = 0;
         title.Font = new Font("Segoe UI", 12, FontStyle.Bold); status.Font = new Font("Segoe UI", 11, FontStyle.Bold);
-        actions.Controls.AddRange([install, chooseSource, manage, stop]);
-        conditionsRow.Controls.AddRange([new Label { Text = "Conditions", AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 6, 8, 0) }, conditions]);
+        actions.Controls.AddRange([install, installAll, chooseSource, manage, stop]);
+        layoutRow.Controls.AddRange([new Label { Text = "Layout", MinimumSize = new Size(116, 0), AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 6, 8, 0) }, layouts]);
+        layouts.SelectedIndexChanged += (_, _) =>
+        {
+            if (loading || layouts.SelectedItem is null) return;
+            requestedTrack = null;
+            preferredCondition = Selected.Conditions[0].Id;
+            ShowSelected(); Changed?.Invoke(this, EventArgs.Empty);
+        };
+        conditionsRow.Controls.AddRange([new Label { Text = "Conditions", MinimumSize = new Size(116, 0), AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 6, 8, 0) }, conditions]);
         conditions.SelectedIndexChanged += (_, _) =>
         {
             if (loading || conditions.SelectedItem is not CustomCondition chosen) return;
             preferredCondition = chosen.Id; Changed?.Invoke(this, EventArgs.Empty);
         };
-        foreach (var control in new Control[] { title, description, status, hint, conditionsRow, highQuality, actions, progress, progressText, footer }) detail.Controls.Add(control);
+        foreach (var control in new Control[] { title, layoutRow, conditionsRow, description, status, hint, highQuality, actions, progress, progressText, footer }) detail.Controls.Add(control);
         highQuality.CheckedChanged += (_, _) => { if (!loading) ShowSelected(); };
         rebuild = menu.Items.Add("Rebuild from source…"); rebuild.Name = "RebuildCustomTrack";
         folder = menu.Items.Add("Choose Assetto Corsa folder…"); folder.Name = "ManageCustomTrackSource";
@@ -62,12 +73,20 @@ internal sealed class CustomTrackPanel : VerticalStack
         folder.Click += async (_, _) => await ChooseSource();
         uninstall.Click += async (_, _) => await Uninstall();
         install.Click += async (_, _) => await Build();
+        installAll.Click += async (_, _) => await InstallAll();
         chooseSource.Click += async (_, _) => await ChooseSource();
         manage.Click += (_, _) => menu.Show(manage, new Point(0, manage.Height));
         stop.Click += (_, _) => { stop.Enabled = false; cancellation?.Cancel(); };
         list.MeasureItem += (_, e) => e.ItemHeight = RowHeight();
         list.DrawItem += DrawTrack;
-        list.SelectedIndexChanged += (_, _) => { if (!loading) { requestedTrack = null; ShowSelected(); Changed?.Invoke(this, EventArgs.Empty); } };
+        list.SelectedIndexChanged += (_, _) =>
+        {
+            if (loading || list.SelectedItem is not CustomTrackSource row) return;
+            requestedTrack = null;
+            SelectLayout(row, null);
+            if (row.Venue != null) preferredCondition = Selected.Conditions[0].Id;
+            ShowSelected(); Changed?.Invoke(this, EventArgs.Empty);
+        };
         toggle.CheckedChanged += (_, _) =>
         {
             // As in DiRT2VR: the browser is part of the panel only while the toggle is on.
@@ -83,9 +102,9 @@ internal sealed class CustomTrackPanel : VerticalStack
     private int RowHeight() => (int)Math.Ceiling(Font.GetHeight() * 3 + LauncherAppearance.Px(this, 18));
     internal bool CustomEnabled => toggle.Checked;
     internal bool IsWorking => cancellation is not null;
-    internal CustomTrackSource Selected => list.SelectedItem as CustomTrackSource ?? CustomTracks.Supported[0];
+    internal CustomTrackSource Selected => layouts.SelectedItem as CustomTrackSource ?? list.SelectedItem as CustomTrackSource ?? CustomTracks.Supported[0];
     internal bool SelectedInstalled => statuses.TryGetValue(Selected.Id, out var value) && value.Installed is not null;
-    internal string SelectedLabel => Selected.Label + " (custom)";
+    internal string SelectedLabel => Selected.RouteLabel + " (custom)";
     // The chosen preset when the selected track's installed pack offers it; Daylight otherwise.
     internal string SelectedCondition => conditions.SelectedItem is CustomCondition chosen && VerticalStack.IsShown(conditionsRow) ? chosen.Id : CustomTracks.Daylight.Id;
 
@@ -98,9 +117,10 @@ internal sealed class CustomTrackPanel : VerticalStack
         try
         {
             requestedTrack = trackId;
-            list.SelectedItem = list.Items.Cast<CustomTrackSource>().FirstOrDefault(s => s.Id == trackId) ?? list.Items[0];
+            var saved = CustomTracks.Supported.FirstOrDefault(s => s.Id == trackId);
+            preferredCondition = condition ?? saved?.Conditions[0].Id ?? CustomTracks.Daylight.Id;
+            SyncList();
             toggle.Checked = enabled;
-            preferredCondition = condition ?? preferredCondition;
         }
         finally { loading = false; }
         ShowSelected();
@@ -110,7 +130,7 @@ internal sealed class CustomTrackPanel : VerticalStack
     {
         if (!CustomEnabled) return "";
         if (IsWorking) return "Wait for the custom track build to finish, or stop it.";
-        if (!SelectedInstalled) return $"{(Selected.Kind == CustomTrackKind.Pack ? "Install" : "Build and install")} {Selected.Label} first, or turn CUSTOM tracks off.";
+        if (!SelectedInstalled) return $"{(Selected.Kind == CustomTrackKind.Pack ? "Install" : "Build and install")} {Selected.RouteLabel} first, or turn CUSTOM tracks off.";
         return "";
     }
 
@@ -118,9 +138,20 @@ internal sealed class CustomTrackPanel : VerticalStack
     {
         idle = value;
         toggle.Enabled = value && !IsWorking;
-        list.Enabled = !IsWorking; conditions.Enabled = value;
-        install.Enabled = chooseSource.Enabled = manage.Enabled = highQuality.Enabled = value && !IsWorking;
+        list.Enabled = !IsWorking; layouts.Enabled = conditions.Enabled = value && !IsWorking;
+        chooseSource.Enabled = manage.Enabled = highQuality.Enabled = value && !IsWorking;
+        UpdateInstallActions();
         stop.Enabled = cancellation is { IsCancellationRequested: false };
+    }
+
+    private void UpdateInstallActions()
+    {
+        var current = statuses.GetValueOrDefault(Selected.Id);
+        install.Visible = !IsWorking && (current?.Installed is null || current.Update);
+        install.Enabled = idle && !IsWorking && (current?.SourceFolder != null || current?.Download != null);
+        bool pending = !IsWorking && CustomTracks.PendingLayouts(Selected, statuses).Length > 0;
+        installAll.Visible = pending;
+        installAll.Enabled = idle && pending;
     }
 
     internal async Task RefreshStatuses()
@@ -152,18 +183,40 @@ internal sealed class CustomTrackPanel : VerticalStack
         catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException) { } // Offline: tried again at the next refresh.
     }
 
+    private IEnumerable<CustomTrackSource> Listed() =>
+        CustomTracks.Supported.Where(s => CustomTracks.Listed(s, statuses.GetValueOrDefault(s.Id)));
+
+    private void SelectLayout(CustomTrackSource row, CustomTrackSource? keep)
+    {
+        bool wasLoading = loading; loading = true;
+        try
+        {
+            layouts.Items.Clear();
+            VerticalStack.SetShown(layoutRow, row.Venue != null);
+            if (row.Venue == null) return;
+            var options = Listed().Where(s => s.BrowserKey == row.BrowserKey).ToArray();
+            layouts.Items.AddRange(options);
+            layouts.SelectedItem = keep ?? options.FirstOrDefault(s => statuses.GetValueOrDefault(s.Id)?.Installed != null) ?? row;
+        }
+        finally { loading = wasLoading; }
+    }
+
     // The listed tracks follow their statuses (CustomTracks.Listed); the selection is kept when it
     // stays listed, and a saved track that just became listed is selected.
     private void SyncList()
     {
-        var listed = CustomTracks.Supported.Where(s => CustomTracks.Listed(s, statuses.GetValueOrDefault(s.Id))).ToArray();
+        var sources = Listed().ToArray();
+        var listed = sources.DistinctBy(s => s.BrowserKey).ToArray();
         var current = list.Items.Cast<CustomTrackSource>().ToArray();
-        var wanted = listed.FirstOrDefault(s => s.Id == requestedTrack) ?? (list.SelectedItem as CustomTrackSource is { } shown && listed.Contains(shown) ? shown : listed[0]);
+        var wanted = sources.FirstOrDefault(s => s.Id == requestedTrack)
+            ?? (sources.Contains(Selected) ? Selected : sources.FirstOrDefault(s => s.BrowserKey == Selected.BrowserKey) ?? listed[0]);
+        var row = listed.First(s => s.BrowserKey == wanted.BrowserKey);
         bool wasLoading = loading; loading = true;
         try
         {
             if (!current.SequenceEqual(listed)) { list.BeginUpdate(); list.Items.Clear(); list.Items.AddRange(listed); list.EndUpdate(); browser.PerformLayout(); }
-            if (!ReferenceEquals(list.SelectedItem, wanted)) list.SelectedItem = wanted;
+            if (!ReferenceEquals(list.SelectedItem, row)) list.SelectedItem = row;
+            SelectLayout(row, wanted);
         }
         finally { loading = wasLoading; }
         if (wanted.Id == requestedTrack) requestedTrack = null;
@@ -181,7 +234,7 @@ internal sealed class CustomTrackPanel : VerticalStack
     {
         var source = Selected;
         statuses.TryGetValue(source.Id, out var value);
-        title.Text = source.Label; description.Text = source.Description;
+        title.Text = source.Venue ?? source.Label; description.Text = source.Description;
         var installed = value?.Installed;
         bool pack = source.Kind == CustomTrackKind.Pack, update = value?.Update == true;
         // A track pack published on GRID2VR's releases is downloaded by Install; no file to choose.
@@ -196,7 +249,7 @@ internal sealed class CustomTrackPanel : VerticalStack
         hint.Text = pack
             ? installed is not null
                 ? $"Installed {installed.Built:g} · {installed.Bytes / (1024.0 * 1024):N0} MB" + (value?.SourceFolder is { } packFrom ? " · from " + packFrom : "") +
-                  (!update ? ". Use Manage to reinstall or uninstall."
+                  (!update ? (source.Venue != null ? ". Manage applies to this layout only." : ". Use Manage to reinstall or uninstall.")
                    : download is not null ? $". Track pack {download.Version} is on GRID2VR's releases: install it to update ({DownloadSize(download)} download)."
                    : ". This track pack differs from the installed one: install it to update.")
                 : value?.SourceFolder is { } packPath
@@ -223,8 +276,9 @@ internal sealed class CustomTrackPanel : VerticalStack
         }
         finally { loading = wasLoading; }
         VerticalStack.SetShown(conditionsRow, offered.Length > 1);
-        install.Visible = (installed is null || update) && !IsWorking; install.Enabled = idle && available;
+        UpdateInstallActions();
         chooseSource.Visible = installed is null && !IsWorking;
+        manage.Text = source.Venue == null ? "Manage…" : "Manage layout…";
         manage.Visible = installed is not null && !IsWorking;
         stop.Visible = IsWorking;
         VerticalStack.SetShown(progress, IsWorking); VerticalStack.SetShown(progressText, IsWorking);
@@ -238,6 +292,20 @@ internal sealed class CustomTrackPanel : VerticalStack
     {
         progress.Value = Math.Clamp(percent, 0, 100);
         progressText.Text = $"{percent}% · " + (line.Length > 120 ? line[..120] + "…" : line);
+    }
+
+    private async Task InstallAll()
+    {
+        if (IsWorking || !idle) return;
+        var pending = CustomTracks.PendingLayouts(Selected, statuses);
+        if (pending.Length == 0) return;
+        var names = string.Join(", ", pending.Select(p => p.Source.LayoutName));
+        var bytes = pending.Sum(p => p.Download?.Asset.Size ?? 0);
+        var from = bytes > 0 ? $"Download up to {Math.Ceiling(bytes / 1_000_000d):0} MB." : "Use local track packs.";
+        var question = $"Install or update {names}?\n\n{from} Layouts already up to date will be skipped. " +
+            "Keep GRID 2 closed while the launcher copies and patches files from your game. You can stop and keep completed layouts.";
+        if (MessageBox.Show(this, question, $"Install all layouts — {Selected.Venue}", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        await RunInstall(pending, "Checking track packs…");
     }
 
     private async Task Build()
@@ -255,22 +323,46 @@ internal sealed class CustomTrackPanel : VerticalStack
         string quality = hq ? "\n\nHigh quality assets: source texture resolutions. Uses more disk space, GPU memory and game memory, especially in VR."
             : "\n\nStandard quality.";
         var question = download is not null
-            ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label}?\n\nGRID2VR downloads its track pack {download.Version} ({DownloadSize(download)}) from GRID2VR's releases, then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 550 MB. Keep GRID 2 closed until it finishes."
+            ? $"{(rebuild ? "Reinstall" : "Install")} {source.RouteLabel}?\n\nGRID2VR downloads its track pack {download.Version} ({DownloadSize(download)}) from GRID2VR's releases, then copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 2 minutes and 550 MB. Keep GRID 2 closed until it finishes."
             : pack
             ? $"{(rebuild ? "Reinstall" : "Install")} {source.Label} from its track pack?\n\n{value.SourceFolder}\n\nIt copies the files it needs from your own GRID 2 and patches those copies; GRID 2 itself is not changed. About 1 minute and 550 MB. Keep GRID 2 closed until it finishes."
             : $"{(rebuild ? "Rebuild" : "Build and install")} {source.Label} from your {source.SourceName} files?{also}{quality}\n\n{value.SourceFolder}\n\nAbout 2 minutes and {(hq ? "1 GB" : "500 MB")}. Keep GRID 2 closed until it finishes.";
         if (MessageBox.Show(this, question + (rebuild ? " The installed copy is replaced only after the new one is complete." : ""),
                 (pack ? (rebuild ? "Reinstall " : "Install ") : rebuild ? "Rebuild " : "Build ") + source.Label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        await RunInstall([value], download is not null ? "Downloading the track pack…" : pack ? "Checking the track pack…" : "Checking your source files…", hq);
+    }
+
+    private async Task RunInstall(CustomTrackStatus[] pending, string message, bool hq = false)
+    {
         using var stopToken = new CancellationTokenSource(); cancellation = stopToken;
-        ShowSelected(); ShowProgress(0, download is not null ? "Downloading the track pack…" : pack ? "Checking the track pack…" : "Checking your source files…"); SetIdle(idle); Changed?.Invoke(this, EventArgs.Empty);
+        ShowSelected(); ShowProgress(0, message); SetIdle(idle); Changed?.Invoke(this, EventArgs.Empty);
+        var source = pending[0].Source;
         string? failure = null;
         try
         {
-            var report = new Progress<(int Percent, string Line)>(p => { if (!IsDisposed) ShowProgress(p.Percent, p.Line); });
-            await Task.Run(() => pack ? CustomTracks.InstallPack(root, source, report, stopToken.Token) : CustomTracks.Build(root, source, report, stopToken.Token, hq));
+            for (int i = 0; i < pending.Length; i++)
+            {
+                stopToken.Token.ThrowIfCancellationRequested();
+                source = pending[i].Source;
+                var prefix = pending.Length == 1 ? "" : $"{i + 1}/{pending.Length} · {source.LayoutName} · ";
+                var report = new Progress<(int Percent, string Line)>(p =>
+                {
+                    if (!IsDisposed && cancellation == stopToken) ShowProgress(p.Percent, prefix + p.Line);
+                });
+                await Task.Run(() => source.Kind == CustomTrackKind.Pack
+                    ? CustomTracks.InstallPack(root, source, report, stopToken.Token)
+                    : CustomTracks.Build(root, source, report, stopToken.Token, hq));
+            }
         }
-        catch (OperationCanceledException) { failure = $"{source.Label} {(pack ? "installation" : "build")} stopped. Any installed copy was kept."; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { failure = error.Message; }
+        catch (OperationCanceledException)
+        {
+            failure = pending.Length > 1 ? "Installation stopped. Completed layouts were kept."
+                : $"{source.RouteLabel} {(source.Kind == CustomTrackKind.Pack ? "installation" : "build")} stopped. Any installed copy was kept.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            failure = pending.Length > 1 ? $"{source.LayoutName} could not be installed. Completed layouts were kept.\n\n{error.Message}" : error.Message;
+        }
         finally { cancellation = null; }
         if (IsDisposed) return;
         await RefreshStatuses(); SetIdle(idle);
@@ -307,8 +399,8 @@ internal sealed class CustomTrackPanel : VerticalStack
         var kept = source.Kind == CustomTrackKind.Pack
             ? "GRID 2, your saves and the track pack are unchanged, and you can install it again later."
             : $"Your {source.SourceName} installation, GRID 2 and your saves are unchanged, and you can build it again later.";
-        if (MessageBox.Show(this, $"Uninstall {source.Label}?{also} {kept}",
-                "Uninstall " + source.Label, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        if (MessageBox.Show(this, $"Uninstall {source.RouteLabel}?{also} {kept}",
+                "Uninstall " + source.RouteLabel, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         try { await Task.Run(() => CustomTracks.Remove(root, source)); }
         catch (IOException error) { MessageBox.Show(this, error.Message, source.Label, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         await RefreshStatuses();
@@ -321,12 +413,24 @@ internal sealed class CustomTrackPanel : VerticalStack
         statuses.TryGetValue(source.Id, out var value);
         var state = value is null ? "Checking…" : value.Installed is not null ? (value.Update ? "Update available" : "Installed")
             : value.SourceFolder is null && value.Download is null ? "Needs " + source.SourceName : "Not installed";
+        var summary = source.Summary;
+        if (source.Venue != null)
+        {
+            var routes = Listed().Where(s => s.BrowserKey == source.BrowserKey).ToArray();
+            int installed = routes.Count(s => statuses.GetValueOrDefault(s.Id)?.Installed != null);
+            summary = routes.Length > 1 ? $"{routes.Length} layouts" : $"{source.LayoutName} · {source.Summary}";
+            if (routes.Length > 1)
+            {
+                state = installed == 0 ? "Not installed" : installed < routes.Length ? $"{installed} of {routes.Length} installed"
+                    : routes.Any(s => statuses.GetValueOrDefault(s.Id)?.Update == true) ? "Update available" : "Installed";
+            }
+        }
         var pad = LauncherAppearance.Px(this, 8); var line = (int)Math.Ceiling(Font.GetHeight());
         var bounds = new Rectangle(e.Bounds.Left + pad, e.Bounds.Top + pad, e.Bounds.Width - pad * 2, line);
         using var bold = new Font(Font, FontStyle.Bold);
         const TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        TextRenderer.DrawText(e.Graphics, source.Label, bold, bounds, e.ForeColor, flags);
-        bounds.Offset(0, line + 2); TextRenderer.DrawText(e.Graphics, source.Summary, Font, bounds, e.ForeColor, flags);
+        TextRenderer.DrawText(e.Graphics, source.Venue ?? source.Label, bold, bounds, e.ForeColor, flags);
+        bounds.Offset(0, line + 2); TextRenderer.DrawText(e.Graphics, summary, Font, bounds, e.ForeColor, flags);
         bounds.Offset(0, line + 2); TextRenderer.DrawText(e.Graphics, state, Font, bounds, e.ForeColor, flags);
     }
 

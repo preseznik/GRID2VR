@@ -16,11 +16,40 @@ internal static class CustomTracksTests
             ("circuits/g2vr_misty_loch/route_0", "rt_misty_loch", "normal", "misty_loch", "244210"),
             ("circuits/g2vr_misty_loch/route_1", "rt_misty_loch", "reverse", "misty_loch", "244210"),
             ("circuits/g2vr_ljubljana_city/route_0", "LjubljanaCity", "route_0", "ljubljana_city", ""),
+            ("circuits/g2vr_spillway_nine/route_0", "SpillwayNine", "route_0", "spillway_nine", ""),
+            ("circuits/g2vr_spillway_reverse/route_0", "SpillwayNineReverse", "route_0", "spillway_reverse", ""),
+            ("circuits/g2vr_spillway_snow/route_0", "SpillwayNineSnow", "route_0", "spillway_snow", ""),
         }), "the supported sources match the converter's locations");
         // Ljubljana City installs from its track pack, with the converter's Evening and Morning Fog presets.
         var ljubljana = CustomTracks.PackSource("ljubljana_city")!;
-        Check(ljubljana.Kind == CustomTrackKind.Pack && CustomTracks.Supported.Where(s => s != ljubljana).All(s => s.Kind == CustomTrackKind.Convert) &&
+        var spillway = CustomTracks.PackSource("spillway_nine")!;
+        Check(spillway.Kind == CustomTrackKind.Pack && spillway.Conditions[0].Lighting == "night" &&
+              !CustomTracks.Listed(spillway, null), "Spillway Nine defaults to Market Night and stays hidden until available");
+        var reverse = CustomTracks.PackSource("spillway_reverse")!;
+        var winter = CustomTracks.PackSource("spillway_snow")!;
+        Check(reverse.Kind == CustomTrackKind.Pack && winter.Kind == CustomTrackKind.Pack &&
+              CustomTracks.Lighting(spillway.Id, "golden_sunset") == "day_alt" &&
+              reverse.Conditions.Select(c => c.Lighting).SequenceEqual(["day_alt", "night", "day"]) &&
+              CustomTracks.Lighting(winter.Id, "snow_mist") == "night_alt" &&
+              CustomTracks.Lighting(winter.Id, "market_night") == "day", "Spillway layouts expose only their installed lighting sets");
+        Check(ljubljana.Kind == CustomTrackKind.Pack && CustomTracks.Supported.Where(s => s != ljubljana && s != spillway && s != reverse && s != winter).All(s => s.Kind == CustomTrackKind.Convert) &&
               ljubljana.Conditions.Select(c => c.Lighting).SequenceEqual(["day", "day_alt", "night_alt"]), "Ljubljana City is a track pack with its presets");
+        var routes = new[] { spillway, reverse, winter };
+        var offers = routes.ToDictionary(s => s.Id, s => new CustomTrackStatus(s, null, null, Download: CustomTracks.Downloads[s.Pack]));
+        CustomTrackSource[] Pending(CustomTrackSource s) => CustomTracks.PendingLayouts(s, offers).Select(p => p.Source).ToArray();
+        Check(Pending(reverse).SequenceEqual(routes) && Pending(ljubljana).Length == 0 &&
+              routes.All(s => offers[s.Id].Download!.Tag.StartsWith($"track-{s.Pack}-", StringComparison.Ordinal)),
+              "one venue offers all three pinned downloads regardless of the selected layout");
+        offers[winter.Id] = new(winter, null, null);
+        Check(Pending(spillway).Length == 0, "an unavailable layout blocks only the all-layout action");
+        offers[winter.Id] = new(winter, fixture, null);
+        offers[spillway.Id] = new(spillway, null, new(fixture, 1, DateTime.Now));
+        Check(Pending(spillway).SequenceEqual([reverse, winter]), "resume with the remaining download and local pack");
+        offers[reverse.Id] = offers[reverse.Id] with { Installed = offers[spillway.Id].Installed, Update = true };
+        Check(Pending(winter).SequenceEqual([reverse, winter]), "updates are included");
+        offers[reverse.Id] = offers[reverse.Id] with { Update = false };
+        offers[winter.Id] = offers[winter.Id] with { Installed = offers[spillway.Id].Installed };
+        Check(Pending(reverse).Length == 0, "all layouts are current");
         // Misty Loch Reverse is route_1 of the Misty Loch pack: built from the normal layout's entry.
         Check(CustomTracks.PackSource("misty_loch")?.Layout == "normal" && CustomTracks.PackSource("nope") is null &&
               CustomTracks.Sharing(CustomTracks.Supported[2]).Single() == CustomTracks.Supported[1] && CustomTracks.Sharing(CustomTracks.Supported[0]).Length == 0, "shared pack entries");
@@ -81,7 +110,7 @@ internal static class CustomTracksTests
               .All(name => launcherTab.Controls.Find(name, true).Length == 1), "the CUSTOM tracks browser and actions are on the Launcher tab");
         var list = (ListBox)launcherTab.Controls.Find("CustomTrackList", true).Single();
         var listed = CustomTracks.Supported.Where(s => CustomTracks.Listed(s, CustomTracks.Status(client.Root, s))).ToArray();
-        Check(list.Items.Cast<CustomTrackSource>().SequenceEqual(listed) && CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert).All(listed.Contains),
+        Check(list.Items.Cast<CustomTrackSource>().SequenceEqual(listed.DistinctBy(s => s.BrowserKey)) && CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert).All(listed.Contains),
               "the browser lists the tracks that can be installed or are");
         Check(list.Parent!.Parent is CustomTrackPanel && !VerticalStack.IsShown(eventRow) && !VerticalStack.IsShown(trackRow), "on: the browser replaces the Event and Track rows");
         // A track pack track joins the list once its pack can be installed (here: its release is published), and leaves it again.
@@ -92,6 +121,49 @@ internal static class CustomTracksTests
             Check(list.Items.Contains(ljubljana) && Equals(list.SelectedItem, ljubljana), "a track pack whose release is published is listed");
             panel.ApplyPreview(new(ljubljana, null, null), true, null, null);
             Check(!list.Items.Contains(ljubljana) && list.SelectedItem is CustomTrackSource, "a track pack with nothing to install from is not listed");
+        }
+        // A layout is still a first-class launch/management target when the browser groups its venue.
+        {
+            var panel = (CustomTrackPanel)list.Parent!.Parent!;
+            var picker = (ComboBox)panel.Controls.Find("CustomTrackLayout", true).Single();
+            var all = (Button)panel.Controls.Find("InstallAllLayouts", true).Single();
+            foreach (var route in routes)
+                panel.ApplyPreview(new(route, null, null, Download: CustomTracks.Downloads[route.Pack]), true, null, null);
+            // This fixture never launches the main form's startup checks.
+            panel.SetIdle(true);
+            Check(all.Text == "Install all layouts…" && all.Enabled && picker.Items.Count == 3, "a fresh install can request all layouts");
+            panel.SetIdle(false);
+            Check(!all.Enabled, "cannot start a batch during a session");
+            panel.SetIdle(true);
+            foreach (var route in new[] { winter, reverse, spillway })
+            {
+                var folder = Pack(route.Pack, Manifest(route.Id));
+                foreach (var preset in route.Conditions.Where(c => c.Lighting != "day"))
+                {
+                    var dir = Path.Combine([folder, "presets", preset.Lighting, "tracks", "locations", .. route.Id.Split('/')[..2]]);
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(Path.Combine(dir, "lighting_day.xml"), "<lighting/>");
+                }
+                panel.ApplyPreview(new(route, null, new(folder, 1000, DateTime.Now)), true, null, null);
+                Check(panel.Selected == route && panel.SelectedInstalled && panel.SelectedCondition == route.Conditions[0].Id,
+                    "a layout can be selected even if its siblings have not been installed");
+            }
+            panel.SetIdle(true);
+            Check(!all.Enabled, "no batch to install when all three layouts are current");
+            Check(list.Items.Cast<CustomTrackSource>().Count(s => s.Venue == "Spillway Nine") == 1 &&
+                  picker.Items.Cast<CustomTrackSource>().Select(s => picker.GetItemText(s)).SequenceEqual(["Forward", "Reverse", "Snow Loop"]),
+                  "one Spillway Nine entry offers three layouts in course order");
+            panel.Load(true, reverse.Id, "market_night");
+            Check(panel.Selected == reverse && panel.SelectedCondition == "market_night", "restore a saved reverse preset");
+            picker.SelectedIndex = 2;
+            Check(panel.Selected == winter && panel.SelectedCondition == "snow_mist" && panel.LaunchBlockReason() == "",
+                  "switching layouts changes the session and the available conditions");
+            picker.SelectedIndex = 1;
+            Check(panel.Selected == reverse && panel.SelectedCondition == "golden_sunset", "reverse defaults to sunset");
+            panel.ApplyPreview(new(winter, root, null), true, null, null);
+            Check(!panel.SelectedInstalled && panel.LaunchBlockReason().Contains(winter.Label), "another installed layout cannot bypass the install check");
+            list.SelectedItem = source;
+            Check(panel.Selected == source && !VerticalStack.IsShown(picker.Parent!), "standalone tracks have no layout picker");
         }
         toggle.Checked = false;
         Check(VerticalStack.IsShown(eventRow) && VerticalStack.IsShown(trackRow) && list.Parent!.Parent is null, "off: the original selection returns");
@@ -186,6 +258,10 @@ internal static class CustomTracksTests
             ("ljubljana-download", ljubljana with { Installed = null, SourceFolder = null, Download = released }, true, null, null),
             ("ljubljana-download-update", ljubljana with { SourceFolder = null, Update = true, Download = released }, true, null, null),
             ("ljubljana-installing", ljubljana with { Installed = null }, true, 62, "Installed 30/91: overlay/tracks/locations/circuits/g2vr_ljubljana_city/route_0/track.jpk")];
+        var spillway = CustomTracks.Supported.Where(s => s.Venue == "Spillway Nine").Select(s => CustomTracks.Status(repository, s)).ToArray();
+        var fresh = spillway.Select(s => new CustomTrackStatus(s.Source, null, null, Download: CustomTracks.Downloads[s.Source.Pack])).ToArray();
+        states = [.. states, ("spillway-download", fresh[0], true, null, null)];
+        if (spillway.All(s => s.Installed != null)) states = [.. states, ("spillway", spillway[0], true, null, null)];
         foreach (var state in states)
         {
             using var form = new MainForm(fixture, new ProfileStore(fixture.Root, () => { }, () => null))
@@ -195,12 +271,15 @@ internal static class CustomTracksTests
             };
             LauncherAppearance.Modern = true; LauncherAppearance.Apply(form);
             form.Show();
+            if (state.Name is "spillway" or "spillway-download")
+                foreach (var route in (state.Name == "spillway" ? spillway : fresh).Skip(1))
+                    form.ShowCustomTrackPreview(route, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", true);
             form.ShowCustomTrackPreview(state.Status, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", state.Enabled, state.Percent, state.Line);
             if (catalog.Cars.FirstOrDefault(c => c.Id == "z28") is { } camaro) ((ComboBox)form.Controls.Find("PracticeCar", true).Single()).SelectedItem = camaro;
             if (state.Name.StartsWith("simple", StringComparison.Ordinal)) form.SelectSimplePreview(); else form.SelectPreviewTab("Launcher");
             for (int i = 0; i < 30; i++) { Application.DoEvents(); Thread.Sleep(20); }
             // The track pack states show the detail (status, hint, actions) below the four-track list.
-            if (state.Name.StartsWith("ljubljana", StringComparison.Ordinal) && form.Controls.Find("CustomTrackActions", true).SingleOrDefault() is { } actions)
+            if ((state.Name.StartsWith("spillway", StringComparison.Ordinal) || state.Name.StartsWith("ljubljana", StringComparison.Ordinal)) && form.Controls.Find("CustomTrackActions", true).SingleOrDefault() is { } actions)
             {
                 for (var parent = actions.Parent; parent is not null; parent = parent.Parent)
                     if (parent is ScrollableControl { AutoScroll: true } scroll) { scroll.ScrollControlIntoView(actions); break; }

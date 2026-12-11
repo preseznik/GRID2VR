@@ -98,6 +98,8 @@ internal sealed class SessionClient(string root)
         var shell = AppPaths.Shell(Root);
         if (!File.Exists(shell)) throw new IOException("PowerShell 7 is required for this workspace prototype.");
         var info = new ProcessStartInfo(shell) { WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true };
+        if (BuildInfo.ExperimentalLab.Length > 0 && !AppPaths.Packaged(Root))
+            info.Environment["GRID2VR_LAB_VERSION"] = BuildInfo.ExperimentalLab;
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(Root, "tools", script) }.Concat(arguments))
             info.ArgumentList.Add(arg);
         return info;
