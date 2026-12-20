@@ -1,3 +1,9 @@
+# GRID2VR 0.2.38 — Experimental
+
+- **SteamVR detection.** GRID2VR now checks SteamVR’s registered location and your Steam libraries, even if Windows still lists an old Steam folder. If it can’t find a valid 32-bit OpenXR runtime, it tells you what to check in Steam.
+- **OpenXR startup logs.** If GRID 2 closes as VR starts, `openxr-session.log` now shows the last startup step reached, even with **Diagnostic logging** off. Open **Advanced → Settings → Log history** to find the affected session.
+- **Session recovery.** If Windows briefly blocks an update to the recovery file, GRID2VR now retries for up to a second so the launch can continue.
+
 # GRID2VR 0.2.37 — Experimental
 
 - **Automatic cleanup** keeps all sessions from the last 14 days and at least your five most recent sessions. After verifying recovery, GRID2VR clears older temporary files and removes duplicate backups only when a complete matching copy exists. Unique save backups stay protected.
