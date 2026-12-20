@@ -1,6 +1,6 @@
 """Build a bounded player package. No personal data or game-derived assets are shipped."""
-import argparse, ast, hashlib, json, shutil, subprocess, sys, zipfile
-from pathlib import Path
+import argparse, ast, hashlib, json, re, shutil, subprocess, sys, zipfile
+from pathlib import Path, PureWindowsPath
 import release_assets
 import stage_career_runtime
 
@@ -69,10 +69,21 @@ def package_apphost(output, assembly, resources, runtime):
     subprocess.run(['pwsh','-NoProfile','-NonInteractive','-File',str(ROOT/'tools/Package-AppHost.ps1'),
                     '-Output',str(output),'-Assembly',assembly,'-Resources',str(resources),
                     '-RuntimeVersion',runtime],check=True)
+
+def verify_debug_paths(binary):
+    # The single-file launcher also contains third-party NuGet assemblies.
+    # Inspect our own CodeView records without rejecting upstream symbol paths.
+    symbols={'grid2vr.pdb','grid2vr.trackconverter.pdb','egoenginelibrary.pdb','xml-convert.pdb'}
+    for raw in re.findall(rb'RSDS.{20}([^\0]+\.pdb)\0',binary.read_bytes(),re.S|re.I):
+        path=PureWindowsPath(raw.decode('utf-8',errors='replace'))
+        if path.anchor and path.name.lower() in symbols:
+            raise ValueError(f'Absolute debug path for {path.name} in {binary.name}')
+
 def stage(a):
     release=release_assets.check_inputs(ROOT,a.output.resolve(),a.version,a.channel,a.native)
     out=a.output.resolve();stage=out/'stage';mod=stage/'GRID2VR';payload=mod/'payload';payload.mkdir(parents=True)
     copy(out/'publish/GRID2VR.exe',stage/'GRID2VR.exe')
+    verify_debug_paths(stage/'GRID2VR.exe')
     (stage/'Start-GRID2VR.cmd').write_text('@echo off\nstart "" "%~dp0GRID2VR.exe"\n',encoding='ascii')
     copy(release_assets.native_path(ROOT,a.native),payload/'d3d11.dll')
     copy(release_assets.native_path(ROOT,a.native).parent/'xr_runtime_probe.exe',payload/'xr_runtime_probe.exe')
@@ -114,10 +125,14 @@ def stage(a):
     for p in (py/'Lib/site-packages').iterdir():
         if p.is_dir() and (p.name in ['numpy','numpy.libs','PIL','pillow.libs'] or p.name.startswith(('numpy-','pillow-'))):
             tree(p,payload/'python/Lib/site-packages'/p.name,('__pycache__','tests'))
-    # Preserve the proven converter's binary identity and all managed dependencies.
+    # Keep the pinned converter executable unchanged. Remove build directories
+    # from its private libraries before hashing, installer compilation and ZIP creation.
     converter=ROOT.parent/'DiRT2VR/artifacts/xml-convert'
     tree(converter,payload/'xml-convert',('*.pdb',))
-    # Paths.ps1 points this unchanged, fingerprinted converter at the shared runtime.
+    subprocess.run(['pwsh','-NoProfile','-NonInteractive','-File',str(ROOT/'tools/Package-XmlConverter.ps1'),
+                    '-Stage',str(stage)],check=True)
+    for name in ('xml-convert.dll','EgoEngineLibrary.dll'):
+        verify_debug_paths(payload/'xml-convert'/name)
     dotnet=Path('C:/Program Files/dotnet')
     copy(dotnet/'dotnet.exe',payload/'dotnet/dotnet.exe')
     for name in ['LICENSE.txt','ThirdPartyNotices.txt']:copy(dotnet/name,payload/'dotnet'/name)

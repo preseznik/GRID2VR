@@ -12,12 +12,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-from package_stage import SCRIPTS, DATA_FILES, copy, stage_powershell
+from package_stage import SCRIPTS, DATA_FILES, copy, stage_powershell, verify_debug_paths
 import release_assets as assets
 import publish_release as publisher
 
 
 class PackageDependencies(unittest.TestCase):
+    def test_release_debug_paths(self):
+        def codeview(path):
+            return b'RSDS'+bytes(range(20))+path.encode('utf-8')+b'\0'
+
+        with tempfile.TemporaryDirectory() as temporary:
+            binary=Path(temporary)/'launcher.exe'
+            allowed=codeview(r'C:\vendor\dependency.pdb')+codeview(r'.\obj\GRID2VR.pdb')+codeview('xml-convert.pdb')
+            binary.write_bytes(allowed)
+            verify_debug_paths(binary)
+            for path in (r'R:\build\GRID2VR.pdb',r'\\server\share\GRID2VR.TrackConverter.pdb',
+                         'D:/build/EgoEngineLibrary.pdb',r'Z:\source\xml-convert.pdb'):
+                with self.subTest(path=path):
+                    binary.write_bytes(allowed+codeview(path))
+                    with self.assertRaisesRegex(ValueError,'Absolute debug path'):
+                        verify_debug_paths(binary)
+
     def test_powershell_shares_frameworks_but_keeps_compiler_and_app_libraries(self):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);source=root/'source';source.mkdir()
