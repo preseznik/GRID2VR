@@ -1,3 +1,10 @@
+# GRID2VR 0.2.37 — Experimental
+
+- **Automatic cleanup** keeps all sessions from the last 14 days and at least your five most recent sessions. After verifying recovery, GRID2VR clears older temporary files and removes duplicate backups only when a complete matching copy exists. Unique save backups stay protected.
+- **Log history** in Advanced → Settings opens your session folders. Look for ZIPs there to troubleshoot older sessions, including failed launches.
+- **Download cleanup** now removes verified Stable and Experimental installers over 24 hours old once the same or a newer version is installed.
+- **Remove installed track ZIPs** is on by default. Daily cleanup removes ZIPs over 24 hours old from GRID2VR’s local `updates` and `track-packs` folders only after verifying the ZIP and installed track. Turn this off in Advanced → Settings to keep offline copies.
+
 # GRID2VR 0.2.36 — Experimental
 
 - **CUSTOM tracks** now shows manual installs first. Ljubljana City Circuit and Spillway Nine appear below a divider under **In-app Download**. You can collapse that section, and the launcher remembers your choice.
