@@ -17,18 +17,51 @@ function Get-Grid2VrDefaultRuntimeManifest {
     }
     return [Environment]::ExpandEnvironmentVariables($path.Trim())
 }
+function Get-Grid2VrSteamRoots {
+    # A stale per-user SteamPath must not hide the machine installation.
+    try { Get-Grid2SteamRoot } catch [ArgumentException] { } # Invalid SteamPath.
+    Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\Valve\Steam' -Name InstallPath -ErrorAction SilentlyContinue
+    Join-Path ${env:ProgramFiles(x86)} 'Steam'
+}
+function Get-Grid2VrSteamCandidates {
+    # OpenVR records runtime directories independently of the Steam client and game.
+    $name='steamxr_win32.json'
+    try {
+        $paths=Join-Path $env:LOCALAPPDATA 'openvr\openvrpaths.vrpath'
+        if([IO.File]::Exists($paths) -and ([IO.FileInfo]$paths).Length -le 1MB) {
+            $openvr=[IO.File]::ReadAllText($paths) | ConvertFrom-Json -Depth 8 -ErrorAction Stop
+            foreach($directory in $openvr.runtime) {
+                if($directory -is [string] -and $directory -match '^[a-z]:[\\/]') { [IO.Path]::Combine($directory,$name) }
+            }
+        }
+    } catch { } # Optional registration can be stale or incomplete during a SteamVR update.
+    $active=try { Get-Grid2VrSystemRuntimeManifest } catch { $null }
+    if($active -is [string] -and [IO.Path]::GetFileName($active) -eq $name) { [Environment]::ExpandEnvironmentVariables($active) }
+    foreach($steam in (Get-Grid2VrSteamRoots | Select-Object -Unique)) {
+        if($steam -notmatch '^[a-z]:[\\/]') { continue }
+        [IO.Path]::Combine($steam,'steamapps\common\SteamVR',$name)
+        $vdf=[IO.Path]::Combine($steam,'steamapps\libraryfolders.vdf')
+        try {
+            if(![IO.File]::Exists($vdf) -or ([IO.FileInfo]$vdf).Length -gt 1MB) { continue }
+            $text=[IO.File]::ReadAllText($vdf)
+        } catch { continue }
+        foreach($match in [regex]::Matches($text,'"path"\s*"([^"]+)"')) {
+            $library=$match.Groups[1].Value.Replace('\\','\')
+            if($library -match '^[a-z]:[\\/]') { [IO.Path]::Combine($library,'steamapps\common\SteamVR',$name) }
+        }
+    }
+}
 function Get-Grid2VrRuntimeManifest {
     param([ValidateSet('VDXR','SteamVR','Default')][string]$Runtime='VDXR')
     if($Runtime -eq 'Default') { return Get-Grid2VrDefaultRuntimeManifest }
     if($Runtime -eq 'VDXR') { return Join-Path $env:ProgramFiles 'Virtual Desktop Streamer\OpenXR\virtualdesktop-openxr-32.json' }
-    $steam=Get-Grid2SteamRoot
-    $libraries=@($steam)
-    $vdf=Join-Path $steam 'steamapps/libraryfolders.vdf'
-    if(Test-Path -LiteralPath $vdf) {
-        foreach($match in [regex]::Matches([IO.File]::ReadAllText($vdf),'"path"\s*"([^"]+)"')) { $libraries+=$match.Groups[1].Value.Replace('\\','\') }
+    $invalid=$false
+    foreach($path in (Get-Grid2VrSteamCandidates | Select-Object -Unique)) {
+        if($path -notmatch '^[a-z]:[\\/]' -or ![IO.File]::Exists($path)) { continue }
+        try { return (Resolve-Grid2VrRuntime $path).manifest } catch { $invalid=$true }
     }
-    foreach($library in $libraries) { $path=Join-Path $library 'steamapps/common/SteamVR/steamxr_win32.json';if(Test-Path -LiteralPath $path){return $path} }
-    return Join-Path $steam 'steamapps/common/SteamVR/steamxr_win32.json'
+    if($invalid) { throw 'SteamVR was found but its 32-bit OpenXR runtime failed validation. Verify SteamVR files in Steam, start SteamVR and retry.' }
+    throw 'Could not find the SteamVR 32-bit OpenXR runtime (steamxr_win32.json). Install or verify SteamVR in Steam, start it once and retry.'
 }
 function Resolve-Grid2VrRuntime {
     param([Parameter(Mandatory)][string]$ManifestPath,[switch]$DefaultRuntime)

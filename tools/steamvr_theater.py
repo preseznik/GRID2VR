@@ -19,11 +19,20 @@ SECTION, KEY = 'dashboard', 'autoShowGameTheater'
 JOURNAL = Path(os.environ.get('GRID2VR_DATA_ROOT', str(ROOT/'artifacts')))/'steamvr-theater-pending.json'
 
 
-def runtime_paths():
+def runtime_paths(manifest=None):
     # A no-op recovery must also work without a running/available Steam installation.
     import winreg
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as steam_key:
-        steam = Path(winreg.QueryValueEx(steam_key, 'SteamPath')[0])
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam') as steam_key:
+            steam = Path(winreg.QueryValueEx(steam_key, 'SteamPath')[0])
+    except FileNotFoundError:
+        steam = Path(os.environ['ProgramFiles(x86)'])/'Steam'
+    # The launcher already selected and validated the 32-bit runtime. The Steam
+    # client still owns the user's settings, even for a separate SteamVR library.
+    if manifest is not None:
+        if not manifest.is_absolute() or manifest.name.lower() != 'steamxr_win32.json' or not manifest.is_file():
+            raise ValueError('Expected an installed SteamVR 32-bit runtime manifest')
+        return steam, plain_path(manifest).parent
     runtime = steam/'steamapps/common/SteamVR'
     libraries = steam/'steamapps/libraryfolders.vdf'
     if libraries.is_file():
@@ -42,8 +51,8 @@ def read_json(path, limit=1024*1024):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
-def configured():
-    steam, runtime = runtime_paths()
+def configured(manifest=None):
+    steam, runtime = runtime_paths(manifest)
     default = read_json(runtime/'resources/settings/default.vrsettings')[SECTION][KEY]
     user = read_json(steam/'config/steamvr.vrsettings').get(SECTION, {})
     before = user.get(KEY, default)
@@ -53,8 +62,11 @@ def configured():
 
 
 class Settings:
+    def __init__(self, manifest=None):
+        self.manifest = manifest
+
     def __enter__(self):
-        _, runtime = runtime_paths()
+        _, runtime = runtime_paths(self.manifest)
         dll = runtime/('bin/win64' if C.sizeof(C.c_void_p) == 8 else 'bin/win32')/'openvr_api.dll'
         self.dll = C.CDLL(str(plain_path(dll)))
         self.dll.VR_InitInternal.argtypes = [C.POINTER(C.c_int), C.c_int]
@@ -162,6 +174,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('inspect', 'query', 'begin', 'restore'))
     parser.add_argument('--receipt', type=Path)
+    parser.add_argument('--manifest', type=Path)
     args = parser.parse_args(argv)
     if args.receipt:
         receipt = plain_path(args.receipt)
@@ -174,15 +187,15 @@ def main(argv=None):
                 receipt.name not in ('theater-begin.json', 'theater-restored.json') or receipt.exists()):
             raise ValueError('Receipt must be a new fixed-name file in an owned session backup directory')
     if args.action == 'inspect':
-        result = configured()
+        result = configured(args.manifest)
     elif args.action == 'restore' and not JOURNAL.exists():
         result = dict(result='no_pending_change')
     else:
-        with Settings() as api:
+        with Settings(args.manifest) as api:
             if args.action == 'query':
-                result = dict(configured(), live=api.get())
+                result = dict(configured(args.manifest), live=api.get())
             elif args.action == 'begin':
-                result = begin(api, JOURNAL, configured())
+                result = begin(api, JOURNAL, configured(args.manifest))
             else:
                 result = restore(api, JOURNAL)
     if args.receipt:

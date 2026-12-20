@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import contextlib
 import io
 
@@ -67,6 +67,27 @@ class TheaterTransaction(unittest.TestCase):
         self.assertEqual(begin(api, self.journal, api.original())['result'], 'already_disabled')
         self.assertEqual(api.calls, [])
         self.assertFalse(self.journal.exists())
+
+    def test_selected_runtime_and_client_settings_stay_together(self):
+        steam = self.journal.parent/'Steam'
+        runtime = self.journal.parent/'Another Library'/'SteamVR'
+        manifest = runtime/'steamxr_win32.json'
+        (runtime/'resources/settings').mkdir(parents=True)
+        (steam/'config').mkdir(parents=True)
+        manifest.write_text('{}')
+        (runtime/'resources/settings/default.vrsettings').write_text('{"dashboard":{"autoShowGameTheater":false}}')
+        (steam/'config/steamvr.vrsettings').write_text('{"dashboard":{"autoShowGameTheater":true}}')
+        registry = MagicMock()
+        registry.QueryValueEx.return_value = (str(steam), 1)
+        api = Settings(True, False)
+        with patch.dict(sys.modules, winreg=registry), patch.object(theater, 'JOURNAL', self.journal), \
+                patch.object(theater, 'Settings', return_value=api) as connection, contextlib.redirect_stdout(io.StringIO()):
+            for action in ('begin', 'restore'):
+                theater.main([action, '--manifest', str(manifest)])
+                connection.assert_called_with(manifest)
+            self.assertEqual(api.calls, [('set', False), ('set', True)])
+            with self.assertRaises(ValueError):
+                theater.runtime_paths(runtime/'steamxr_win64.json')
 
     def test_installed_data_root_cli_receipts_and_recovery(self):
         # Player data is outside the installed tools directory, unlike the dev workspace.

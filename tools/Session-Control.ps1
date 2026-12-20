@@ -48,7 +48,10 @@ $documents=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games/GRI
 Restore-UserSettings $session.backup $documents | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $session.backup 'user-settings-recovered.json')
 $python=Get-SessionPython $root
 if(Test-Path -LiteralPath (Join-Path (Get-Grid2DataRoot $root) 'steamvr-theater-pending.json')) {
-    Invoke-SteamVrTheater $python restore $session.backup | Out-Null
+    . (Join-Path $PSScriptRoot 'OpenXR-Runtime.ps1')
+    # Keep the existing OpenVR recovery path if the x86 OpenXR manifest has disappeared.
+    $manifest=try { Get-Grid2VrRuntimeManifest SteamVR } catch { $null }
+    Invoke-SteamVrTheater $python restore $session.backup $manifest | Out-Null
 }
 if($session.run) {
     Complete-InterruptedSessionReceipt $session.run (Get-Grid2GameRoot $root)

@@ -68,6 +68,11 @@ try {
     # Status is polled while the worker replaces it: an open reader never blocks
     # the replace, and a brief foreign lock is retried rather than failing a launch.
     $status=Join-Path $artifacts 'user-session-last.json'
+    foreach($code in @(0x80070020,0x80070021,0x80070497,0x80070498,0x80070499,0x80070005)) {
+        $failure=[IO.IOException]::new('ReplaceFile test',$code)
+        $retry=Test-RetryableSessionReplace @{Exception=[Exception]::new('Wrapped',$failure)}
+        Check ($retry -eq ($code -in @(0x80070020,0x80070021,0x80070497))) "Wrong session replacement retry for $code."
+    }
     Write-SessionJson $status @{state='starting';message='one'}
     $reader=[IO.FileStream]::new($status,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]'ReadWrite, Delete')
     try { Write-SessionJson $status @{state='starting';message='two'} } finally { $reader.Dispose() }

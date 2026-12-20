@@ -363,7 +363,7 @@ $output=[Collections.Generic.List[object]]::new()
 try {
     if($UntilExit) { Write-Output 'GRID2VR_LAUNCH|Applying temporary launch settings...' }
     if($suppressTheater) {
-        Invoke-SteamVrTheater $PythonPath begin $backup
+        Invoke-SteamVrTheater $PythonPath begin $backup $runtimeInfo.manifest
     }
     if($HardwareSettingsFile) {
         $settings=@($files | Where-Object { $_.path.EndsWith('\hardware_settings_config.xml') })
@@ -501,7 +501,7 @@ try {
     if($unexpected.Count -or @($executables | Where-Object {!$_.unchanged}).Count) { throw 'A protected file differs; see preservation audit.' }
     } finally {
         if($suppressTheater -and (Test-Path -LiteralPath (Join-Path $artifacts 'steamvr-theater-pending.json'))) {
-            Invoke-SteamVrTheater $PythonPath restore $backup
+            Invoke-SteamVrTheater $PythonPath restore $backup $runtimeInfo.manifest
         }
     }
     # Complete successful rollback even when launch threw. Failed restoration
@@ -538,7 +538,11 @@ if($RuntimeSession) {
         Write-Output "Game exited with code 0; original settings/deployment restored. Last runtime observations are healthy; a render-thread stop acknowledgment is reported separately. Evidence: $run"
         return
     }
-    if (@($summary.unexpectedFaults).Count) { throw "Game exception recorded; inspect engine-faults.txt and engine-fault-context.txt in: $run" }
+    if (@($summary.unexpectedFaults).Count) {
+        $logs='engine-faults.txt and engine-fault-context.txt'
+        if(Test-Path -LiteralPath (Join-Path $run 'openxr-session.log') -PathType Leaf) { $logs='openxr-session.log, engine-faults.txt and engine-fault-context.txt' }
+        throw "Game exception recorded. See $logs in $run"
+    }
     # A renderer failure also prevents a clean background-stop acknowledgment;
     # report the primary failure before that dependent shutdown check.
     if(!$PlayerControlOnly -and $summary.status.failed -eq $true) { throw "VR renderer stopped on a rendering guard; inspect: $run" }

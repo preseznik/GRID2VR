@@ -69,10 +69,11 @@ function Read-SessionJson([string]$Path) {
     } finally { $stream.Dispose() }
     return $text | ConvertFrom-Json
 }
-function Test-SharingViolation($ErrorRecord) {
+function Test-RetryableSessionReplace($ErrorRecord) {
     for($exception=$ErrorRecord.Exception;$exception;$exception=$exception.InnerException) {
-        # ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION
-        if($exception -is [IO.IOException] -and $exception.HResult -in @(-2147024864,-2147024863)) { return $true }
+        # Sharing/lock violations and ERROR_UNABLE_TO_REMOVE_REPLACED (1175).
+        # ReplaceFile leaves both names intact in these cases. Move failures can rename them.
+        if($exception -is [IO.IOException] -and $exception.HResult -in @(0x80070020,0x80070021,0x80070497)) { return $true }
     }
     return $false
 }
@@ -82,11 +83,10 @@ function Write-SessionJson([string]$Path,$Value) {
     try {
         [IO.File]::WriteAllText($temporary,($Value | ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
         if(Test-Path -LiteralPath $target) {
-            # Another reader (a scanner, an older tool) may hold the old file
-            # briefly; retry only a sharing violation, within about a second.
+            # Allow about a second for transient replacement failures.
             for($attempt=1;;$attempt++) {
                 try { [IO.File]::Replace($temporary,$target,[NullString]::Value); break }
-                catch { if($attempt -ge 40 -or !(Test-SharingViolation $_)) { throw }; Start-Sleep -Milliseconds 25 }
+                catch { if($attempt -ge 40 -or !(Test-RetryableSessionReplace $_)) { throw }; Start-Sleep -Milliseconds 25 }
             }
         }
         else { [IO.File]::Move($temporary,$target) }
@@ -131,10 +131,12 @@ function Write-UserSessionStatus([string]$Root,$Value) {
 function Get-SessionPython([string]$Root) {
     return Get-Grid2Python $Root
 }
-function Invoke-SteamVrTheater([string]$Python,[ValidateSet('begin','restore')][string]$Action,[string]$Backup) {
+function Invoke-SteamVrTheater([string]$Python,[ValidateSet('begin','restore')][string]$Action,[string]$Backup,[string]$Manifest) {
     $name=if($Action -eq 'begin'){'theater-begin.json'}else{'theater-restored.json'}
     $PSNativeCommandUseErrorActionPreference=$false
-    $output=@(& $Python (Join-Path $PSScriptRoot 'steamvr_theater.py') $Action --receipt (Join-Path $Backup $name) 2>&1)
+    $options=@()
+    if($Manifest) { $options=@('--manifest',$Manifest) }
+    $output=@(& $Python (Join-Path $PSScriptRoot 'steamvr_theater.py') $Action --receipt (Join-Path $Backup $name) @options 2>&1)
     $code=$LASTEXITCODE
     $details=($output | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
     if($details.Length -gt 8192) { $details=$details.Substring(0,8192) }

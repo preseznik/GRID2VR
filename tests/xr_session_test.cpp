@@ -29,6 +29,11 @@ bool hidden{};
 const char* runtimeName="SteamVR/test";
 const char* systemName="SteamVR/OpenXR : null";
 std::wstring expectedRuntimePath;
+std::filesystem::path startupFolder;
+std::string ReadStartup(const wchar_t* name) {
+    std::ifstream input(startupFolder/name);
+    return {std::istreambuf_iterator<char>(input),{}};
+}
 std::vector<std::wstring> expectedLayerSwitches;
 unsigned recommendedWidth=100,recommendedHeight=120,maximumWidth=8192;
 XrPosef headPose{{0,0,0,1},{0,0,0}},lastScreenPose{};
@@ -62,6 +67,7 @@ XrResult XRAPI_CALL Requirements(XrInstance,XrSystemId,XrGraphicsRequirementsD3D
 }
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateInstance(const XrInstanceCreateInfo*,XrInstance* out) {
+    if (!startupFolder.empty() && ReadStartup(L"openxr-session.log").find("startup begin=create_instance")==std::string::npos) protocolError=true;
     wchar_t selected[1024]{};GetEnvironmentVariableW(L"XR_RUNTIME_JSON",selected,1024);
     if (expectedRuntimePath!=selected) protocolError=true;
     for (const auto& name:expectedLayerSwitches) {
@@ -89,6 +95,14 @@ XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateEnvironmentBlendModes(XrInstance,XrSys
     *count=1;if(capacity) out[0]=XR_ENVIRONMENT_BLEND_MODE_OPAQUE;return XR_SUCCESS;
 }
 XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance,const XrSessionCreateInfo* info,XrSession* out) {
+    // Read while the runtime call is still in flight, before a return or shutdown could flush anything.
+    if (!startupFolder.empty()) {
+        const auto log=ReadStartup(L"openxr-session.log");
+        if (log.find("xr operation=get_system result=0")==std::string::npos ||
+            log.find("startup begin=create_game_session")==std::string::npos ||
+            log.find("xr operation=create_game_session")!=std::string::npos ||
+            ReadStartup(L"openxr-runtime.json").find(runtimeName)==std::string::npos) protocolError=true;
+    }
     const auto& binding=*static_cast<const XrGraphicsBindingD3D11KHR*>(info->next);
     if(binding.type!=XR_TYPE_GRAPHICS_BINDING_D3D11_KHR || binding.device!=expectedDevice) {protocolError=true;return XR_ERROR_GRAPHICS_DEVICE_INVALID;}
     *out=3;++sessions;return XR_SUCCESS;
@@ -236,6 +250,23 @@ int main(int argc,char** argv) {
     const auto manifest=folder/L"steamxr_win32.json";std::ofstream(manifest)<<"test-only; fake runtime functions are linked";
     expectedRuntimePath=manifest.wstring();
     SetEnvironmentVariableW(L"XR_RUNTIME_JSON",L"preserve-test-value");
+    {
+        // Simulate issue #6's system-default selection with diagnostic logging off.
+        Reset();startupFolder=folder/L"startup";std::filesystem::create_directories(startupFolder);
+        std::ofstream(startupFolder/L"runtime-session.request")<<"1";
+        std::ofstream(startupFolder/L"xr-default-runtime.request")<<"Default";
+        const auto vendor=startupFolder/L"oculus_openxr_32.json";
+        std::ofstream(vendor)<<"fake linked runtime";
+        runtimeName="Oculus";expectedRuntimePath=vendor.wstring();
+        grid2vr::XrSessionProbe probe;
+        if(!probe.Initialize(device.Get(),vendor,startupFolder) || !probe.Poll() || protocolError) return 120;
+        const auto log=ReadStartup(L"openxr-session.log");
+        if(log.find("startup selected=Default")==std::string::npos ||
+           log.find("xr operation=create_game_session result=0")==std::string::npos ||
+           log.find("xr operation=begin_session result=0")==std::string::npos) return 121;
+        probe.Shutdown();startupFolder.clear();
+        runtimeName="SteamVR/test";expectedRuntimePath=manifest.wstring();
+    }
     const auto resolutionRequest=folder/L"headset-resolution.request",sceneRequest=folder/L"scene-size.request";
     recommendedWidth=800;recommendedHeight=900;
     // 2: the runtime recommends another size to the game than the launcher's query got

@@ -95,7 +95,10 @@ void XrSessionProbe::Log(const char* format,...) {
     vsnprintf_s(line,sizeof(line),_TRUNCATE,format,args);va_end(args);
     if (!diagnosticLogging_ && (!strncmp(line,"pose ",5) || !strncmp(line,"fov ",4) ||
         !strncmp(line,"sample ",7) || !strncmp(line,"images submitted=",17) || !strncmp(line,"screen submitted=",17))) return;
-    log_<<GetTickCount64()<<" tid="<<GetCurrentThreadId()<<" frame="<<frame_<<' '<<line<<'\n';log_.flush();
+    log_<<GetTickCount64()<<" tid="<<GetCurrentThreadId()<<" frame="<<frame_<<' '<<line<<'\n';
+    // A runtime worker may fault before Shutdown. Keep normal buffering once frames start.
+    if (!frame_) log_.FlushNow();
+    else log_.flush();
 }
 bool XrSessionProbe::Check(XrResult result,const char* operation) {
     const bool frameOperation=!strcmp(operation,"wait_frame") || !strcmp(operation,"begin_frame") ||
@@ -117,6 +120,12 @@ bool XrSessionProbe::Initialize(ID3D11Device* device,const std::filesystem::path
         (!vdxr && !steamVr && !defaultRuntime) || _wcsicmp(runtime.extension().c_str(),L".json") || !std::filesystem::is_regular_file(runtime)) {
         failed_=true;Log("session refused reason=runtime_manifest");return false;
     }
+    const char* selection=defaultRuntime?"Default":vdxr?"VDXR":"SteamVR";
+    Log("startup selected=%s",selection);
+    const auto startup=[this](const char* operation,auto function,auto... args) {
+        Log("startup begin=%s",operation);
+        return Check(function(args...),operation);
+    };
     std::vector<std::wstring> layerSwitches;
     if (!ReadLayerSwitches(output/L"xr-layer-bypass.request",layerSwitches)) {
         failed_=true;Log("session refused reason=layer_bypass_request");return false;
@@ -147,6 +156,7 @@ bool XrSessionProbe::Initialize(ID3D11Device* device,const std::filesystem::path
         strcpy_s(create.applicationInfo.applicationName,"GRID2VR game-device session probe");
         create.applicationInfo.apiVersion=XR_MAKE_VERSION(1,0,0);
         create.enabledExtensionCount=1;create.enabledExtensionNames=&extension;
+        Log("startup begin=create_instance");
         created=xrCreateInstance(&create,&instance_);
     }
     bool environmentRestored=true;
@@ -154,25 +164,26 @@ bool XrSessionProbe::Initialize(ID3D11Device* device,const std::filesystem::path
     Log("runtime_selection process_only=1 environment_restored=%u",environmentRestored);
     if (!Check(created,"create_instance") || !environmentRestored) {failed_=true;Shutdown();return false;}
     XrInstanceProperties properties{XR_TYPE_INSTANCE_PROPERTIES};
-    if (!Check(xrGetInstanceProperties(instance_,&properties),"runtime_properties") || !properties.runtimeName[0] ||
+    if (!startup("runtime_properties",xrGetInstanceProperties,instance_,&properties) || !properties.runtimeName[0] ||
         (vdxr && strcmp(properties.runtimeName,"VirtualDesktopXR")!=0) || (steamVr && strncmp(properties.runtimeName,"SteamVR/",8)!=0)) {
         failed_=true;Log("session refused reason=runtime_identity");Shutdown();return false;
     }
     Log("runtime name=%s version=%llu",properties.runtimeName,properties.runtimeVersion);
     // The bounded trace may rotate during driving; retain the selected provider.
     std::ofstream identity(output/L"openxr-runtime.json");
-    identity << "{\"schema\":1,\"selected\":\"" << (defaultRuntime?"Default":vdxr?"VDXR":"SteamVR")
+    identity << "{\"schema\":1,\"selected\":\"" << selection
         << "\",\"name\":" << std::quoted(properties.runtimeName)
         << ",\"version\":" << properties.runtimeVersion
         << ",\"manifest\":" << std::quoted(runtime.filename().string())
         << ",\"processOnly\":true,\"environmentRestored\":true}\n";
+    identity.close();
     XrSystemGetInfo get{XR_TYPE_SYSTEM_GET_INFO};get.formFactor=XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
     XrSystemId system{};
     PFN_xrGetD3D11GraphicsRequirementsKHR requirementsFn{};
-    if (!Check(xrGetSystem(instance_,&get,&system),"get_system") ||
-        !Check(xrGetInstanceProcAddr(instance_,"xrGetD3D11GraphicsRequirementsKHR",reinterpret_cast<PFN_xrVoidFunction*>(&requirementsFn)),"get_requirements") || !requirementsFn) {failed_=true;Shutdown();return false;}
+    if (!startup("get_system",xrGetSystem,instance_,&get,&system) ||
+        !startup("get_requirements",xrGetInstanceProcAddr,instance_,"xrGetD3D11GraphicsRequirementsKHR",reinterpret_cast<PFN_xrVoidFunction*>(&requirementsFn)) || !requirementsFn) {failed_=true;Shutdown();return false;}
     XrGraphicsRequirementsD3D11KHR requirements{XR_TYPE_GRAPHICS_REQUIREMENTS_D3D11_KHR};
-    if (!Check(requirementsFn(instance_,system,&requirements),"graphics_requirements")) {Shutdown();return false;}
+    if (!startup("graphics_requirements",requirementsFn,instance_,system,&requirements)) {Shutdown();return false;}
     ComPtr<IDXGIDevice> dxgi;ComPtr<IDXGIAdapter> adapter;DXGI_ADAPTER_DESC desc{};
     const bool compatible=SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) &&
         SUCCEEDED(dxgi->GetAdapter(&adapter)) && SUCCEEDED(adapter->GetDesc(&desc)) &&
@@ -188,7 +199,7 @@ bool XrSessionProbe::Initialize(ID3D11Device* device,const std::filesystem::path
     const auto motionPath=output/L"head-motion.request";
     if (std::filesystem::exists(motionPath)) {
         XrSystemProperties systemProperties{XR_TYPE_SYSTEM_PROPERTIES};
-        if (!Check(xrGetSystemProperties(instance_,system,&systemProperties),"system_properties")) {failed_=true;Shutdown();return false;}
+        if (!startup("system_properties",xrGetSystemProperties,instance_,system,&systemProperties)) {failed_=true;Shutdown();return false;}
         Log("system name=%s vendor=%u",systemProperties.systemName,systemProperties.vendorId);
         if (!headmotion::VirtualHeadset(properties.runtimeName,systemProperties.systemName)) {failed_=true;Log("session refused reason=head_motion_requires_virtual_headset");Shutdown();return false;}
         std::ifstream request(motionPath);
@@ -197,7 +208,7 @@ bool XrSessionProbe::Initialize(ID3D11Device* device,const std::filesystem::path
     }
     uint32_t count{};
     std::array<XrViewConfigurationView,2> views{{{XR_TYPE_VIEW_CONFIGURATION_VIEW},{XR_TYPE_VIEW_CONFIGURATION_VIEW}}};
-    if (!Check(xrEnumerateViewConfigurationViews(instance_,system,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,2,&count,views.data()),"stereo_views") || count!=2) {failed_=true;Shutdown();return false;}
+    if (!startup("stereo_views",xrEnumerateViewConfigurationViews,instance_,system,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,2,&count,views.data()) || count!=2) {failed_=true;Shutdown();return false;}
     for (unsigned eye=0;eye<2;++eye) Log("eye index=%u recommended=%ux%u samples=%u",eye,views[eye].recommendedImageRectWidth,views[eye].recommendedImageRectHeight,views[eye].recommendedSwapchainSampleCount);
     const auto resolutionPath=output/L"headset-resolution.request";
     if (std::filesystem::exists(resolutionPath)) {
@@ -227,20 +238,22 @@ bool XrSessionProbe::Initialize(ID3D11Device* device,const std::filesystem::path
             resolution_.width,resolution_.height,width,height,resolution_.scale,resolution_.fovX,resolution_.fovY,matches);
     }
     std::vector<XrEnvironmentBlendMode> blend;
-    if (!Check(xrEnumerateEnvironmentBlendModes(instance_,system,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,0,&count,nullptr),"blend_count")) {Shutdown();return false;}
+    if (!startup("blend_count",xrEnumerateEnvironmentBlendModes,instance_,system,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,0,&count,nullptr)) {Shutdown();return false;}
     blend.resize(count);
-    if (!count || !Check(xrEnumerateEnvironmentBlendModes(instance_,system,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,count,&count,blend.data()),"blend_modes") ||
+    if (!count || !startup("blend_modes",xrEnumerateEnvironmentBlendModes,instance_,system,XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,count,&count,blend.data()) ||
         std::find(blend.begin(),blend.end(),XR_ENVIRONMENT_BLEND_MODE_OPAQUE)==blend.end()) {failed_=true;Shutdown();return false;}
     XrGraphicsBindingD3D11KHR binding{XR_TYPE_GRAPHICS_BINDING_D3D11_KHR};binding.device=device;
     XrSessionCreateInfo session{XR_TYPE_SESSION_CREATE_INFO};session.next=&binding;session.systemId=system;
-    if (!Check(xrCreateSession(instance_,&session,&session_),"create_game_session")) {Shutdown();return false;}
+    if (!startup("create_game_session",xrCreateSession,instance_,&session,&session_)) {Shutdown();return false;}
     device_=device;
     XrReferenceSpaceCreateInfo space{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};space.poseInReferenceSpace.orientation.w=1;
     space.referenceSpaceType=XR_REFERENCE_SPACE_TYPE_LOCAL;
-    if (!Check(xrCreateReferenceSpace(session_,&space,&local_),"create_local_space")) {Shutdown();return false;}
+    if (!startup("create_local_space",xrCreateReferenceSpace,session_,&space,&local_)) {Shutdown();return false;}
     space.referenceSpaceType=XR_REFERENCE_SPACE_TYPE_VIEW;
-    if (!Check(xrCreateReferenceSpace(session_,&space,&head_),"create_head_space")) {Shutdown();return false;}
+    if (!startup("create_head_space",xrCreateReferenceSpace,session_,&space,&head_)) {Shutdown();return false;}
+    Log("startup begin=performance_display");
     const bool performance=performance_.Initialize(session_,head_,local_,device,output);
+    Log("startup begin=frame_timing performance_display=%u",performance);
     const bool summary=frametiming::Start(device,output,resolution_.width,resolution_.height,resolution_.scale,resolution_.fovX,resolution_.fovY);
     Log("session initialized=1 images_submitted=0 performance_display=%u performance_summary=%u",performance,summary);return true;
 }
@@ -263,6 +276,7 @@ bool XrSessionProbe::Poll() {
             Log("session state=%d",state.state);
             if (state.state==XR_SESSION_STATE_READY && !running_) {
                 XrSessionBeginInfo begin{XR_TYPE_SESSION_BEGIN_INFO};begin.primaryViewConfigurationType=XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+                Log("startup begin=begin_session");
                 running_=Check(xrBeginSession(session_,&begin),"begin_session");
             } else if (state.state==XR_SESSION_STATE_STOPPING) {
                 if (frameOpen_) EndFrame();
@@ -280,10 +294,12 @@ bool XrSessionProbe::InitializeImages(NativeEyeDraw draw,unsigned width,unsigned
     if (resolution_.width && (width!=resolution_.width || height!=resolution_.height)) {
         failed_=true;Log("images refused reason=headset_resolution_mismatch");return false;
     }
+    Log("startup begin=eye_images width=%u height=%u",width,height);
     imagesAttempted_=true;imagesReady_=images_.Initialize(session_,device_.Get(),draw,width,height,resolution_.width!=0);
     Log("images initialized=%u width=%u height=%u failure=%s result=%d",imagesReady_,width,height,images_.Failure()?images_.Failure():"none",images_.LastResult());
     if (!imagesReady_) failed_=true;
     if(imagesReady_ && seatTexture_ && seatOpening_ && seatReady_) {
+        Log("startup begin=seat_panel");
         const bool ready=seatPanel_.Initialize(session_,local_,device_.Get(),draw);
         seatReady_(ready && Focused());Log("seat panel initialized=%u",ready);
     }

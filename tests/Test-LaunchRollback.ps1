@@ -79,9 +79,11 @@ if($scenario -eq 'corrupt-backup') { [IO.File]::AppendAllText($files[1].backup,'
         $hardwareSettingsFile=Join-Path $artifacts 'temporary-settings.xml'
         [IO.File]::WriteAllText($hardwareSettingsFile,'<hardware_settings_config><graphics_card><resolution width="1280"/></graphics_card></hardware_settings_config>')
         $suppressTheater=$true;$UntilExit=$true;$RuntimeSession=$true;$PlayerControlOnly=$false
+        $runtimeInfo=@{manifest=(Join-Path $fixture 'Other Library\SteamVR\steamxr_win32.json')}
         $career=@{id='current'};$cockpitAssets=@();$output=[Collections.Generic.List[object]]::new()
         $calls=[Collections.Generic.List[string]]::new()
-        function Invoke-SteamVrTheater([string]$Python,[string]$Action,[string]$Backup) {
+        function Invoke-SteamVrTheater([string]$Python,[string]$Action,[string]$Backup,[string]$Manifest) {
+            Check ($Manifest -eq $runtimeInfo.manifest) "SteamVR $Action lost the selected runtime."
             $calls.Add($Action)
             $theater=Join-Path $artifacts 'steamvr-theater-pending.json'
             if($Action -eq 'begin') {
@@ -95,6 +97,9 @@ if($scenario -eq 'corrupt-backup') { [IO.File]::AppendAllText($files[1].backup,'
         $failure=''
         try { & $body | Out-Null } catch { $failure=$_.Exception.Message }
         if($afterExit) {
+            # A failed stub can otherwise look like a subsequent restoration refusal.
+            $diagnosticError=Join-Path $backup 'diagnostic-error.json'
+            if(Test-Path -LiteralPath $diagnosticError) { throw "Fixture failed in $scenario. $(Get-Content -LiteralPath $diagnosticError -Raw)" }
             if($refused) {
                 $expected=if($scenario -eq 'hardware-identity-change'){'Hardware report has changes beyond detected memory and display modes; retained current file.'}else{'Settings restoration guard failed; retained current file.'}
                 Check ($failure -eq $expected) "Wrong recovery refusal for $scenario : $failure"
