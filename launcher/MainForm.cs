@@ -39,6 +39,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly CheckBox previewVrFixes = new() { Name = "PreviewVrFixes", Text = "Preview VR fixes", AutoSize = true };
     private readonly CheckBox skipIntro = new() { Name = "SkipIntro", AccessibleName = "Skip intro / logos", Text = "On", AutoSize = true };
     private readonly CheckBox diagnosticLogging = new() { Name = "DiagnosticLogging", AccessibleName = "Diagnostic logging", Text = "On", AutoSize = true };
+    private readonly CheckBox cleanTrackZips = new() { Name = "CleanTrackZips", AccessibleName = "Remove installed track ZIPs", Text = "On", AutoSize = true };
     private readonly ChaseCameraPanel chaseCamera = new();
     private readonly ForceFeedbackPanel forceFeedback = new();
     private readonly ControllerRumblePanel controllerRumble = new();
@@ -279,6 +280,11 @@ internal sealed partial class MainForm : LauncherForm
         Field(settings, "Skip intro / logos", skipIntro);
         Field(settings, "Diagnostic logging", diagnosticLogging);
         settings.Controls.Add(TextLabel("Skip intro / logos skips startup movies in all launch modes. Pre-race camera flythroughs and the first career race remain. Diagnostic logging saves extra troubleshooting details; essential recovery receipts are kept with it off. Changes apply to the next launch."));
+        var history = Button("Log history", "LogHistory");
+        settings.Controls.Add(history);
+        settings.Controls.Add(TextLabel($"Open a dated folder to find {DownloadCleanup.ReportArchive} and, for failed sessions, {DownloadCleanup.LogArchive}."));
+        Field(settings, "Remove installed track ZIPs", cleanTrackZips);
+        settings.Controls.Add(TextLabel("On by default. Daily cleanup removes ZIPs over 24 hours old from the local updates and track-packs folders only after verifying the ZIP and installed track. Turn this off to keep offline copies."));
         settings = settingColumns.Second;
         if(!AppPaths.Packaged(client.Root))
         {
@@ -375,6 +381,7 @@ internal sealed partial class MainForm : LauncherForm
         end.Click += async (_, _) => await Send("End", "Ending this session and restoring original files…");
         recover.Click += async (_, _) => await Send("Recover", "Original files restored. User save progress retained.");
         logs.Click += async (_, _) => await Act(() => { Process.Start(new ProcessStartInfo(client.LogsFolder()) { UseShellExecute = true }); return Task.CompletedTask; });
+        history.Click += async (_, _) => await Act(() => { Process.Start(new ProcessStartInfo(client.LogHistoryFolder()) { UseShellExecute = true }); return Task.CompletedTask; });
         customTracks.Changed += (_, _) => { ApplyCustomTrackVisibility(); UpdateRequestedSession(); EnableActions(); };
         timer.Tick += async (_, _) => await RefreshStatus();
         FormClosed += (_, _) => { cleanupLifetime.Cancel(); cleanupLifetime.Dispose(); timer.Stop(); timer.Dispose(); tips.Dispose(); launchProgress?.Dispose(); launchWorker?.Dispose(); launchWorker = null; };
@@ -509,6 +516,7 @@ internal sealed partial class MainForm : LauncherForm
         previewVrFixes.Checked = choices.PreviewVrFixes;
         skipIntro.Checked = choices.SkipIntro;
         diagnosticLogging.Checked = choices.DiagnosticLogging;
+        cleanTrackZips.Checked = choices.CleanTrackZips;
         performanceDisplay.Checked = choices.PerformanceDisplay;
         performanceFollowView.Checked = choices.PerformanceFollowView;
         replay3d.Checked = choices.VrReplayCameras;
@@ -561,7 +569,8 @@ internal sealed partial class MainForm : LauncherForm
     private Choices Current() => controllerRumble.ApplyTo(forceFeedback.ApplyTo(chaseCamera.ApplyTo(new(((ContentItem)car.SelectedItem!).Id, ((ContentItem)track.SelectedItem!).Id, (string)runtime.SelectedItem!, recenterKey, recenterModifiers, (int)laps.Value)
     {
         Graphics = CurrentGraphics(), ModernInterface = modernInterface.Checked, PreviewVrFixes = previewVrFixes.Checked,
-        SkipIntro = skipIntro.Checked, DiagnosticLogging = diagnosticLogging.Checked, PerformanceDisplay = performanceDisplay.Checked, PerformanceFollowView = performanceFollowView.Checked,
+        SkipIntro = skipIntro.Checked, DiagnosticLogging = diagnosticLogging.Checked, CleanTrackZips = cleanTrackZips.Checked,
+        PerformanceDisplay = performanceDisplay.Checked, PerformanceFollowView = performanceFollowView.Checked,
         LaunchMode = ChoiceId(launchMode), Opponents = opponents.Value, OpponentCars = ChoiceId(opponentCars), VrReplayCameras = replay3d.Checked, VrGarageMenus = garage3d.Checked, NativeLeftEye = nativeLeftEye.Checked,
         SponsorDepthBias = sponsorDepthBias.Checked, CockpitDepthPrecision = cockpitDepthPrecision.Checked,
         VrCockpit = vrCockpit.Checked, CockpitDriver = ChoiceId(cockpitDriver), CockpitExposureLimit = cockpitExposure.Checked, HideImpactGlitch = impactGlitch.Checked, HideLensDust = lensDust.Checked, RearMirrors = rearMirrors.Checked, Conditions = (conditions.SelectedItem as ContentItem)?.Id ?? TrackNames.Day, CockpitTextures = ChoiceId(cockpitTextures), RecenterDevice = recenterDevice, KeepHorizonLevel = keepHorizonLevel.Checked,
@@ -863,7 +872,7 @@ internal sealed partial class MainForm : LauncherForm
         recenter.Enabled = drivingControls.Enabled = loaded && idle;
         bindRecenterDevice.Enabled = clearRecenterDevice.Enabled = loaded && idle && !capturingRecenter;
         defaults.Enabled = loaded && idle && !capturingRecenter;
-        foreach (var control in new Control[] { renderScale, vrFieldOfView, vrFieldOfViewCrop, desktopRenderScale, modernInterface, previewVrFixes, skipIntro, diagnosticLogging, performanceDisplay, replay3d, garage3d, nativeLeftEye, sponsorDepthBias, cockpitDepthPrecision, vrCockpit, keepHorizonLevel,
+        foreach (var control in new Control[] { renderScale, vrFieldOfView, vrFieldOfViewCrop, desktopRenderScale, modernInterface, previewVrFixes, skipIntro, diagnosticLogging, cleanTrackZips, performanceDisplay, replay3d, garage3d, nativeLeftEye, sponsorDepthBias, cockpitDepthPrecision, vrCockpit, keepHorizonLevel,
             cockpitTextures, hudDistance, hudFollow, desktopVSync, desktopMsaa, desktopBorderless, vrMsaa, vrMirrorBorderless, treeDetail, objectDetail, crowdDetail, textureFiltering, graphicsDefaults })
             control.Enabled = loaded && idle && !capturingRecenter;
         EnableGraphicsEditors(loaded && idle && !capturingRecenter);
@@ -952,7 +961,7 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(stop, "Release the headset while leaving GRID 2 open. Quit and launch again to return to VR.");
         tips.SetToolTip(end, "Stop VR, close this session's game process and restore original files.");
         tips.SetToolTip(recover, "Restore original game files after an interrupted session. Close GRID 2 first; save progress is retained.");
-        tips.SetToolTip(logs, "Open the active session's diagnostic folder, or the most recent saved session's logs when idle.");
+        tips.SetToolTip(logs, "Open the active or latest session. From a dated folder, go up one level for older logs and archives.");
     }
     internal static JsonElement Child(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var child) && child.ValueKind == JsonValueKind.Object ? child : JsonSerializer.SerializeToElement(new { });
     internal static bool Flag(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.True;

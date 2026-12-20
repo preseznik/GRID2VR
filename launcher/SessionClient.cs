@@ -11,6 +11,7 @@ internal sealed record Choices(string Car = "pag", string Track = "p2p/okutama/r
     public bool PreviewVrFixes { get; init; }
     public bool SkipIntro { get; init; }
     public bool DiagnosticLogging { get; init; }
+    public bool CleanTrackZips { get; init; } = true;
     public bool PerformanceDisplay { get; init; }
     public bool PerformanceFollowView { get; init; } = true;
     public string LaunchMode { get; init; } = "Practice";
@@ -190,6 +191,15 @@ internal sealed class SessionClient(string root)
         var temporary = WindowPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try { File.WriteAllText(temporary, JsonSerializer.Serialize(value, Json)); File.Move(temporary, WindowPath, true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    internal string LogHistoryFolder()
+    {
+        var path = Path.Combine(Artifacts, "logs");
+        Updates.PlainPath(path);
+        Directory.CreateDirectory(path);
+        Updates.PlainPath(path);
+        return path;
     }
 
     public string LogsFolder()

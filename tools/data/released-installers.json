@@ -1,4 +1,6 @@
 [
+  {"name":"GRID2VR-0.2.36-Setup.exe","size":140597498,"sha256":"fac49aa5a01d089388f0b70398cc38465819df53920e5f685812c705a350caef","experimental":true},
+  {"name":"GRID2VR-0.2.35-Setup.exe","size":140589813,"sha256":"202104cbf26d5c09cccc34b5298e9b72013ed710c48676d5a59df1967eb59765","experimental":true},
   {"name":"GRID2VR-0.2.34-Setup.exe","size":140568613,"sha256":"041d754508026bf91bf2d0d0a5c35b3f633846663142fd6a73c19035b432a05e","experimental":true},
   {"name":"GRID2VR-0.2.33-Setup.exe","size":140575021,"sha256":"0ca0a70c64880403a61d4d75dbee234b22a715e89a215d2fa5b8cff37b4b83fc","experimental":true},
   {"name":"GRID2VR-0.2.32-Setup.exe","size":140407503,"sha256":"e59d6fd6ad8595ffb184a3f22e0ea91de3a4c9d4ea133c914571b7d9518fd257","experimental":true},

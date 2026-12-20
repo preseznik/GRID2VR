@@ -250,7 +250,7 @@ internal static class TrackPackTests
         Check(Fails(failing, "{}") && Fails(ok, "not json") && Fails(ok, "{\"draft\":false}"), "a failed or unreadable response is an error, not an answer");
 
         // This pack once published: downloaded (size and SHA-256 checked), its manifest checked against the
-        // catalog, installed, and the download removed. A pack the user chose wins over it.
+        // catalog and installed. Keep the download unless cleanup was requested.
         var zipBytes = File.ReadAllBytes(nested);
         var offered = new TrackPackDownload("test_pack", "1.0.0", new("GRID2VR-Track-test_pack-1.0.0.zip",
             new(Updates.Repository + "/releases/download/track-test_pack-1.0.0/GRID2VR-Track-test_pack-1.0.0.zip"), zipBytes.Length, Sha(nested)), manifestSha);
@@ -282,8 +282,9 @@ internal static class TrackPackTests
             var done = CustomTracks.Status(downloadRoot, source);
             Check(handler.Calls == 1 && done.Installed is { } installedPack && installedPack.PackSha256 == manifestSha && !done.Update && done.Download == offered &&
                   Tree(installedPack.Folder).SequenceEqual(expected.Append(CustomTracks.PackReceiptName).Order(StringComparer.Ordinal)) &&
-                  expected.All(f => Sha(Path.Combine(installedPack.Folder, f)) == Sha(Path.Combine(converted, f))) && NoDownloads(),
-                  "the downloaded pack installs byte-identical and the download is removed");
+                  expected.All(f => Sha(Path.Combine(installedPack.Folder, f)) == Sha(Path.Combine(converted, f))) &&
+                  Sha(Path.Combine(updates, offered.Asset.Name)) == offered.Asset.Sha256,
+                  "the downloaded pack installs byte-identical and the ZIP remains until scheduled cleanup");
             Check(lines.Any(l => l.Line.StartsWith("Downloading the track pack", StringComparison.Ordinal) && l.Percent == 100) &&
                   lines.Count(l => l.Line.StartsWith("Downloading", StringComparison.Ordinal)) <= 102 && lines.Last().Line == "Test installed.", "download, then install progress");
             Offer(offered with { ManifestSha256 = new string('0', 64) });
@@ -291,6 +292,7 @@ internal static class TrackPackTests
 
             // A file that is not the catalog's .zip, or whose manifest is not the catalog's, installs nothing.
             CustomTracks.Remove(downloadRoot, source);
+            File.Delete(Path.Combine(updates, offered.Asset.Name));
             Offer(offered); handler.Bytes = File.ReadAllBytes(flat);
             Check(Refusal<IOException>(() => CustomTracks.InstallPack(downloadRoot, source, null, CancellationToken.None, http)) is not null &&
                   CustomTracks.Status(downloadRoot, source).Installed is null && NoDownloads(), "a download that differs from the catalog is discarded");

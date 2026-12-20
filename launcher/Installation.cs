@@ -81,6 +81,8 @@ internal static class Installation
         }
         await process.WaitForExitAsync(); var error = await errors; await log.WriteAsync(error);
         if(process.ExitCode!=0)throw new IOException(SetupFailure(error,Path.Combine(data,"setup.log"),AppPaths.Game(root),backend=="Steam"));
+        // The preparation receipt inventories the final bank contents, after temporary XML is gone.
+        DownloadCleanup.CleanPreparedXml(root);
         try { PreparationCache.SaveVerified(root); }
         catch (Exception cacheError) when (cacheError is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
         { Debug.WriteLine("Preparation cache could not be saved: " + cacheError.Message); }

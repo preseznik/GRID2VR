@@ -178,7 +178,7 @@ internal static class CustomTracks
         AppPaths.Packaged(root) ? [Path.Combine(AppPaths.Data(root), "track-packs"), Path.Combine(root, "track-packs")] : [Path.Combine(AppPaths.Data(root), "track-packs")];
 
     // The pack's prefix inside a .zip ("" or "<top>/"): track-pack.json at the root, or in the only top folder.
-    static string ZipPrefix(ZipArchive archive)
+    internal static string ZipPrefix(ZipArchive archive)
     {
         static string Name(ZipArchiveEntry entry) => entry.FullName.Replace('\\', '/');
         if (archive.Entries.Any(e => Name(e) == PackManifestName)) return "";
@@ -187,7 +187,7 @@ internal static class CustomTracks
         throw new InvalidDataException("No " + PackManifestName + " in this .zip.");
     }
 
-    static byte[] ReadBounded(Stream stream, long declared)
+    internal static byte[] ReadBounded(Stream stream, long declared)
     {
         if (declared > PackManifestLimit) throw new InvalidDataException("The track pack manifest exceeds its limit.");
         using var buffer = new MemoryStream();
@@ -298,7 +298,7 @@ internal static class CustomTracks
     internal const string TrackTagPrefix = "track-";
     internal static string TrackTag(string pack, string version) => TrackTagPrefix + pack + "-" + version;
     internal static string AssetName(string pack, string version) => $"GRID2VR-Track-{pack}-{version}.zip";
-    static ReleaseInstaller Asset(string pack, string version, long bytes, string sha) =>
+    internal static ReleaseInstaller Asset(string pack, string version, long bytes, string sha) =>
         new(AssetName(pack, version), new(Updates.Repository + "/releases/download/" + TrackTag(pack, version) + "/" + AssetName(pack, version)), bytes, sha);
 
     // The catalog packs whose release is published with the pinned .zip (Updates.Published), checked
@@ -467,6 +467,7 @@ internal static class CustomTracks
     internal const long HighQualityExtraBytes = 1024L * 1024 * 1024;
     internal static async Task Build(string root, CustomTrackSource source, IProgress<(int Percent, string Line)>? progress = null, CancellationToken cancellation = default, bool highQuality = false)
     {
+        using var activity = AppPaths.Packaged(root) ? await DownloadCleanup.Downloading(root, cancellation).ConfigureAwait(false) : null;
         Installation.RequireIdle(root);
         var sourceFolder = FindSource(source, chosen: ChosenFolder(root, source)) ?? throw new IOException(source.Label + " needs " + source.Requirement + ".");
         var staging = Staging(root); Directory.CreateDirectory(staging); Updates.PlainPath(staging);
@@ -527,15 +528,15 @@ internal static class CustomTracks
     // process) copies and patches the player's own game files into a staged install, which
     // replaces the installed copy in one move. Requires an idle installation.
     // The pack comes from the user's choice, else its published release (downloaded and checked against
-    // the build's catalog, then removed once installed), else the newest pack found on this PC.
+    // the build's catalog), else the newest pack found on this PC. Daily cleanup handles verified local ZIPs.
     internal static async Task InstallPack(string root, CustomTrackSource source, IProgress<(int Percent, string Line)>? progress = null, CancellationToken cancellation = default, HttpClient? http = null)
     {
+        using var activity = AppPaths.Packaged(root) ? await DownloadCleanup.Downloading(root, cancellation).ConfigureAwait(false) : null;
         Installation.RequireIdle(root);
-        string? downloaded = null;
         var pack = ChosenPack(root, source);
         if (pack is null && Download(source) is { } download)
         {
-            downloaded = Downloaded(root, download) ?? await DownloadPack(root, source, download, progress, cancellation, http).ConfigureAwait(false);
+            var downloaded = Downloaded(root, download) ?? await DownloadPack(root, source, download, progress, cancellation, http).ConfigureAwait(false);
             pack = ReadPack(downloaded, source);
             if (pack?.Sha256 != download.ManifestSha256)
             {
@@ -546,9 +547,6 @@ internal static class CustomTracks
         }
         pack ??= FindPack(root, source, chosen: "") ?? throw new IOException(source.Label + " needs " + source.Requirement + ". Choose its .zip file or folder.");
         await InstallFrom(root, source, pack, progress, cancellation).ConfigureAwait(false);
-        if (downloaded is not null)
-            try { Updates.PlainPath(downloaded); File.Delete(downloaded); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } // A retained download must not undo the install.
     }
 
     // Into <data>/updates, size and SHA-256 checked as it arrives (Updates.Download); stopping discards it.

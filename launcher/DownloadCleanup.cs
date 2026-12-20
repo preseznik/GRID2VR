@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace GRID2VR;
 
-internal static class DownloadCleanup
+internal static partial class DownloadCleanup
 {
     private sealed record Pin(string Name, long Size, string Sha256, bool Experimental);
     // Older launchers left no download receipts. Use published release pins even offline.
@@ -59,15 +59,23 @@ internal static class DownloadCleanup
         }
     }
 
-    internal static async Task WhileOpen(string root, Task startupCheck, CancellationToken token)
+    // Development artifacts and GRID2VR_USER_BASE overrides are never maintenance targets.
+    // Only the self-tests supply an isolated base in place of Windows LocalAppData.
+    private static string? PlayerData(string root, string? fixtureBase = null)
     {
-        if (!AppPaths.Packaged(root)) return;
+        if (!AppPaths.Packaged(root)) return null;
+        var data = AppPaths.Data(root);
+        return string.Equals(Path.GetDirectoryName(data), fixtureBase ?? AppPaths.LocalDataBase, StringComparison.OrdinalIgnoreCase) ? data : null;
+    }
+
+    internal static async Task WhileOpen(string root, Task startupCheck, CancellationToken token, string? fixtureBase = null)
+    {
         try
         {
+            if (PlayerData(root, fixtureBase) is not { } data) return;
             await startupCheck.ConfigureAwait(false);
             await Task.Run(async () =>
             {
-                var data = AppPaths.Data(root);
                 var receipt = Path.Combine(data, "download-cleanup-v1.json");
                 while (!token.IsCancellationRequested)
                 {
@@ -79,7 +87,7 @@ internal static class DownloadCleanup
                         if (remaining > TimeSpan.Zero && remaining <= TimeSpan.FromDays(1)) delay = remaining;
                         else
                         {
-                            var pass = await Sweep(root, CockpitTexturePack.Catalog, token).ConfigureAwait(false);
+                            var pass = await Sweep(root, CockpitTexturePack.Catalog, token, fixtureBase).ConfigureAwait(false);
                             if (pass.Complete)
                             {
                                 Directory.CreateDirectory(data);
@@ -103,8 +111,8 @@ internal static class DownloadCleanup
         catch (Exception error) { Debug.WriteLine("Download cleanup deferred: " + error.Message); }
     }
 
-    private static bool Unavailable(Exception error) => error is IOException or UnauthorizedAccessException or
-        JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or Win32Exception;
+    private static bool Unavailable(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or
+        JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or Win32Exception or FormatException;
 
     private static string? ReadReceiptPath(string file, string key)
     {
@@ -140,10 +148,9 @@ internal static class DownloadCleanup
     }
 
     internal sealed record Result(bool Complete, int FilesRemoved, long BytesRemoved);
-    internal static async Task<Result> Sweep(string root, JsonElement cockpit, CancellationToken token)
+    internal static async Task<Result> Sweep(string root, JsonElement cockpit, CancellationToken token, string? fixtureBase = null)
     {
-        if (!AppPaths.Packaged(root)) return new(true, 0, 0);
-        var current = AppPaths.Data(root);
+        if (PlayerData(root, fixtureBase) is not { } current) return new(true, 0, 0);
         var parent = Path.GetDirectoryName(current)!;
         if (!Directory.Exists(parent)) return new(true, 0, 0);
         Updates.PlainPath(parent);
@@ -159,14 +166,32 @@ internal static class DownloadCleanup
             token.ThrowIfCancellationRequested();
             try
             {
-                var updates = Path.Combine(data, "updates");
-                Updates.PlainPath(updates);
-                if (!Directory.Exists(updates)) continue;
+                Updates.PlainPath(data);
                 var game = data.Equals(current, StringComparison.OrdinalIgnoreCase) ? AppPaths.Game(root) : OtherGame(data);
                 if (game is null || !Directory.Exists(game)) continue;
                 Updates.PlainPath(game);
+                try
+                {
+                    var sessions = await CleanSessions(data, game, budget, token).ConfigureAwait(false);
+                    complete &= sessions.Complete;
+                    removed += sessions.FilesRemoved;
+                    bytes += sessions.BytesRemoved;
+                }
+                catch (Exception error) when (Unavailable(error)) { Debug.WriteLine("Session history retained: " + error.Message); }
+                try
+                {
+                    var tracks = await CleanTrackZips(data, game, cutoff, budget, token).ConfigureAwait(false);
+                    complete &= tracks.Complete;
+                    removed += tracks.FilesRemoved;
+                    bytes += tracks.BytesRemoved;
+                }
+                catch (Exception error) when (Unavailable(error)) { Debug.WriteLine("Track archives retained: " + error.Message); }
+                var updates = Path.Combine(data, "updates");
+                Updates.PlainPath(updates);
+                if (!Directory.Exists(updates)) continue;
                 var files = Inventory(updates);
-                var newest = NewestInstaller(files);
+                var package = Path.Combine(game, "GRID2VR");
+                string? verifiedManifest = null;
                 var zip = "GRID2VR-CockpitTextures-" + cockpit.GetProperty("version").GetString() + ".zip";
                 foreach (var file in files)
                 {
@@ -175,27 +200,19 @@ internal static class DownloadCleanup
                     var name = partial.Success ? partial.Groups[1].Value : file.Name;
                     var texture = name == zip;
                     Installers.TryGetValue(name, out var pin);
-                    if (!texture && (pin is null || !partial.Success && (!pin.Experimental || newest is null || file.LastWriteTimeUtc >= newest.LastWriteTimeUtc))) continue;
-                    if (budget.Elapsed > TimeSpan.FromSeconds(5))
-                    {
-                        await Task.Delay(TimeSpan.FromMinutes(1), token).ConfigureAwait(false);
-                        budget.Restart();
-                    }
-                    token.ThrowIfCancellationRequested();
+                    if (!texture && pin is null) continue;
+                    await YieldIfNeeded(budget, token).ConfigureAwait(false);
                     if (!Idle(data, game)) { complete = false; break; }
                     try
                     {
                         using var lease = Lease(data, FileShare.None);
                         Updates.PlainPath(file.FullName);
-                        // Re-read the ordering after acquiring the lease. A newer, verified
-                        // installer must actually exist before we discard an older one.
-                        using var witness = !texture && !partial.Success ? NewerVerifiedInstaller(file, updates) : null;
-                        if (!texture && !partial.Success && witness is null) continue;
+                        var installer = !texture && !partial.Success;
+                        using var witness = installer ? VerifiedInstallation(package, pin!, ref verifiedManifest) : null;
+                        if (installer && witness is null) continue;
                         var size = texture ? cockpit.GetProperty("zipBytes").GetInt64() : pin!.Size;
                         var hash = texture ? cockpit.GetProperty("zipSha256").GetString()! : pin!.Sha256;
-                        var newestTime = witness is null ? cutoff : File.GetLastWriteTimeUtc(witness.SafeFileHandle);
-                        var retireBefore = newestTime < cutoff ? newestTime : cutoff;
-                        var retired = Retire(file.FullName, size, partial.Success ? null : hash, retireBefore, data, game,
+                        var retired = Retire(file.FullName, size, partial.Success ? null : hash, cutoff, data, game,
                             texture && !partial.Success ? cockpit : null, token);
                         if (retired.HasValue) { removed++; bytes += retired.Value; }
                     }
@@ -209,6 +226,14 @@ internal static class DownloadCleanup
         return new(complete, removed, bytes);
     }
 
+    private static async Task YieldIfNeeded(Stopwatch budget, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (budget.Elapsed <= TimeSpan.FromSeconds(5)) return;
+        await Task.Delay(TimeSpan.FromMinutes(1), token).ConfigureAwait(false);
+        budget.Restart();
+    }
+
     private static FileInfo[] Inventory(string folder)
     {
         var files = new DirectoryInfo(folder).EnumerateFiles().Take(1001).ToArray();
@@ -216,22 +241,35 @@ internal static class DownloadCleanup
     }
 
     private const string InstallerPrefix = "GRID2VR-", InstallerSuffix = "-Setup.exe";
-    private static FileInfo? NewestInstaller(FileInfo[] files) => files
-        .Where(f => f.Name.StartsWith(InstallerPrefix, StringComparison.Ordinal) && f.Name.EndsWith(InstallerSuffix, StringComparison.Ordinal) &&
-            f.Name.Length > InstallerPrefix.Length + InstallerSuffix.Length && ReleaseVersion.Parse(f.Name[InstallerPrefix.Length..^InstallerSuffix.Length]) is not null)
-        .MaxBy(f => f.LastWriteTimeUtc);
-
-    private static FileStream? NewerVerifiedInstaller(FileInfo candidate, string updates)
+    // Both channels, including the last download, require a completed preparation for this
+    // installation and a verified package at least as new. A failed upgrade leaves its EXE.
+    private static FileStream? VerifiedInstallation(string root, Pin pin, ref string? verifiedManifest)
     {
-        var newest = NewestInstaller(Inventory(updates));
-        candidate.Refresh();
-        if (newest is null || !candidate.Exists || newest.LastWriteTimeUtc <= candidate.LastWriteTimeUtc ||
-            !Installers.TryGetValue(newest.Name, out var pin)) return null;
-        Updates.PlainPath(newest.FullName);
-        var stream = File.OpenRead(newest.FullName);
+        if (!pin.Name.StartsWith(InstallerPrefix, StringComparison.Ordinal) || !pin.Name.EndsWith(InstallerSuffix, StringComparison.Ordinal) ||
+            pin.Name.Length <= InstallerPrefix.Length + InstallerSuffix.Length ||
+            ReleaseVersion.Parse(pin.Name[InstallerPrefix.Length..^InstallerSuffix.Length]) is not { } target ||
+            !AppPaths.Packaged(root) || !PreparationCache.IsCurrent(root)) return null;
+        var stream = OpenPlainFile(Path.Combine(root, "package.json"), forDeletion: false);
         try
         {
-            if (stream.Length == pin.Size && Matches(stream, pin.Sha256)) return stream;
+            if (stream.Length > 2 * 1024 * 1024) throw new IOException("Oversized package manifest.");
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            var manifest = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            var channel = manifest.GetProperty("channel").GetString();
+            if (channel is "Stable" or "Experimental" &&
+                ReleaseVersion.Parse(manifest.GetProperty("version").GetString() ?? "") is { } installed &&
+                (installed.CompareTo(target) > 0 || installed == target && pin.Experimental == (channel == "Experimental")) &&
+                manifest.GetProperty("files").TryGetProperty("GRID2VR.exe", out _))
+            {
+                var digest = Convert.ToHexString(SHA256.HashData(bytes));
+                if (verifiedManifest != digest) AppPaths.VerifyPackage(root);
+                if (PreparationCache.IsCurrent(root))
+                {
+                    verifiedManifest = digest;
+                    return stream;
+                }
+            }
             stream.Dispose();
             return null;
         }
@@ -260,40 +298,66 @@ internal static class DownloadCleanup
 
     private static bool Matches(Stream stream, string hash) => Convert.ToHexStringLower(SHA256.HashData(stream)) == hash;
 
+    private static FileStream OpenPlainFile(string path, bool forDeletion, bool createNew = false)
+    {
+        // Keep witnesses read-only and deletion candidates exclusive from verification through disposition.
+        const uint read = 0x80000000, write = 0x40000000, delete = 0x10000, create = 1, openExisting = 3, openReparsePoint = 0x00200000;
+        var access = createNew ? read | write | delete : forDeletion ? read | delete : read;
+        // Raw Win32 calls need the extended prefix for deep user profiles and track overlays.
+        // Only pass canonical local paths and require the open handle to resolve to that exact path.
+        if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\' ||
+            Path.GetFullPath(path) != path) throw new IOException("Noncanonical cleanup path retained.");
+        var target = @"\\?\" + path;
+        var handle = CreateFileW(target, access, createNew || forDeletion ? 0u : (uint)FileShare.Read,
+            IntPtr.Zero, createNew ? create : openExisting, openReparsePoint, IntPtr.Zero);
+        try
+        {
+            if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
+            var finalPath = new StringBuilder(path.Length + 16);
+            uint length = GetFinalPathNameByHandleW(handle, finalPath, (uint)finalPath.Capacity, 0);
+            if (length == 0 || length >= finalPath.Capacity || !finalPath.ToString().Equals(target, StringComparison.OrdinalIgnoreCase) ||
+                File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Unverified cleanup path retained.");
+            return new FileStream(handle, createNew ? FileAccess.ReadWrite : FileAccess.Read);
+        }
+        catch { handle.Dispose(); throw; }
+    }
+
+    private static void WhileIdle(string data, string game, CancellationToken token, Action disposition)
+    {
+        // Hashing never holds the session lock. PauseForLaunch drains this short final step.
+        lock (LaunchGate)
+        {
+            using var mutex = new Mutex(false, Installation.MutexName);
+            try { if (!mutex.WaitOne(0)) throw new IOException("Session active."); } catch (AbandonedMutexException) { }
+            try
+            {
+                if (!Idle(data, game)) throw new IOException("Cleanup deferred during a session or update.");
+                token.ThrowIfCancellationRequested();
+                disposition();
+            }
+            finally { mutex.ReleaseMutex(); }
+        }
+    }
+
+    private static void DeleteVerified(FileStream file)
+    {
+        byte delete = 1;
+        const int fileDispositionInfo = 4;
+        if (!SetFileInformationByHandle(file.SafeFileHandle, fileDispositionInfo, ref delete, 1)) throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
     private static long? Retire(string path, long size, string? hash, DateTime cutoff, string data, string game, JsonElement? cockpit, CancellationToken token)
     {
-        // Verify and delete the same exclusively opened object. A replacement at
-        // the pathname can never be deleted on the strength of an earlier hash.
-        const uint readAndDelete = 0x80000000 | 0x10000, openExisting = 3, openReparsePoint = 0x00200000;
-        using var handle = CreateFileW(path, readAndDelete, 0, IntPtr.Zero, openExisting, openReparsePoint, IntPtr.Zero);
-        if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
-        var finalPath = new StringBuilder(path.Length + 16);
-        uint length = GetFinalPathNameByHandleW(handle, finalPath, (uint)finalPath.Capacity, 0);
-        if (length == 0 || length >= finalPath.Capacity || !finalPath.ToString().Equals(@"\\?\" + path, StringComparison.OrdinalIgnoreCase)) return null;
-        using var stream = new FileStream(handle, FileAccess.Read);
-        if (File.GetAttributes(handle).HasFlag(FileAttributes.ReparsePoint) || File.GetLastWriteTimeUtc(handle) >= cutoff ||
+        using var stream = OpenPlainFile(path, forDeletion: true);
+        if (File.GetLastWriteTimeUtc(stream.SafeFileHandle) >= cutoff ||
             (hash is null ? stream.Length > size : stream.Length != size || !Matches(stream, hash))) return null;
         var held = new List<FileStream>();
         try
         {
             if (cockpit is { } pack && !InstalledPackMatches(game, pack, held)) return null;
-            token.ThrowIfCancellationRequested();
-            // Only the final disposition excludes game launches. Hashing never holds the session lock.
-            lock (LaunchGate)
-            {
-                using var mutex = new Mutex(false, Installation.MutexName);
-                try { if (!mutex.WaitOne(0)) throw new IOException("Session active."); } catch (AbandonedMutexException) { }
-                try
-                {
-                    if (!Idle(data, game)) throw new IOException("Download cleanup deferred during a session or update.");
-                    var bytes = stream.Length;
-                    byte delete = 1;
-                    const int fileDispositionInfo = 4;
-                    if (!SetFileInformationByHandle(handle, fileDispositionInfo, ref delete, 1)) throw new Win32Exception(Marshal.GetLastWin32Error());
-                    return bytes;
-                }
-                finally { mutex.ReleaseMutex(); }
-            }
+            var bytes = stream.Length;
+            WhileIdle(data, game, token, () => DeleteVerified(stream));
+            return bytes;
         }
         finally { foreach (var file in held) file.Dispose(); }
     }
