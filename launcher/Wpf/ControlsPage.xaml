@@ -1,0 +1,104 @@
+<g:SettingsPage x:Class="GRID2VR.Wpf.ControlsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf">
+  <StackPanel>
+    <g:PageHead Title="Controls" Topic="Controls"/>
+    <g:Segments x:Name="ControlsTabs" Tabs="True" AutomationProperties.Name="Control settings" Margin="0,-4,0,22"/>
+
+    <StackPanel x:Name="DrivingPart">
+      <TextBlock x:Name="DrivingProblem" Style="{DynamicResource Text}" Foreground="{DynamicResource Accent}" Margin="0,0,0,14" AutomationProperties.LiveSetting="Polite"/>
+      <DockPanel LastChildFill="False"><g:NewMark DockPanel.Dock="Right" For="DrivingControls" VerticalAlignment="Top"/><g:Option x:Name="DrivingEnabled" Content="Use these bindings in the game" Note="Keyboard, controller, wheel and shifter work together. Actions without a binding keep the game's."/></DockPanel>
+      <WrapPanel Margin="0,2,0,8"><Button x:Name="DrivingWizard" Content="Binding wizard…" Margin="0,0,10,8" Click="WizardClick"/><Button x:Name="DrivingXboxPreset" Content="Xbox preset" Margin="0,0,10,8" Click="XboxClick"/><Button x:Name="DrivingLiveInput" Content="Live input…" Margin="0,0,10,8" Click="LiveClick"/></WrapPanel>
+
+      <g:Columns MinColumn="268" Gap="24" RowGap="18">
+        <ListBox x:Name="DrivingActions" Height="372" AutomationProperties.Name="Actions" SelectionChanged="ActionChosen">
+          <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{DynamicResource Label}" Margin="14,10,10,4"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
+          <ListBox.ItemTemplate><DataTemplate><DockPanel>
+            <TextBlock Text="{Binding Action}" Width="124" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Inputs}" ToolTip="{Binding InputsTip}" Foreground="{DynamicResource Muted}" FontWeight="Normal" TextTrimming="CharacterEllipsis"/>
+          </DockPanel></DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel>
+          <TextBlock x:Name="ChosenAction" Style="{DynamicResource Section}" Margin="0,2,0,8" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="ChosenUnbound" Style="{DynamicResource Hint}" Text="Keeps the binding set in the game." Margin="0,0,0,4"/>
+          <ItemsControl x:Name="ChosenBindings" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
+            <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8,0,8"><StackPanel>
+              <TextBlock Text="{Binding Input}" Style="{DynamicResource Text}" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding Device}" Style="{DynamicResource Hint}" ToolTip="{Binding DeviceId}"/>
+              <TextBlock Text="{Binding Range}" Style="{DynamicResource Hint}" Visibility="{Binding Analogue}"/>
+              <WrapPanel><Button Style="{DynamicResource Link}" Content="Calibrate…" Margin="0,0,20,0" Visibility="{Binding Calibrates}" Tag="{Binding}" AutomationProperties.Name="{Binding Input, StringFormat=Calibrate {0}}" Click="CalibrateClick"/><Button Style="{DynamicResource Link}" Content="Remove" Tag="{Binding}" AutomationProperties.Name="{Binding Input, StringFormat=Remove {0}}" Click="RemoveClick"/></WrapPanel>
+            </StackPanel></Border>
+          </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <WrapPanel Margin="0,8,0,0"><Button x:Name="DrivingBindKeyboard" Content="Bind a key…" Margin="0,0,10,8" Click="KeyClick"/><Button x:Name="DrivingBindDevice" Content="Bind a device…" Margin="0,0,10,8" Click="DeviceClick"/></WrapPanel>
+          <Button x:Name="DrivingResetAction" Style="{DynamicResource Link}" Content="Back to the game's binding" Click="ResetClick"/>
+        </StackPanel>
+      </g:Columns>
+      <WrapPanel Margin="0,12,0,0"><Button x:Name="DrivingSaveProfile" Style="{DynamicResource Link}" Content="Save as profile…" Margin="0,0,24,0" Click="SaveProfileClick"/><Button x:Name="DrivingLoadProfile" Style="{DynamicResource Link}" Content="Load profile…" Click="LoadProfileClick"/></WrapPanel>
+
+      <TextBlock Style="{DynamicResource Section}" Text="Gears and steering" Margin="0,26,0,12"/>
+      <g:Columns MinColumn="220" RowGap="14">
+        <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Transmission" Margin="0,0,0,6"/><ComboBox x:Name="DrivingTransmission" AutomationProperties.Name="Transmission" SelectionChanged="TransmissionChosen"/></StackPanel>
+        <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Driving device" Margin="0,0,0,6"/><ComboBox x:Name="DrivingDirectLaunchDevice" AutomationProperties.Name="Driving device" SelectionChanged="DeviceChosen"/></StackPanel>
+      </g:Columns>
+      <g:Columns MinColumn="220" Gap="24" RowGap="14" Margin="0,18,0,0">
+        <StackPanel><g:SliderField x:Name="SteeringLinearity" Label="Wheel steering linearity" Small="True" Minimum="-10" Maximum="10" Signed="True"/><TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="0 is linear. Negative values respond faster near the centre."/></StackPanel>
+        <StackPanel><g:SliderField x:Name="ClutchShiftThreshold" Label="Clutch shift threshold" Small="True" Minimum="10" Maximum="100" Jump="5" Suffix="%"/><TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="A held gear engages at this clutch level. For H-pattern + clutch."/></StackPanel>
+      </g:Columns>
+      <TextBlock x:Name="WheelRotation" Style="{DynamicResource Hint}" Margin="0,14,0,16" Text="Set your wheel to 180° in its driver software, so that the wheel in the car turns with yours."/>
+      <g:Option x:Name="DrivingWarnMissing" Content="Warn when a bound controller is not connected" Note="Asks before a launch."/>
+    </StackPanel>
+
+    <StackPanel x:Name="FeedbackPart">
+      <TextBlock Style="{DynamicResource Section}" Text="Wheel force feedback" Margin="0,0,0,12"/>
+      <g:Option x:Name="ForceFeedbackOverride" Content="Use launcher force feedback" Note="Shapes the force GRID 2 sends to your wheel. The game's own settings still apply."/>
+      <g:Columns MinColumn="160" Gap="24" RowGap="8">
+        <g:SliderField x:Name="ForceFeedbackStrength" Label="Strength" Small="True" Minimum="0" Maximum="100" Jump="5" Suffix="%"/>
+        <g:SliderField x:Name="ForceFeedbackWeight" Label="Wheel weight" Small="True" Minimum="1" Maximum="100" Jump="5" Suffix="%"/>
+        <g:SliderField x:Name="ForceFeedbackEffects" Label="Vibration" Small="True" Minimum="0" Maximum="100" Jump="5" Suffix="%"/>
+      </g:Columns>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,0" Text="100% is the game's force unchanged. Weight is the steady steering force; vibration is kerbs, road and impacts."/>
+
+      <TextBlock Style="{DynamicResource Section}" Text="Controller rumble" Margin="0,30,0,12"/>
+      <g:SliderField x:Name="ControllerRumble" Label="Strength" Small="True"/>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,16" Text="GRID 2's own Xbox controller rumble, which is weak at 100%."/>
+      <g:Columns MinColumn="200" Gap="24" RowGap="8">
+        <g:SliderField x:Name="RumbleEngine" Label="Engine" Small="True" Minimum="0" Maximum="100" Suffix="%"/>
+        <g:SliderField x:Name="RumbleBraking" Label="Braking" Small="True" Minimum="0" Maximum="100" Suffix="%"/>
+      </g:Columns>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,0" Text="Rumble the game does not have: a hum that rises with the revs, and pulses while you brake hard. 0% is off."/>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,24,0,0" Text="Applies from the next launch, on desktop and in VR."/>
+    </StackPanel>
+
+    <StackPanel x:Name="CameraPart">
+      <DockPanel LastChildFill="False"><Button x:Name="ChaseInstructions" DockPanel.Dock="Right" Style="{DynamicResource Link}" VerticalAlignment="Top" Margin="16,0,0,0" Content="How to use" AutomationProperties.Name="How to use the chase camera" Click="CameraHelpClick"/><g:Option x:Name="ChaseFreeLook" Content="Free look in chase views (experimental)" Note="While driving and in offline replays."/></DockPanel>
+      <g:Beside Margin="0,8,0,0">
+        <StackPanel>
+          <TextBlock Style="{DynamicResource Label}" Text="Mouse look" Margin="0,0,0,6"/><g:Segments x:Name="ChaseMouseMode" AutomationProperties.Name="Mouse look"/>
+          <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,0" Text="Scroll to zoom; no mouse button needed. The right stick also looks around, and holding R3 looks behind."/>
+        </StackPanel>
+        <g:MouseButtons x:Name="Mouse"/>
+      </g:Beside>
+      <g:Columns MinColumn="160" Gap="24" RowGap="8" Margin="0,20,0,20">
+        <g:SliderField x:Name="ChaseMaxZoomOut" Label="Maximum zoom out" Small="True" Minimum="180" Maximum="1000" Step="10" Jump="50" Suffix="%"/>
+        <g:SliderField x:Name="ChaseMouseSensitivity" Label="Mouse sensitivity" Small="True" Minimum="25" Maximum="300" Jump="5" Suffix="%"/>
+        <g:SliderField x:Name="ChaseStickSensitivity" Label="Right stick sensitivity" Small="True" Minimum="25" Maximum="300" Jump="5" Suffix="%"/>
+      </g:Columns>
+      <g:Option x:Name="ChaseKeepAngle" Content="Keep camera angle" Note="Your angle stays while you drive."/>
+      <g:Option x:Name="ChaseHorizontalOnly" Content="Left / right only" Note="Turns around the car without going up or down."/>
+      <g:Option x:Name="ChaseInvertVertical" Content="Invert vertical" Note="Mouse and right stick."/>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,0" Text="Applies from the next launch, on desktop and in VR."/>
+    </StackPanel>
+
+    <StackPanel x:Name="VrPart">
+      <TextBlock Style="{DynamicResource Section}" Text="Recenter" Margin="0,0,0,6"/>
+      <TextBlock x:Name="RecenterAbout" Style="{DynamicResource Hint}" Margin="0,0,0,16"/>
+      <g:Columns MinColumn="220" Gap="24" RowGap="18">
+        <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Key" Margin="0,0,0,6"/><Button x:Name="RecenterKey" MinWidth="150" HorizontalAlignment="Left" Click="RecenterKeyClick"/><TextBlock x:Name="RecenterCapture" Style="{DynamicResource Hint}" Margin="0,6,0,0" Text="Escape keeps the current key."/></StackPanel>
+        <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Controller or wheel" Margin="0,0,0,6"/>
+          <TextBlock x:Name="RecenterDeviceText" Style="{DynamicResource Text}" Margin="0,0,0,8"/>
+          <WrapPanel><Button x:Name="RecenterDevice" Content="Bind a button…" Margin="0,0,14,0" Click="RecenterDeviceClick"/><Button x:Name="ClearRecenterDevice" Style="{DynamicResource Link}" Content="Clear" VerticalAlignment="Center" AutomationProperties.Name="Clear the controller or wheel button" Click="ClearRecenterClick"/></WrapPanel></StackPanel>
+      </g:Columns>
+      <g:Option x:Name="KeepHorizonLevel" Content="Keep the horizon level when recentering" Note="Off also takes over the pitch and roll of your head." Margin="0,24,0,0"/>
+    </StackPanel>
+
+    <TextBlock x:Name="SimpleNote" Style="{DynamicResource Hint}" Margin="0,24,0,0" Text="Force feedback, rumble, chase camera and the recenter shortcut are in Advanced view. Hidden choices are kept."/>
+  </StackPanel>
+</g:SettingsPage>

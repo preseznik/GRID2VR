@@ -76,7 +76,7 @@ internal static class LauncherRulesTests
                     good &= !s.CanLaunch || s.Loaded && s.Selected && !s.CapturingRecenter;
                     good &= !s.CanLaunchVr || s.CanLaunch;
                     // An operation in progress blocks every other action.
-                    good &= !s.Busy || !(s.CanSave || s.CanRecover || s.CanStopVr || s.CanEndSession || s.CanRefreshHeadset || s.CanChangeSession || s.CanChangeEvent || s.CanChangeConditions);
+                    good &= !s.Busy || !(s.CanSave || s.CanRecover || s.CanStopVr || s.CanEndSession || s.CanRefreshHeadset || s.CanChangeSession || s.CanChangeEvent || s.CanChangeConditions || s.CanPrepareNext);
                     // Recovery replaces game files, so it is never offered with the game running or alongside a launch.
                     good &= !s.CanRecover || s.Pending && !s.Active && !s.CanLaunch && !s.CanEndSession && !s.CanStopVr;
                     good &= !s.CanStopVr || s.Active && s.Headset && !s.Stopped;
@@ -100,7 +100,7 @@ internal static class LauncherRulesTests
         const string session = "RecoverStopVrEndSession";
         var ready = new LauncherState { Known = true, Loaded = true, Selected = true, Advanced = true, Mode = "Race", ConditionCount = 2, PerformanceDisplay = true, VrCockpit = true, GraphicsUndo = true };
         var all = Rules.Select(p => p.Name[3..]).Where(n => !session.Contains(n, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
-        Check(all.Length == 13 && Rules.Length == 16 && Allowed(ready) == string.Join(' ', all) && ready.Editable && ready.UpdateBlock is null);
+        Check(all.Length == 14 && Rules.Length == 17 && Allowed(ready) == string.Join(' ', all) && ready.Editable && ready.UpdateBlock is null);
         void Loses(LauncherState s, string lost)
         {
             var names = lost.Split(' '); Check(names.All(all.Contains));
@@ -111,7 +111,7 @@ internal static class LauncherRulesTests
         const string idleOnly = "Launch LaunchVr ChangeLaps ChangeOpponents ChangeControls PlacePerformance AdjustCockpit UndoGraphics";
         Loses(ready with { Known = false }, idleOnly); Loses(ready with { Starting = true }, idleOnly);
         Loses(ready with { Selected = false }, "Launch LaunchVr Save");
-        Loses(ready with { CapturingRecenter = true }, "Launch LaunchVr Save RefreshHeadset ChangeLaps ChangeOpponents PlacePerformance AdjustCockpit UndoGraphics");
+        Loses(ready with { CapturingRecenter = true }, "Launch LaunchVr Save RefreshHeadset PrepareNext ChangeLaps ChangeOpponents PlacePerformance AdjustCockpit UndoGraphics");
         Loses(ready with { QueryingHeadset = true }, "LaunchVr RefreshHeadset");
         Loses(ready with { Mode = "Practice" }, "ChangeOpponents");
         foreach (var mode in new[] { "Normal", "Online" }) Loses(ready with { Mode = mode }, "ChangeEvent ChangeConditions ChangeLaps ChangeOpponents");
@@ -128,8 +128,8 @@ internal static class LauncherRulesTests
         Leaves(ready with { Loaded = false }, "ChangeConditions ChangeEvent ChangeSession"); Leaves(ready with { Busy = true }, "");
         // A running VR session, the same session after Stop VR, a desktop session, one still starting, and one to recover.
         var running = ready with { Pending = true, Active = true, Headset = true };
-        Leaves(running, "EndSession Save StopVr"); Leaves(running with { Stopped = true }, "EndSession Save"); Leaves(running with { Headset = false }, "EndSession Save");
-        Leaves(ready with { Active = true }, "Save"); Leaves(ready with { Pending = true }, "Recover Save"); Leaves(running with { Known = false }, "Save");
+        Leaves(running, "EndSession PrepareNext Save StopVr"); Leaves(running with { Stopped = true }, "EndSession PrepareNext Save"); Leaves(running with { Headset = false }, "EndSession PrepareNext Save");
+        Leaves(ready with { Active = true }, "PrepareNext Save"); Leaves(ready with { Pending = true }, "PrepareNext Recover Save"); Leaves(running with { Known = false }, "PrepareNext Save");
 
         Check((ready with { Active = true, Pending = true, Busy = true }).UpdateBlock == "End the GRID 2 session before updating.");
         Check((ready with { Pending = true, Busy = true }).UpdateBlock == "Restore original files before updating.");

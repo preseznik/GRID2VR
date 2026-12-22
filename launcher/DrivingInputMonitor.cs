@@ -39,9 +39,8 @@ internal sealed class DrivingInputMonitor : LauncherForm
     {
         if (input is null) return;
         StopFeedback();
-        var result = input.Feedback(device, 1000);
-        feedbackNote.Text = DrivingInput.FeedbackMessage(device, result, result < 0 ? input.FeedbackError() : null, input.FeedbackShapeResults());
-        if (result == 1) { playing = device; feedbackTimer.Start(); }
+        feedbackNote.Text = input.TestFeedback(device, 1000, out var plays);
+        if (plays) { playing = device; feedbackTimer.Start(); }
     }
 
     private void StopFeedback()
@@ -66,7 +65,7 @@ internal sealed class DrivingInputMonitor : LauncherForm
                 view.Test.Enabled = input.FeedbackAvailable; view.Test.Click += (_, _) => TestFeedback(view.Device);
             }
             foreach (var saved in MissingDevices(bindings, input.Devices))
-                Add(new Label { Text = $"Saved device not connected: {saved.Device}\n{saved.DeviceId}\nReconnect it and refresh. Changing a wheel's compatibility mode may change its identity.", AutoSize = true, Dock = DockStyle.Top, MaximumSize = new(800, 0), Padding = new(10), Margin = new(0, 0, 0, 12), Tag = "hint" });
+                Add(new Label { Text = $"Saved device not connected: {saved.Device}\n{saved.DeviceId}\n{MissingHelp}", AutoSize = true, Dock = DockStyle.Top, MaximumSize = new(800, 0), Padding = new(10), Margin = new(0, 0, 0, 12), Tag = "hint" });
             LauncherAppearance.Apply(devices);
             Poll(); timer.Start();
         }
@@ -85,8 +84,19 @@ internal sealed class DrivingInputMonitor : LauncherForm
             var sample = input.Read(view.Device); view.Update(sample);
             if (sample.Connected != 0) ++connected;
         }
-        status.Text = views.Count == 0 ? "No controllers detected. Connect a device, then refresh." : $"Live — {connected} of {views.Count} detected devices connected";
+        status.Text = StatusText(views.Count, connected);
     }
+
+    internal const string MissingHelp = "Reconnect it and refresh. Changing a wheel's compatibility mode may change its identity.";
+    internal static string StatusText(int detected, int connected) =>
+        detected == 0 ? "No controllers detected. Connect a device, then refresh." : $"Live — {connected} of {detected} detected devices connected";
+    internal static string[] AxisNames(DrivingInput.Device device) => device.Xbox
+        ? ["Left stick X", "Left stick Y", "Right stick X", "Right stick Y", "Left trigger", "Right trigger", "—", "—"]
+        : ["X axis", "Y axis", "Z axis", "X rotation", "Y rotation", "Z rotation", "Slider 0", "Slider 1"];
+    // An axis from -1 to 1, or null when the device does not have it now.
+    internal static float? AxisValue(DrivingInput.Sample sample, int axis) =>
+        sample.Connected != 0 && (sample.Axes & (1u << axis)) != 0 && float.IsFinite(sample.Values[axis]) ? Math.Clamp(sample.Values[axis], -1, 1) : null;
+    internal static string AxisText(float value) => value.ToString("+0.0%;−0.0%;0.0%");
 
     internal static IReadOnlyList<DrivingBinding> MissingDevices(IEnumerable<DrivingBinding> saved, IEnumerable<DrivingInput.Device> detected) =>
         saved.Where(b => !b.Keyboard && !detected.Any(d => string.Equals(d.Id, b.DeviceId, StringComparison.OrdinalIgnoreCase) && string.Equals(d.Product, b.DeviceType, StringComparison.OrdinalIgnoreCase)))
@@ -137,7 +147,7 @@ internal sealed class DrivingInputMonitor : LauncherForm
             var layout = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3 };
             layout.ColumnStyles.Add(new(SizeType.Absolute, 170)); layout.ColumnStyles.Add(new(SizeType.Percent, 100)); layout.ColumnStyles.Add(new(SizeType.Absolute, 100));
             connection.Text = device.Id; layout.Controls.Add(connection, 0, 0); layout.SetColumnSpan(connection, 3);
-            var names = device.Xbox ? new[] { "Left stick X", "Left stick Y", "Right stick X", "Right stick Y", "Left trigger", "Right trigger", "—", "—" } : new[] { "X axis", "Y axis", "Z axis", "X rotation", "Y rotation", "Z rotation", "Slider 0", "Slider 1" };
+            var names = AxisNames(device);
             for (var i = 0; i < 8; ++i)
             {
                 layout.Controls.Add(new Label { Text = names[i], AutoSize = true, Anchor = AnchorStyles.Left }, 0, i + 1);
@@ -158,12 +168,9 @@ internal sealed class DrivingInputMonitor : LauncherForm
             connection.Text = (sample.Connected != 0 ? "Connected · " : "Disconnected · ") + Device.Id;
             for (var i = 0; i < 8; ++i)
             {
-                var available = sample.Connected != 0 && (sample.Axes & (1u << i)) != 0 && float.IsFinite(sample.Values[i]);
-                bars[i].Enabled = available;
-                if (!available) { bars[i].SetValue(0); values[i].Text = "—"; continue; }
-                var value = Math.Clamp(sample.Values[i], -1, 1);
-                bars[i].SetValue(value);
-                values[i].Text = value.ToString("+0.0%;−0.0%;0.0%");
+                var value = AxisValue(sample, i);
+                bars[i].Enabled = value is not null; bars[i].SetValue(value ?? 0);
+                values[i].Text = value is { } now ? AxisText(now) : "—";
             }
             buttons.Text = ButtonsText(Device, sample); hats.Text = Device.Xbox ? "Shown under buttons" : HatsText(sample);
         }

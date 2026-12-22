@@ -11,14 +11,14 @@ internal sealed class ChaseCameraPanel : VerticalStack
     private readonly CheckBox invert = new() { Name = "ChaseInvertVertical", Text = "Mouse and right stick", AutoSize = true };
     private readonly CheckBox horizontalOnly = new() { Name = "ChaseHorizontalOnly", Text = "Left / right only", AutoSize = true };
     internal const string Instructions = "Enable Free look for close and far chase views while driving or watching an offline race replay, on desktop or in VR. " +
-        "Choose Hold left or Hold right to require a mouse button, or Always on to look around without holding a button. You can also use the controller's right stick. Scroll to zoom without holding a mouse button. " +
+        "Choose Hold left or Hold right to require a mouse button, or Always on to look around without holding a button. You can also use the controller's right stick. Scroll to zoom without holding a mouse button.\n\n" +
         "Hold R3 to look behind; release returns to the ordinary chase angle, even with Keep camera angle enabled. " +
         "Keep camera angle retains your selected orbit while driving. Invert vertical applies to mouse and stick. " +
-        "Horizontal only turns the camera around the car without raising or lowering it. " +
-        "Zoom changes distance while preserving the native field of view; obstructions can keep the camera closer. " +
+        "Left / right only turns the camera around the car without raising or lowering it. " +
+        "Zoom changes distance while preserving the native field of view; obstructions can keep the camera closer.\n\n" +
         "Menus and loss of focus suspend camera input. Release camera inputs before resuming. " +
         "You can move the camera during paused replay. Pause and rewind suspend automatic camera return; native replay controls still work. " +
-        "Orbit and zoom reset when the camera or car changes, after seeking, or on leaving replay. Flashback camera controls are not supported. " +
+        "Orbit and zoom reset when the camera or car changes, after seeking, or on leaving replay. Flashback camera controls are not supported.\n\n" +
         "Changes apply on the next launch; the existing VR replay presentation setting still applies.";
 
     public ChaseCameraPanel()

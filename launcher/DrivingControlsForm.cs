@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-
 namespace GRID2VR;
 
 internal sealed class DrivingControlsForm : LauncherForm
@@ -17,7 +14,6 @@ internal sealed class DrivingControlsForm : LauncherForm
         SmallChange = 1, LargeChange = 5, TickFrequency = 10, TickStyle = TickStyle.BottomRight, AutoSize = false, Dock = DockStyle.Fill, Margin = Padding.Empty };
     private readonly Label clutchShiftValue = new() { Name = "ClutchShiftThresholdValue", Text = "50%", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new(8, 0, 4, 0) };
     private readonly ComboBox directDevice = new() { Name = "DrivingDirectLaunchDevice", AccessibleName = "Practice and Race controls device", DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-    private sealed record DeviceChoice(string Value, string Label) { public override string ToString() => Label; }
     // Every installed car's in-car wheel animation spans ±90° (docs/evidence/wheel-rotation-20261110).
     internal const string WheelRotationHint = "Set your wheel's rotation to 180° in its driver software (G HUB, Fanatec, Thrustmaster) so the in-car wheel turns with yours; GRID 2 reaches full lock at the ends of that range.";
     private readonly ListView rows = new() { View = View.Details, FullRowSelect = true, MultiSelect = false, Dock = DockStyle.Fill, HideSelection = false, ShowItemToolTips = true };
@@ -29,7 +25,7 @@ internal sealed class DrivingControlsForm : LauncherForm
         StartPosition = FormStartPosition.CenterParent; AutoScaleMode = AutoScaleMode.Dpi;
         enabled.Checked = settings.Enabled;
         warnMissing.Checked = settings.WarnMissingDevices;
-        transmission.Items.AddRange(["Use game setting", "Automatic", "Manual sequential", "Manual H-pattern", "Manual H-pattern + clutch"]);
+        transmission.Items.AddRange(DrivingControls.TransmissionLabels);
         transmission.SelectedIndex = Array.IndexOf(DrivingControls.Transmissions, settings.Transmission);
         steeringLinearity.ValueChanged += (_, _) => linearityValue.Text = steeringLinearity.Value.ToString();
         steeringLinearity.Value = settings.SteeringLinearity;
@@ -98,7 +94,7 @@ internal sealed class DrivingControlsForm : LauncherForm
         bindDevice = AddButton(selected.Actions, "DrivingBindDevice", "Device…", () => CaptureBinding(SelectedAction(), false));
         calibrate = AddButton(selected.Actions, "DrivingCalibrate", "Calibrate…", Calibrate);
         removeBinding = AddButton(selected.Actions, "DrivingRemoveBinding", "Remove", () => { settings.Bindings.Remove(SelectedBinding()); RefreshRows(); });
-        resetAction = AddButton(selected.Actions, "DrivingResetAction", "Reset action", () => { var action = SelectedAction(); settings.Bindings.RemoveAll(b => b.Action == action); RefreshRows(); });
+        resetAction = AddButton(selected.Actions, "DrivingResetAction", "Reset action", () => { settings.Reset(SelectedAction()); RefreshRows(); });
         selected.Row.Margin = new(0, 8, 0, 0); layout.Controls.Add(selected.Row, 0, 4);
         var profiles = Toolbar("DrivingProfiles", "Profiles");
         AddButton(profiles.Actions, "DrivingSaveProfile", "Save…", SaveProfile);
@@ -124,7 +120,7 @@ internal sealed class DrivingControlsForm : LauncherForm
         rows.BeginUpdate(); rows.Items.Clear();
         foreach (var action in DrivingControls.Actions)
         {
-            var bindings = settings.Bindings.Where(b => b.Action == action).OrderBy(b => !b.Keyboard).ToArray();
+            var bindings = settings.For(action);
             foreach (var binding in bindings.Length == 0 ? new DrivingBinding?[] { null } : bindings)
             {
                 var row = new ListViewItem(action) { Tag = binding };
@@ -140,18 +136,13 @@ internal sealed class DrivingControlsForm : LauncherForm
         rows.EndUpdate();
         if (rows.SelectedItems.Count == 0 && rows.Items.Cast<ListViewItem>().FirstOrDefault(r => r.Text == selected) is { } fallback) fallback.Selected = true;
         UpdateSelection();
-        RefreshDirectDevices((directDevice.SelectedItem as DeviceChoice)?.Value ?? settings.DirectLaunchDevice);
+        RefreshDirectDevices((directDevice.SelectedItem as ContentItem)?.Id ?? settings.DirectLaunchDevice);
     }
-    // Only bound devices are useful: on a keyboard-only Controls preset any other
-    // device has no game binding until it is claimed. A removed device stays selectable.
     private void RefreshDirectDevices(string selected)
     {
-        var choices = new List<DeviceChoice> { new("auto", "Auto (steering device, then Xbox)"), new("keyboard", "Keyboard only"), new("xinput_pad", "Xbox controller") };
-        foreach (var binding in settings.Bindings.Where(b => !b.Keyboard && b.DeviceType != "xinput_pad"))
-            if (!choices.Any(c => StringComparer.OrdinalIgnoreCase.Equals(c.Value, binding.DeviceType))) choices.Add(new(binding.DeviceType, binding.Device));
-        if (!choices.Any(c => StringComparer.OrdinalIgnoreCase.Equals(c.Value, selected))) choices.Add(new(selected, "Saved device"));
+        var choices = settings.LaunchDevices(selected);
         directDevice.BeginUpdate(); directDevice.Items.Clear(); directDevice.Items.AddRange([.. choices]);
-        directDevice.SelectedItem = choices.First(c => StringComparer.OrdinalIgnoreCase.Equals(c.Value, selected)); directDevice.EndUpdate();
+        directDevice.SelectedItem = choices.First(c => StringComparer.OrdinalIgnoreCase.Equals(c.Id, selected)); directDevice.EndUpdate();
     }
     private void UpdateSelection()
     {
@@ -165,7 +156,10 @@ internal sealed class DrivingControlsForm : LauncherForm
     private void CaptureBinding(string? action, bool keyboard)
     {
         using var dialog = new DrivingBindingForm(action, keyboard, listenAllDevices: settings.ListenAllDevices);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(this) == DialogResult.OK) Take(dialog);
+    }
+    private void Take(DrivingBindingForm dialog)
+    {
         settings.ListenAllDevices = dialog.ListenAllDevices;
         foreach (var binding in dialog.Bindings) settings.Assign(binding);
         if (dialog.Bindings.Count > 0) enabled.Checked = true;
@@ -189,8 +183,11 @@ internal sealed class DrivingControlsForm : LauncherForm
     private void LoadProfile()
     {
         using var dialog = new OpenFileDialog { Title = "Load driving bindings profile", Filter = "Driving bindings (*.json)|*.json", InitialDirectory = DrivingControls.ProfilesPath(root) };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        var loaded = DrivingControls.LoadFile(dialog.FileName);
+        if (dialog.ShowDialog(this) == DialogResult.OK) Use(dialog.FileName);
+    }
+    private void Use(string profile)
+    {
+        var loaded = DrivingControls.LoadFile(profile);
         settings = loaded; enabled.Checked = loaded.Enabled;
         transmission.SelectedIndex = Array.IndexOf(DrivingControls.Transmissions, loaded.Transmission);
         steeringLinearity.Value = loaded.SteeringLinearity; clutchShiftThreshold.Value = loaded.ClutchShiftThreshold; RefreshRows();
@@ -204,16 +201,11 @@ internal sealed class DrivingControlsForm : LauncherForm
         settings.Transmission = DrivingControls.Transmissions[transmission.SelectedIndex];
         settings.SteeringLinearity = steeringLinearity.Value;
         settings.ClutchShiftThreshold = clutchShiftThreshold.Value;
-        settings.DirectLaunchDevice = ((DeviceChoice)directDevice.SelectedItem!).Value;
+        settings.DirectLaunchDevice = ((ContentItem)directDevice.SelectedItem!).Id;
     }
     private void Save()
     {
-        foreach (var name in new[] { "grid2", "grid2_avx" })
-        {
-            var processes = Process.GetProcessesByName(name);
-            try { if (processes.Length > 0) throw new IOException("Close GRID 2 before saving driving controls."); }
-            finally { foreach (var process in processes) process.Dispose(); }
-        }
+        if (DrivingControls.GameRuns()) throw new IOException(DrivingControls.CloseGame);
         ReadOptions(); settings.Save(root); DialogResult = DialogResult.OK; Close();
     }
 }
@@ -242,9 +234,7 @@ internal sealed class DrivingCalibrationForm : LauncherForm
         layout.Controls.Add(help, 0, 3); layout.SetColumnSpan(help, 2);
         var ok = new Button { Text = "Apply", AutoSize = true }; ok.Click += (_, _) =>
         {
-            if (dead.Value >= saturation.Value) { MessageBox.Show(this, "Deadzone must be below saturation."); return; }
-            var check = new DrivingControls { Bindings = [Binding] }; check.Validate();
-            if (check.Problems() is { Count: > 0 } problems) { MessageBox.Show(this, string.Join(Environment.NewLine, problems)); return; }
+            if (DrivingControls.CalibrationProblem(Binding) is { } problem) { MessageBox.Show(this, problem); return; }
             DialogResult = DialogResult.OK; Close();
         };
         var reset = new Button { Text = "Reset to 0% / 100%", AutoSize = true }; reset.Click += (_, _) => { dead.Value = 0; saturation.Value = 100; };
@@ -275,7 +265,7 @@ internal sealed class DrivingCalibrationForm : LauncherForm
 
 internal sealed class DrivingBindingForm : LauncherForm
 {
-    private readonly DrivingWizard wizard;
+    private readonly BindingRun run;
     private readonly Label batch = new() { AutoSize = true, MaximumSize = new(620, 0), Tag = "hint" };
     private readonly Label heading = new() { AutoSize = true, Font = new((SystemFonts.MessageBoxFont ?? SystemFonts.DefaultFont).FontFamily, 22, FontStyle.Bold) };
     private readonly Label instruction = new() { AutoSize = true, MaximumSize = new(620, 0) };
@@ -289,22 +279,16 @@ internal sealed class DrivingBindingForm : LauncherForm
     private readonly FlowLayoutPanel batchButtons = new() { Name = "WizardBatchButtons", AutoSize = true, Visible = false };
     private readonly Button bindBatch = new() { Name = "WizardBindBatch", AutoSize = true };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 40 };
-    private readonly Dictionary<string, DrivingCapture> captures = [];
     private DrivingInput? input;
-    private DrivingCapture? active;
-    private Keys held;
-    private long releaseAt = -1;
-    private DrivingBinding? pendingKey;
     private bool updating;
-    private readonly bool deviceButtons;
-    public IReadOnlyList<DrivingBinding> Bindings => wizard.Bindings;
+    public IReadOnlyList<DrivingBinding> Bindings => run.Wizard.Bindings;
     public bool ListenAllDevices => allDevices.Checked;
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     public DrivingBindingForm(string? action, bool keyboard, bool deviceButtonOnly = false, bool listenAllDevices = true)
     {
-        deviceButtons = deviceButtonOnly;
-        wizard = new(action is null ? DrivingControls.WizardBatches : [new DrivingWizardBatch(action, action, [action])]);
-        batch.Visible = wizard.Batches.Count > 1;
+        run = new(action, deviceButtonOnly); run.Began += ShowStep;
+        // Finish, Cancel and the last batch all end here; finished batches are kept.
+        run.Ended += () => { DialogResult = run.Kept ? DialogResult.OK : DialogResult.Cancel; Close(); };
+        batch.Visible = run.Wizard.Batches.Count > 1;
         allDevices.Checked = listenAllDevices;
         Text = "GRID2VR — Bind driving controls"; ClientSize = new(680, 470); MinimumSize = new(600, 470);
         StartPosition = FormStartPosition.CenterParent; AutoScaleMode = AutoScaleMode.Dpi;
@@ -316,12 +300,12 @@ internal sealed class DrivingBindingForm : LauncherForm
         var skip = new Button { Text = "Skip / keep current", AutoSize = true }; skip.Click += (_, _) => Next(null);
         var retry = new Button { Text = "Try again", AutoSize = true }; retry.Click += (_, _) => BeginStep();
         // Escape is a valid game binding. Do not assign Form.CancelButton.
-        var cancel = new Button { Text = "Cancel", AutoSize = true }; cancel.Click += (_, _) => End();
+        var cancel = new Button { Text = "Cancel", AutoSize = true }; cancel.Click += (_, _) => run.End();
         captureButtons.Controls.AddRange([skip, retry, cancel]);
-        bindBatch.Click += (_, _) => { wizard.Accept(); BeginStep(); };
+        bindBatch.Click += (_, _) => run.Accept();
         var skipBatch = new Button { Name = "WizardSkipBatch", Text = "Skip batch", AutoSize = true };
-        skipBatch.Click += (_, _) => { wizard.Skip(); if (wizard.Done) End(); else BeginStep(); };
-        var finish = new Button { Name = "WizardFinish", Text = "Finish", AutoSize = true }; finish.Click += (_, _) => End();
+        skipBatch.Click += (_, _) => run.Skip();
+        var finish = new Button { Name = "WizardFinish", Text = "Finish", AutoSize = true }; finish.Click += (_, _) => run.End();
         batchButtons.Controls.AddRange([bindBatch, skipBatch, finish]);
         panel.Controls.AddRange([batch, heading, source, allDevices, devices, filter, refresh, instruction, status, captureButtons, batchButtons]); Controls.Add(panel);
         source.SelectedIndexChanged += (_, _) => BeginStep(); devices.SelectedIndexChanged += (_, _) =>
@@ -351,8 +335,12 @@ internal sealed class DrivingBindingForm : LauncherForm
     }
     private void BeginStep()
     {
-        captures.Clear(); active = null; held = Keys.None; pendingKey = null; releaseAt = -1;
-        if (wizard.Done) return;
+        run.Source = new(source.SelectedIndex == 1, allDevices.Checked, (devices.SelectedItem as DrivingInput.Device)?.Id, (InputKind)filter.SelectedIndex);
+        run.Begin();
+    }
+    private void ShowStep()
+    {
+        var wizard = run.Wizard; instruction.Text = run.Instruction;
         if (wizard.Batches.Count > 1)
         {
             foreach (var control in new Control[] { source, allDevices, devices, filter, refresh, status, captureButtons }) control.Visible = !wizard.Asking;
@@ -362,8 +350,6 @@ internal sealed class DrivingBindingForm : LauncherForm
         if (wizard.Asking)
         {
             heading.Text = wizard.Batch.Name.ToUpperInvariant() + "?";
-            instruction.Text = $"Bind {wizard.Batch.Summary} next ({wizard.Batch.Actions.Length} actions)? Skip batch keeps their current bindings. " +
-                "Finished batches are kept, even if you cancel a later one.";
             bindBatch.Text = "Bind " + wizard.Batch.Name; bindBatch.Focus();
             return;
         }
@@ -371,71 +357,18 @@ internal sealed class DrivingBindingForm : LauncherForm
         heading.Text = action.ToUpperInvariant() + (count > 1 ? $"  ({wizard.Step + 1}/{count})" : "");
         filter.Enabled = allDevices.Enabled = source.SelectedIndex == 0;
         devices.Enabled = source.SelectedIndex == 0 && !allDevices.Checked;
-        instruction.Text = source.SelectedIndex == 1 ? "Press and release a key. Escape can be assigned; use Cancel to leave." : "Center steering and release pedals. Keep still for a moment, then move the desired input and return it to rest.";
-        if (deviceButtons) instruction.Text = "Release buttons and hats, wait a moment, then press and release the button or hat direction you want to use for recentering.";
-        else if (action.StartsWith("Gear ", StringComparison.Ordinal) && action is not ("Gear Up" or "Gear Down") && source.SelectedIndex == 0)
-            instruction.Text = "Leave the shifter in neutral, select this gear, then return to neutral. Skip gears your shifter does not have. A separate USB shifter works with all-device detection.";
-        status.Text = source.SelectedIndex == 1 ? "Ready" : "Waiting for stable rest…";
+        status.Text = run.Status;
     }
-    private void Next(DrivingBinding? binding)
-    {
-        wizard.Record(binding);
-        if (wizard.Done) End(); else BeginStep();
-    }
-    // Finish, Cancel and the last batch all end here; finished batches are kept.
-    private void End()
-    {
-        wizard.Finish();
-        DialogResult = wizard.FinishedBatches > 0 ? DialogResult.OK : DialogResult.Cancel; Close();
-    }
+    private void Next(DrivingBinding? binding) => run.Next(binding);
     protected override bool ProcessCmdKey(ref Message message, Keys keyData)
     {
-        if (source.SelectedIndex != 1 || wizard.Action is not { } action) return base.ProcessCmdKey(ref message, keyData);
-        if (held != Keys.None) return true;
-        var key = keyData & Keys.KeyCode;
-        if (key == Keys.Tab) return base.ProcessCmdKey(ref message, keyData);
-        key = key switch { Keys.ShiftKey => Keys.LShiftKey, Keys.ControlKey => Keys.LControlKey, Keys.Menu => Keys.LMenu, _ => key };
-        var native = DrivingControls.KeyInput((int)key);
-        if (native is null) { status.Text = "That key is not supported. Try another."; return true; }
-        held = key; releaseAt = -1;
-        pendingKey = new() { Action = action, Device = "Keyboard", DeviceType = "keyboard", DeviceId = "keyboard", Input = native };
-        status.Text = DrivingInput.Description(pendingKey) + " — release to continue."; return true;
+        if (!run.Key(BindingRun.SideOf((int)(keyData & Keys.KeyCode), message.LParam), Environment.TickCount64)) return base.ProcessCmdKey(ref message, keyData);
+        status.Text = run.Status; return true;
     }
     private void Poll()
     {
-        if (!ContainsFocus || wizard.Action is not { } action) return;
-        var now = Environment.TickCount64;
-        if (source.SelectedIndex == 1)
-        {
-            if (held == Keys.None) return;
-            if (GetAsyncKeyState((int)held) < 0) { releaseAt = -1; return; }
-            if (releaseAt < 0) releaseAt = now;
-            if (now - releaseAt >= 160) Next(pendingKey);
-            return;
-        }
-        if (input is null || input.Devices.Count == 0) { status.Text = "Connect a device and Refresh, or choose Keyboard."; return; }
-        var selected = allDevices.Checked ? null : devices.SelectedItem as DrivingInput.Device; var ready = 0; var axesReady = 0; var connected = 0;
-        if (!allDevices.Checked && selected is null) { status.Text = "Select a device, or enable all-device detection."; return; }
-        foreach (var device in input.Devices)
-        {
-            if (selected is not null && selected.Id != device.Id) continue;
-            if (!captures.TryGetValue(device.Id, out var capture)) captures[device.Id] = capture = new(device, action) { AxesOnly = filter.SelectedIndex == 1, ButtonsOnly = filter.SelectedIndex == 2 };
-            var sample = input.Read(device); capture.Update(sample, now);
-            if (sample.Connected != 0) ++connected;
-            if (ReferenceEquals(active, capture) && sample.Connected == 0) { BeginStep(); status.Text = "Device disconnected. Reconnect and Refresh."; return; }
-            if (capture.Ready) ++ready;
-            if (capture.AxesReady) ++axesReady;
-        }
-        // Sample every device before choosing a candidate. A deliberate button
-        // press must win over unrelated pedal/wheel movement in the same poll.
-        active = DrivingCapture.ChooseActive(captures.Values, active);
-        if (active is not null)
-        {
-            status.Text = DrivingInput.Description(active.Detected) + " — release / return to rest.";
-            if (active.Completed is not null) Next(active.Completed);
-        }
-        else status.Text = ready > 0 ? filter.SelectedIndex == 0 && axesReady == 0 ? "Buttons / hats ready — keep axes still briefly." : "Ready — move an axis or press a button."
-            : connected > 0 ? "Waiting for stable rest…" : "Device disconnected. Reconnect and Refresh.";
+        if (!ContainsFocus) return;
+        run.Poll(input, Environment.TickCount64, BindingRun.KeyDown); status.Text = run.Status;
     }
     protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); BeginStep(); }
     protected override void Dispose(bool disposing) { if (disposing) { timer.Dispose(); input?.Dispose(); } base.Dispose(disposing); }

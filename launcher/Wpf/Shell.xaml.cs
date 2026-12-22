@@ -25,9 +25,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         new("Drive", "Drive", "\uE7C1", s => new DrivePage(s)),
         new("Graphics", "Graphics", "\uE7F4", s => new GraphicsPage(s)),
         new("Cockpit", "Cockpit", "\uE890", s => new CockpitPage(s), "Cockpit view, driver, seat position and the HUD in VR."),
-        // Still in Classic.
-        new("Controls", "Controls", "\uE7FC", s => new NotePage("Controls", "Driving bindings, recenter shortcut, force feedback and controller rumble.",
-            "This page still opens in the Classic window. Both windows share the same settings.", "OpenClassic", "Open Classic settings…", () => s.OpenClassic("Controls"))),
+        new("Controls", "Controls", "\uE7FC", s => new ControlsPage(s)),
         new("Career", "Career", "\uE77B", s => new CareerPage(s), "The career your launches use, and new or copied careers."),
         new("System", "System", "\uE713", s => new SystemPage(s), "Headset connection, VR rendering, startup, updates, diagnostics and recovery."),
     ];
@@ -56,6 +54,11 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     // The last session status as it was read.
     public string SessionJson { get; private set; } = "";
     public UpdateFlow Updating { get; }
+    // Why the driving bindings cannot be read; empty when they can.
+    public string DrivingProblem { get; private set; } = "";
+    public string DrivingProfiles => DrivingControls.ProfilesPath(client.Root);
+    // The next key pressed in this window becomes the recenter shortcut.
+    public bool CapturingRecenter { get; private set; }
     public string GameFolder => AppPaths.Game(client.Root);
     public bool Packaged => AppPaths.Packaged(client.Root);
     public bool Advanced { get; private set; }
@@ -64,6 +67,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     // Opens a dialog and returns when it closes. Tests answer it themselves.
     internal Action<DialogView> Present { get; set; }
+    internal Func<bool> GameRuns { get; set; } = DrivingControls.GameRuns;
 
     public Shell(SessionClient value, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null, ProfileStore? profileStore = null)
     {
@@ -115,7 +119,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
             var saved = client.Load(); // A broken settings file is reported before the content is read.
             var catalog = await client.Catalog();
             if (closed) return;
-            Draft.LoadSeats(SeatAlignment.Load(client.Root));
+            Draft.LoadSeats(SeatAlignment.Load(client.Root)); ReadDriving();
             SetContent(catalog.Cars, catalog.Tracks, saved);
             if (!loaded) throw new IOException("No compatible installed practice content found.");
         });
@@ -160,7 +164,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     public LauncherState Now => new()
     {
         Known = known, Pending = pending, Active = active, Headset = headset, Stopped = stopped, Starting = launch.Starting,
-        Loaded = loaded, Selected = Draft.Selected, Busy = busy, QueryingHeadset = queryingHeadset, Advanced = Advanced,
+        Loaded = loaded, Selected = Draft.Selected, Busy = busy, CapturingRecenter = CapturingRecenter, QueryingHeadset = queryingHeadset, Advanced = Advanced,
         Mode = Draft.Current.LaunchMode, PointToPoint = SessionClient.IsPointToPoint(Draft.Current.SessionTrack), ConditionCount = Draft.Conditions.Length,
         CustomTracks = Draft.Current.CustomTracks, CustomTrackBlocked = CustomTrackBlock.Length > 0, CustomTrackWorking = Library.IsWorking,
         PerformanceDisplay = Draft.Current.PerformanceDisplay, VrCockpit = Draft.Current.VrCockpit, GraphicsUndo = Draft.GraphicsUndo is not null,
@@ -235,6 +239,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     private void ShowPage()
     {
+        CapturingRecenter = false;
         var info = pages.Single(p => p.Id == page); FrameworkElement view;
         if (!Advanced && info.About.Length > 0)
             view = new NotePage(info.Label, info.About, "These settings are in Advanced view. Your choices stay unchanged.", "UseAdvanced", "Switch to Advanced…", AskAdvanced);
@@ -271,6 +276,20 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     public async void RefreshHeadset() => await ReadHeadset();
 
     public void EditSeats(Action<SeatAlignment> change) => Act(() => Draft.EditSeats(change));
+    public void EditDriving(Action<DrivingControls> change) => Act(() => Draft.EditDriving(change));
+    // The bindings as they are saved now, unless there are edits to keep.
+    public void ReadDriving()
+    {
+        if (Draft.DrivingUnsaved) return;
+        try { Draft.LoadDriving(DrivingControls.Load(client.Root)); DrivingProblem = ""; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { DrivingProblem = "The driving bindings could not be read. " + error.Message; }
+    }
+    private void SaveDriving()
+    {
+        if (!Draft.DrivingUnsaved) return;
+        if (GameRuns()) throw new IOException(DrivingControls.CloseGame);
+        Draft.Driving.Save(client.Root); Draft.MarkDrivingSaved();
+    }
     // New textures are downloaded when they are chosen, so that a launch does not wait for them.
     public void ChooseCockpitTextures(string id)
     {
@@ -298,9 +317,11 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     public async void Launch(bool vr) => await Run(async () =>
     {
+        // Before the launch looks for the bound controllers: it reads the saved bindings and may correct them.
+        SaveDriving();
         try { await launch.Launch(vr); }
         // Starting a session saves the choices, also when the worker then fails to start.
-        finally { if (!closed) Draft.MarkSaved(client.Load()); }
+        finally { if (!closed) { Draft.MarkSaved(client.Load()); ReadDriving(); } }
     });
     public async void Save() => await Run(() =>
     {
@@ -389,7 +410,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     private Choices Commit()
     {
         if (CustomTrack is { } source && Library.Status(source) is not null) Draft.Edit(c => c with { CustomConditions = CustomCondition });
-        Draft.Seats.Save(client.Root); Draft.MarkSeatsSaved();
+        SaveDriving(); Draft.Seats.Save(client.Root); Draft.MarkSeatsSaved();
         return Draft.Current;
     }
     void ILaunchWindow.OpenProgress(bool vr) { NoticeText = ""; Progress = new LaunchSteps(vr); clock.Start(); Refresh(); }
@@ -420,28 +441,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     // The installer closes this launcher, so nothing may be left unsaved.
     public async Task InstallUpdate() { if (MayLeave("The launcher closes to install the update.")) await Updating.Download(); }
 
-    // --- Classic and help ---------------------------------------------------------------
-
-    // Settings whose page is not here yet. Both windows edit the same file, so nothing may be pending.
-    internal async void OpenClassic(string tab)
-    {
-        if (busy || Progress is not null || Library.IsWorking) { Notice(Library.IsWorking ? "Wait for the custom track installation to finish, or stop it." : "Wait for the launcher to finish."); return; }
-        if (!MayLeave("Classic settings open with the saved settings.")) return;
-        statusTimer.Stop();
-        try
-        {
-            using (var classic = new MainForm(client) { StartTab = tab, StartPosition = System.Windows.Forms.FormStartPosition.CenterParent, ShowInTaskbar = false }) classic.ShowDialog(this);
-            if (closed) return;
-            LauncherAppearance.Modern = true;
-            Draft.Load(client.Load()); Draft.LoadSeats(SeatAlignment.Load(client.Root));
-            SetAdvanced(client.UseAdvancedView(client.LoadWindow()));
-        }
-        catch (Exception error) { if (!closed) Notice(error.Message); }
-        if (closed) return;
-        await Library.Refresh();
-        await RefreshStatus();
-        if (!closed) statusTimer.Start();
-    }
+    // --- Help ---------------------------------------------------------------------------
 
     private void AboutClick(object sender, RoutedEventArgs e) => ShowAbout();
     // Simple view has no System page; Help / About offers the same update.
@@ -470,6 +470,26 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     }
 
     // --- Input --------------------------------------------------------------------------
+
+    public void CaptureRecenter(bool on) { if (CapturingRecenter == on) return; CapturingRecenter = on; Refresh(); }
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (!CapturingRecenter) return;
+        e.Handled = true;
+        if (!e.IsRepeat) RecenterKeyDown(KeyCodes.Of(e), KeyCodes.Modifiers(Keyboard.Modifiers));
+    }
+    internal void RecenterKeyDown(int key, int modifiers)
+    {
+        switch (RecenterShortcut.Read(KeyCodes.WithoutSide(key), modifiers))
+        {
+            case ShortcutPress.Cancel: CaptureRecenter(false); break;
+            case ShortcutPress.Reserved: Notice("Choose another key; system shortcuts are reserved."); break;
+            case ShortcutPress.Accept:
+                CapturingRecenter = false; Edit(c => c with { RecenterKey = key, RecenterModifiers = modifiers });
+                Notice("Recenter shortcut changed. Save settings or launch to keep it."); break;
+        }
+    }
 
     private void SessionToggled(object sender, RoutedEventArgs e) => ShowPanel();
     private void BarLaunchClick(object sender, RoutedEventArgs e) => Launch(false);

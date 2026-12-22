@@ -402,7 +402,6 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
             _ = DownloadCleanup.WhileOpen(client.Root, updateCheck, cleanupLifetime.Token);
             RestoreWindow();
             if (StartNotice is not null) notice.Text = StartNotice;
-            if (StartTab is not null && viewPicker.Advanced) SelectPreviewTab(StartTab);
             profiles.Reload();
             await Act(async () =>
             {
@@ -441,9 +440,6 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
         foreach (var editor in new Control[] { eventChoice, track, conditions }) if (editor.Parent is { } row) VerticalStack.SetShown(row, stockShown);
     }
 
-    // Opened from the WPF window: the page to start on, for settings that are not in it yet.
-    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal string? StartTab { get; init; }
     // Why the WPF window did not open, when this one is its fallback.
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string? StartNotice { get; init; }

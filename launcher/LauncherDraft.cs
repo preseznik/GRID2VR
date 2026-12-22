@@ -15,12 +15,16 @@ internal sealed class LauncherDraft
     // Seat positions have their own file, which the seat panel in the game also writes.
     public SeatAlignment SavedSeats { get; private set; } = new();
     public SeatAlignment Seats { get; private set; } = new();
+    // Driving bindings are in their own file as well. A launch corrects it when Windows gave a controller a new identity.
+    public DrivingControls SavedDriving { get; private set; } = new();
+    public DrivingControls Driving { get; private set; } = new();
     // The graphics before the last preset, until another graphics setting is edited.
     public GraphicsOptions? GraphicsUndo { get; private set; }
 
     // Settings are records of plain values, so this compares every one of them.
-    public bool Unsaved => Current != Saved || SeatsUnsaved;
+    public bool Unsaved => Current != Saved || SeatsUnsaved || DrivingUnsaved;
     public bool SeatsUnsaved => !Seats.Same(SavedSeats);
+    public bool DrivingUnsaved => !Driving.Same(SavedDriving);
 
     public ContentItem? Car => Cars.FirstOrDefault(c => c.Id == Current.Car);
     public ContentItem? Track => Routes.FirstOrDefault(t => t.Id == Current.Track);
@@ -38,10 +42,12 @@ internal sealed class LauncherDraft
     // The settings file as it is now; drops unsaved edits.
     public void Load(Choices saved) { Saved = saved; Current = Fit(saved); GraphicsUndo = null; Changed?.Invoke(); }
     public void LoadSeats(SeatAlignment saved) { SavedSeats = saved; Seats = saved.Copy(); Changed?.Invoke(); }
+    public void LoadDriving(DrivingControls saved) { SavedDriving = saved; Driving = saved.Copy(); Changed?.Invoke(); }
 
     // The settings file now holds the edits.
     public void MarkSaved(Choices saved) { Saved = saved; Changed?.Invoke(); }
     public void MarkSeatsSaved() { SavedSeats = Seats.Copy(); Changed?.Invoke(); }
+    public void MarkDrivingSaved() { SavedDriving = Driving.Copy(); Changed?.Invoke(); }
 
     public void Edit(Func<Choices, Choices> change)
     {
@@ -53,6 +59,9 @@ internal sealed class LauncherDraft
     }
 
     public void EditSeats(Action<SeatAlignment> change) { change(Seats); Changed?.Invoke(); }
+    public void EditDriving(Action<DrivingControls> change) { change(Driving); Changed?.Invoke(); }
+    // A profile replaces everything but this PC's choice about the missing-controller warning.
+    public void UseProfile(DrivingControls profile) { profile.WarnMissingDevices = Driving.WarnMissingDevices; Driving = profile; Changed?.Invoke(); }
 
     // A preset changes many settings at once, so it can be undone. True when it changed anything.
     public bool ApplyPreset(Func<GraphicsOptions, GraphicsOptions> preset)

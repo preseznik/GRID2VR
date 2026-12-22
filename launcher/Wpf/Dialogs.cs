@@ -38,6 +38,11 @@ internal abstract class DialogView : UserControl
     public virtual void Opened() => First?.Focus();
     // The player closes the window; false keeps it open.
     public virtual bool MayClose() => true;
+    // The window got or lost the keyboard, or is gone.
+    public virtual void Resumed() { }
+    public virtual void Paused() { }
+    public virtual void Closed() { }
+    protected nint Handle => Window.GetWindow(this) is { } window ? new System.Windows.Interop.WindowInteropHelper(window).Handle : 0;
 
     public void Show(DependencyObject over)
     {
@@ -50,6 +55,7 @@ internal abstract class DialogView : UserControl
         window.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "Surface");
         window.SourceInitialized += (_, _) => Theme.TitleBar(window);
         window.ContentRendered += (_, _) => Opened();
+        window.Activated += (_, _) => Resumed(); window.Deactivated += (_, _) => Paused(); window.Closed += (_, _) => Closed();
         var finished = false;
         Finished += () => { finished = true; window.Close(); };
         window.Closing += (_, e) => { if (!finished && !MayClose()) e.Cancel = true; };

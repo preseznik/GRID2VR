@@ -8,7 +8,7 @@ using C = System.Windows.Controls;
 
 namespace GRID2VR;
 
-// The Graphics, Cockpit, Career and System pages: every control changes exactly what the same
+// The Graphics, Cockpit, Controls, Career and System pages: every control changes exactly what the same
 // control changes in Classic, and what is saved, launched and offered is the same.
 internal static class ModernSettingsTests
 {
@@ -16,7 +16,7 @@ internal static class ModernSettingsTests
     private static void Check(bool value, [CallerArgumentExpression(nameof(value))] string? expression = null)
     { if (!value) throw new Exception("Modern settings regression failed: " + expression); }
 
-    private static readonly string[] settingsPages = ["Graphics", "Cockpit", "Career", "System"];
+    private static readonly string[] settingsPages = ["Graphics", "Cockpit", "Controls", "Career", "System"];
     // The same control under another name in Classic.
     private static readonly Dictionary<string, string> classicNames = new(StringComparer.Ordinal)
     {
@@ -52,6 +52,7 @@ internal static class ModernSettingsTests
             switch (control)
             {
                 case CheckBox box: box.Checked = (bool)value; break;
+                case MouseLookPicker box: box.SelectedMode = (string)value; break;
                 case ComboBox box: box.SelectedItem = box.Items.Cast<object>().Single(i => (i as ContentItem)?.Id == (string)value || Equals(i, value)); break;
                 default: var number = control.GetType().GetProperty("Value")!; number.SetValue(control, Convert.ChangeType(value, number.PropertyType)); break;
             }
@@ -88,7 +89,8 @@ internal static class ModernSettingsTests
             Layers(shell, client);
             Updating(shell, client, offers);
             Dialogs(root, client);
-            shell.Draft.Load(saved); shell.Draft.LoadSeats(new()); shell.Act(() => { });
+            ModernControlsTests.Run(root, shell, client);
+            shell.Draft.Load(saved with { ChaseFreeLook = true, ForceFeedbackOverride = true, RecenterDevice = ModernControlsTests.RecenterButton }); shell.Draft.LoadSeats(new()); shell.Draft.LoadDriving(ModernControlsTests.Example()); shell.Act(() => { });
             Pictures(root, shell, app);
         }
         finally { host.Content = null; host.Close(); shell.Close(); }
@@ -104,8 +106,9 @@ internal static class ModernSettingsTests
         }
     }
     private static void Set(C.CheckBox box, bool value) { if (box.IsChecked != value) Toggle(box); }
-    private static void Pick(Segments box, string id) => ((C.Panel)box.Content).Children.Cast<C.RadioButton>().Single(b => (string)b.Tag == id).IsChecked = true;
-    private static readonly string[] separate = ["GraphicsPreset", "SeatCar", "StartFrom", "ProfileName", "PageRuntime", "CockpitTextures", "UpdatesAtStartup", "UpdatesExperimental"];
+    internal static void Pick(Segments box, string id) => ((C.Panel)box.Content).Children.Cast<C.RadioButton>().Single(b => (string)b.Tag == id).IsChecked = true;
+    private static readonly string[] separate = ["GraphicsPreset", "SeatCar", "StartFrom", "ProfileName", "PageRuntime", "CockpitTextures", "UpdatesAtStartup", "UpdatesExperimental",
+        "DrivingEnabled", "DrivingWarnMissing", "SteeringLinearity", "ClutchShiftThreshold", "DrivingTransmission", "DrivingDirectLaunchDevice"]; // ModernControlsTests
 
     // Operates every control on every page, and the same control in Classic.
     private static void SameSettings(Shell shell, Classic classic, Choices saved)
@@ -123,11 +126,12 @@ internal static class ModernSettingsTests
         foreach (var (page, tab) in places)
         {
             Go(shell, page, tab); Lay(shell, 1200, 900);
-            foreach (var control in Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content).Where(c => c.IsVisibleIn(shell) && c.IsEnabled && !separate.Contains(c.Name)).ToArray())
-                switch (control)
+            foreach (var control in Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content).Where(c => c.IsVisibleIn(shell) && !separate.Contains(c.Name)).ToArray())
+                if (control.IsEnabled) switch (control)
                 {
                     case Option box:
-                        bool[] parent = box.Name is "VrCockpit" or "PerformanceDisplay" ? [true] : []; // The next options need these on.
+                        // The next options need these on, or this one off.
+                        bool[] parent = box.Name is "VrCockpit" or "PerformanceDisplay" or "ForceFeedbackOverride" or "ChaseFreeLook" ? [true] : box.Name is "ChaseHorizontalOnly" ? [false] : [];
                         foreach (var value in (bool[])[box.IsChecked != true, box.IsChecked == true, box.IsChecked != true, .. parent]) { Set(box, value); classic.Choose(box.Name, value); Same(box.Name, value); }
                         break;
                     case Segments { Tabs: false } box:
@@ -141,7 +145,7 @@ internal static class ModernSettingsTests
                         break;
                 }
         }
-        if (compared < 150 || operated.Count < 50) throw new Exception($"Modern launcher: only {compared} changes compared, of {string.Join(", ", operated)}.");
+        if (compared < 220 || operated.Count < 68) throw new Exception($"Modern launcher: only {compared} changes compared, of {string.Join(", ", operated)}.");
         // Another car keeps its own seat, and Reset touches only the car on show.
         shell.Open("Cockpit"); var seat = shell.Draft.Seats; var first = Part<C.ComboBox>(shell, "SeatCar"); Check(((ContentItem)first.SelectedItem).Id == saved.Car);
         first.SelectedItem = Cars.Single(c => c.Id == "zon"); Check(Part<SliderField>(shell, "SeatHeight").Slider.Value == 0);
@@ -175,14 +179,12 @@ internal static class ModernSettingsTests
         Dictionary<string, string> elsewhere = new(StringComparer.Ordinal)
         {
             ["SimpleView"] = "LauncherView", ["AdvancedView"] = "LauncherView", ["ManageVrCompatibility"] = "RememberedLayerBypasses",
+            ["DrivingControls"] = "DrivingActions", ["ChaseMouse_left"] = "ChaseMouseMode", ["ChaseMouse_right"] = "ChaseMouseMode", ["ChaseMouse_always"] = "ChaseMouseMode",
         };
         Check(elsewhere.Values.All(here.Contains));
-        // The Controls page, which still opens in Classic.
-        string[] later = ["ChaseFreeLook", "ChaseKeepAngle", "ChaseMouse_left", "ChaseMouse_right", "ChaseMouse_always", "ChaseMaxZoomOut", "ChaseMouseSensitivity", "ChaseStickSensitivity", "ChaseHorizontalOnly", "ChaseInvertVertical", "ChaseInstructions",
-            "RecenterKey", "RecenterDevice", "ClearRecenterDevice", "KeepHorizonLevel", "DrivingControls", "ForceFeedbackOverride", "ForceFeedbackWeight", "ForceFeedbackStrength", "ForceFeedbackEffects", "ControllerRumble", "RumbleEngine", "RumbleBraking"];
         static IEnumerable<Control> Inside(Control at) => at.Controls.Cast<Control>().SelectMany(c => c is ValueSlider or RenderScaleSlider or NumericUpDown ? [c] : Inside(c).Prepend(c));
         var missing = Inside(classic.Form).Where(c => c is CheckBox or ComboBox or ButtonBase or ListControl or TextBoxBase or ValueSlider or RenderScaleSlider or NumericUpDown or LinkLabel && c.Name.Length > 0)
-            .Select(c => c.Name).Distinct().Except(later).Where(n => n.Length > 0 && !here.Contains(n) && !elsewhere.ContainsKey(n) && !n.StartsWith("Section", StringComparison.Ordinal)).ToArray(); // Pages have tabs instead of sections that collapse.
+            .Select(c => c.Name).Distinct().Where(n => n.Length > 0 && !here.Contains(n) && !elsewhere.ContainsKey(n) && !n.StartsWith("Section", StringComparison.Ordinal)).ToArray(); // Pages have tabs instead of sections that collapse.
         if (missing.Length > 0) throw new Exception("Modern launcher: Classic has more: " + string.Join(", ", missing));
     }
 
@@ -227,9 +229,6 @@ internal static class ModernSettingsTests
     // What this window saves is byte for byte what Classic saves, comes back the same, and reaches the launch.
     private static void Saving(Shell shell, Classic classic, SessionClient client)
     {
-        // Settings of the Controls page, which is still Classic's.
-        string[] later = ["RecenterKey", "RecenterModifiers", "RecenterDevice", "KeepHorizonLevel", "ChaseFreeLook", "ChaseKeepAngle", "ChaseMouseMode", "ChaseMaxZoomOut", "ChaseMouseSensitivity", "ChaseStickSensitivity", "ChaseInvertVertical", "ChaseHorizontalOnly",
-            "ForceFeedbackOverride", "ForceFeedbackStrength", "ForceFeedbackWeight", "ForceFeedbackEffects", "ControllerRumble", "RumbleEngine", "RumbleBraking"];
         // Old values kept for a downgrade, settings of a track that is not installed here, HUD parts that only test scripts hide, and unavailable features.
         string[] kept = ["RenderScale", "HeadsetScale", "UseVrResolutionPreset", "HudGauges", "HudLapTime", "HudPosition", "HudMap", "HudProgress", "CustomTracks", "CustomTrack", "CustomConditions", .. GraphicsCatalog.Categories.Where(c => !c.Available).Select(c => c.Field)];
         var start = new Choices("s15", "circuits/brands_hatch/route_2", Laps: 3) { LaunchMode = "Race", CustomTrack = CustomTracks.Supported[0].Id, CustomConditions = "day" };
@@ -241,8 +240,8 @@ internal static class ModernSettingsTests
         foreach (var (page, tab) in places)
         {
             Go(shell, page, tab); Lay(shell, 1200, 900);
-            foreach (var control in Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content).Where(c => c.IsVisibleIn(shell) && c.IsEnabled && (!separate.Contains(c.Name) || c.Name == "CockpitTextures")).ToArray())
-                switch (control)
+            foreach (var control in Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content).Where(c => c.IsVisibleIn(shell) && (!separate.Contains(c.Name) || c.Name == "CockpitTextures")).ToArray())
+                if (control.IsEnabled) switch (control)
                 {
                     case Option { IsEnabled: true } box: Set(box, box.IsChecked != true); break;
                     case Segments { Tabs: false } box: Pick(box, ((C.Panel)box.Content).Children.Cast<C.RadioButton>().Where(b => b.IsChecked != true).Select(b => (string)b.Tag).Last()); break;
@@ -253,9 +252,11 @@ internal static class ModernSettingsTests
         // Turning the cockpit view off locks its details, so they are changed while it is on.
         shell.Open("Cockpit"); Set(Part<Option>(shell, "VrCockpit"), true); Set(Part<Option>(shell, "CockpitExposureLimit"), false); Pick(Part<Segments>(shell, "CockpitDriver"), "HideDriver"); Set(Part<Option>(shell, "VrCockpit"), false);
         Go(shell, "System", "SystemVr"); Set(Part<Option>(shell, "PerformanceDisplay"), true); Set(Part<Option>(shell, "PerformanceFollowView"), false);
+        Go(shell, "Controls", "ControlsCamera"); Set(Part<Option>(shell, "ChaseHorizontalOnly"), false); Set(Part<Option>(shell, "ChaseInvertVertical"), true); Set(Part<Option>(shell, "ChaseHorizontalOnly"), true);
+        Go(shell, "Controls", "ControlsVr"); ModernControlsTests.Recenter(shell);
         var changed = shell.Draft.Current; var standard = new Choices();
         IEnumerable<string> Same(object one, object two) => one.GetType().GetProperties().Where(p => p.CanWrite && Equals(p.GetValue(one), p.GetValue(two))).Select(p => p.Name);
-        var untouched = Same(changed, standard).Concat(Same(changed.Graphics, standard.Graphics)).Except(later).Except(kept).ToArray();
+        var untouched = Same(changed, standard).Concat(Same(changed.Graphics, standard.Graphics)).Except(kept).ToArray();
         if (untouched.Length > 0) throw new Exception("Modern launcher: no control changes " + string.Join(", ", untouched));
 
         classic.Call("ApplyChoices", changed); var seats = shell.Draft.Seats; Check(seats is { ApplyToDesktop: true, InGameSeat: false, DesktopFov: not 0 } && seats.Cars.Count == 1);
@@ -282,7 +283,7 @@ internal static class ModernSettingsTests
         var choices = shell.Draft.Saved;
         foreach (var (name, status) in Statuses) foreach (var on in new[] { false, true })
         {
-            shell.Draft.Load(choices with { VrCockpit = on, PerformanceDisplay = on }); shell.SetStatus(Json(status));
+            shell.Draft.Load(choices with { VrCockpit = on, PerformanceDisplay = on, ForceFeedbackOverride = on, ChaseFreeLook = on, ChaseHorizontalOnly = false }); shell.SetStatus(Json(status));
             foreach (var (page, tab) in places)
             {
                 Go(shell, page, tab); Lay(shell, 1200, 900); var now = shell.Now;
@@ -292,6 +293,12 @@ internal static class ModernSettingsTests
                     {
                         "CockpitDriver" or "CockpitExposureLimit" => now.CanAdjustCockpit, "PerformanceFollowView" => now.CanPlacePerformance, "PageRuntime" => now.CanChangeSession, "PageRefreshHeadset" => now.CanRefreshHeadset,
                         "UndoGraphicsPreset" => now.CanUndoGraphics, "IntelAOIT" or "IntelAVSM" => false, "ProfileName" or "StartFrom" => now.Idle, "ResetSeat" => now.Editable && shell.Draft.Seats.For((Part<C.ComboBox>(shell, "SeatCar").SelectedItem as ContentItem)?.Id) != new SeatOffset(),
+                        "DrivingEnabled" or "DrivingWizard" or "DrivingXboxPreset" or "DrivingLiveInput" or "DrivingBindKeyboard" or "DrivingBindDevice" or "DrivingSaveProfile" or "DrivingLoadProfile" or "DrivingTransmission" or "DrivingDirectLaunchDevice" or "DrivingWarnMissing"
+                            or "SteeringLinearity" or "ChosenBindings" or "RecenterKey" => now.CanChangeControls,
+                        "ClutchShiftThreshold" or "DrivingResetAction" => false, "ClearRecenterDevice" => now.Editable && choices.RecenterDevice is not null,
+                        "ForceFeedbackOverride" or "ControllerRumble" or "RumbleEngine" or "RumbleBraking" or "ChaseFreeLook" => now.CanPrepareNext,
+                        "ForceFeedbackStrength" or "ForceFeedbackWeight" or "ForceFeedbackEffects" or "ChaseMouseMode" or "ChaseMaxZoomOut" or "ChaseMouseSensitivity" or "ChaseStickSensitivity" or "ChaseKeepAngle" or "ChaseHorizontalOnly" or "ChaseInvertVertical" => now.CanPrepareNext && on,
+                        "ControlsTabs" or "DrivingActions" or "ChaseInstructions" => true,
                         "GraphicsTabs" or "SystemTabs" or "LogHistory" or "GitHubReleases" or "RefreshProfiles" or "CareerProfiles" or "RememberedLayerBypasses" or "GraphicsPresetHint" or "SessionDetails" or "GameFolder" => true,
                         "UseProfile" or "DeleteProfile" or "CreateProfile" or "InstallUpdate" or "CheckUpdates" or "UpdatesAtStartup" or "UpdatesExperimental" or "ReleaseNotes" or "ReturnStable" => null,
                         _ => control is C.RadioButton || control.Name.Length == 0 ? null : now.Editable,
@@ -311,6 +318,8 @@ internal static class ModernSettingsTests
         shell.SetAdvanced(false); shell.Open("Graphics"); Lay(shell, 1200, 900);
         bool shown(string name) => Part<W.FrameworkElement>(shell, name).IsVisibleIn(shell);
         Check(shown("GraphicsPreset") && shown("RecommendGraphics") && shown("VrRenderScale") && !shown("GraphicsTabs") && !shown("VrFieldOfView") && !shown("Quality") && !shown("DesktopVSync") && !shown("GraphicsDefaults"));
+        // Bindings are for everyone; the rest of the page is said to be elsewhere.
+        shell.Open("Controls"); Lay(shell, 1200, 900); Check(shown("DrivingActions") && shown("DrivingWizard") && shown("SimpleNote") && !shown("ControlsTabs") && !shown("FeedbackPart") && !shown("CameraPart") && !shown("VrPart")); Picture(shell, "controls-simple");
         foreach (var page in new[] { "Cockpit", "Career", "System" })
         {
             shell.Open(page); Check(Part<C.ContentControl>(shell, "Page").Content is NotePage); Click(Part<C.Button>(shell, "UseAdvanced")); Check(!shell.Advanced && Part<C.ContentControl>(shell, "Page").Content is NotePage);
@@ -431,8 +440,8 @@ internal static class ModernSettingsTests
     }
 
     private static readonly (string Page, string Tab)[] places =
-        [("Graphics", "GraphicsHeadset"), ("Graphics", "GraphicsDetail"), ("Graphics", "GraphicsDesktop"), ("Cockpit", ""), ("Career", ""), ("System", "SystemVr"), ("System", "SystemLauncher"), ("System", "SystemUpdates"), ("System", "SystemDiagnostics")];
-    private static void Go(Shell shell, string page, string tab) { shell.Open(page); if (tab.Length > 0) Part<C.RadioButton>(shell, tab).IsChecked = true; }
+        [("Graphics", "GraphicsHeadset"), ("Graphics", "GraphicsDetail"), ("Graphics", "GraphicsDesktop"), ("Cockpit", ""), ("Controls", "ControlsDriving"), ("Controls", "ControlsFeedback"), ("Controls", "ControlsCamera"), ("Controls", "ControlsVr"), ("Career", ""), ("System", "SystemVr"), ("System", "SystemLauncher"), ("System", "SystemUpdates"), ("System", "SystemDiagnostics")];
+    internal static void Go(Shell shell, string page, string tab) { shell.Open(page); if (tab.Length > 0) Part<C.RadioButton>(shell, tab).IsChecked = true; }
 
     private static void Pictures(string root, Shell shell, W.Application app)
     {

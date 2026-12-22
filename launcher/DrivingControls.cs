@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -43,6 +44,7 @@ internal sealed class DrivingControls
     public bool WarnMissingDevices { get; set; } = true;
     public List<DrivingBinding> Bindings { get; set; } = [];
     internal static readonly string[] Transmissions = ["game", "automatic", "sequential", "hpattern", "hpattern_clutch"];
+    internal static readonly string[] TransmissionLabels = ["Use game setting", "Automatic", "Manual sequential", "Manual H-pattern", "Manual H-pattern + clutch"];
     public static readonly string[] Actions = ["Steer Left", "Steer Right", "Accelerate", "Brake", "Clutch", "Handbrake",
         "Gear Up", "Gear Down", "Gear 1", "Gear 2", "Gear 3", "Gear 4", "Gear 5", "Gear 6", "Gear 7", "Gear Reverse",
         "Change View", "Look Back", "Look Left", "Look Right", "Look Up", "Look Down", "Horn", "Boost", "Pause", "Instant Replay",
@@ -96,9 +98,7 @@ internal sealed class DrivingControls
     {
         Validate();
         if (Enabled && Problems() is { Count: > 0 } problems) throw new IOException(string.Join(Environment.NewLine, problems));
-        var value = new DrivingControls { Enabled = Enabled, ListenAllDevices = ListenAllDevices, Transmission = Transmission, SteeringLinearity = SteeringLinearity,
-            ClutchShiftThreshold = ClutchShiftThreshold, DirectLaunchDevice = DirectLaunchDevice, WarnMissingDevices = WarnMissingDevices, Bindings = [.. Bindings] };
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(Copy(), Json);
         if (bytes.Length > MaxFileBytes) throw new IOException("Driving controls file is too large.");
         path = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -106,6 +106,11 @@ internal sealed class DrivingControls
         try { File.WriteAllBytes(temporary, bytes); File.Move(temporary, path, true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
+    public DrivingControls Copy() => new() { Enabled = Enabled, ListenAllDevices = ListenAllDevices, Transmission = Transmission, SteeringLinearity = SteeringLinearity,
+        ClutchShiftThreshold = ClutchShiftThreshold, DirectLaunchDevice = DirectLaunchDevice, WarnMissingDevices = WarnMissingDevices, Bindings = [.. Bindings] };
+    public bool Same(DrivingControls other) => Enabled == other.Enabled && ListenAllDevices == other.ListenAllDevices && Transmission == other.Transmission &&
+        SteeringLinearity == other.SteeringLinearity && ClutchShiftThreshold == other.ClutchShiftThreshold && DirectLaunchDevice == other.DirectLaunchDevice &&
+        WarnMissingDevices == other.WarnMissingDevices && Bindings.SequenceEqual(other.Bindings);
     public void Validate()
     {
         if (Version is not (1 or 2) || Bindings is null || Bindings.Count > Actions.Length * MaxDevices) throw new IOException("Invalid driving controls configuration.");
@@ -161,6 +166,38 @@ internal sealed class DrivingControls
         Bindings.RemoveAll(b => b.Action == binding.Action && StringComparer.OrdinalIgnoreCase.Equals(b.DeviceId, binding.DeviceId));
         Bindings.Add(binding);
     }
+    // An action's bindings as they are listed: the keyboard first.
+    public DrivingBinding[] For(string action) => [.. Bindings.Where(b => b.Action == action).OrderBy(b => !b.Keyboard)];
+    public void Reset(string action) => Bindings.RemoveAll(b => b.Action == action);
+    // Only bound devices are useful: on a keyboard-only Controls preset any other
+    // device has no game binding until it is claimed. A removed device stays selectable.
+    internal List<ContentItem> LaunchDevices(string selected)
+    {
+        var choices = new List<ContentItem> { new("auto", "Auto (steering device, then Xbox)"), new("keyboard", "Keyboard only"), new("xinput_pad", "Xbox controller") };
+        foreach (var binding in Bindings.Where(b => !b.Keyboard && b.DeviceType != "xinput_pad"))
+            if (!choices.Any(c => StringComparer.OrdinalIgnoreCase.Equals(c.Id, binding.DeviceType))) choices.Add(new(binding.DeviceType, binding.Device));
+        if (!choices.Any(c => StringComparer.OrdinalIgnoreCase.Equals(c.Id, selected))) choices.Add(new(selected, "Saved device"));
+        return choices;
+    }
+    // Why a calibration cannot be used; null when it can.
+    internal static string? CalibrationProblem(DrivingBinding binding)
+    {
+        if (binding.DeadZone >= binding.Saturation) return "Deadzone must be below saturation.";
+        var check = new DrivingControls { Bindings = [binding] }; check.Validate();
+        return check.Problems() is { Count: > 0 } problems ? string.Join(Environment.NewLine, problems) : null;
+    }
+    // The running game would keep the bindings it started with.
+    internal static bool GameRuns()
+    {
+        foreach (var name in new[] { "grid2", "grid2_avx" })
+        {
+            var processes = Process.GetProcessesByName(name);
+            foreach (var process in processes) process.Dispose();
+            if (processes.Length > 0) return true;
+        }
+        return false;
+    }
+    internal const string CloseGame = "Close GRID 2 before saving driving controls.";
     public void ApplyXboxPreset() { foreach (var binding in XboxPreset()) Assign(binding); }
     // Windows can give a wheel a new DirectInput instance (a driver or G HUB update,
     // another USB port, a reinstall). The session opens only the exact instance, so

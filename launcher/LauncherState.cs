@@ -91,6 +91,8 @@ internal sealed record LauncherState
     public bool CanChangeOpponents => Editable && Race;
     // Recenter key and driving bindings.
     public bool CanChangeControls => Loaded && Idle;
+    // Chase camera, force feedback and rumble can be set for the next launch while a session runs.
+    public bool CanPrepareNext => Loaded && !Busy && !CapturingRecenter;
     public bool CanPlacePerformance => Editable && PerformanceDisplay;
     public bool CanAdjustCockpit => Editable && VrCockpit;
     public bool CanUndoGraphics => Editable && GraphicsUndo;

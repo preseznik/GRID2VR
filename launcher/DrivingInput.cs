@@ -3,8 +3,18 @@ using System.Text;
 
 namespace GRID2VR;
 
+// The connected devices and their inputs. Tests supply their own.
+internal interface IDrivingInput : IDisposable
+{
+    List<DrivingInput.Device> Devices { get; }
+    DrivingInput.Sample Read(DrivingInput.Device device);
+    bool FeedbackAvailable { get; }
+    // Plays a short test effect, or stops it with 0 milliseconds, and tells how that went.
+    string TestFeedback(DrivingInput.Device device, uint milliseconds, out bool playing);
+}
+
 // Launcher-only, nonexclusive capture. It never injects or synthesizes game input.
-internal sealed class DrivingInput : IDisposable
+internal sealed class DrivingInput : IDrivingInput
 {
     [StructLayout(LayoutKind.Sequential)]
     internal struct Sample
@@ -91,6 +101,11 @@ internal sealed class DrivingInput : IDisposable
         var results = new int[FeedbackShapes.Length];
         var count = feedbackShapes(handle, results, (uint)results.Length);
         return results[..(int)Math.Min(count, (uint)results.Length)];
+    }
+    public string TestFeedback(Device device, uint milliseconds, out bool playing)
+    {
+        var result = Feedback(device, milliseconds); playing = result == 1;
+        return FeedbackMessage(device, result, result < 0 ? FeedbackError() : null, FeedbackShapeResults());
     }
     internal static readonly string[] FeedbackSteps = ["", "GetCapabilities", "CreateDevice", "SetDataFormat", "SetCooperativeLevel", "Acquire", "CreateEffect", "Start", "XInputSetState"];
     internal static readonly string[] FeedbackShapes = ["sine", "sine on X", "constant force"];
