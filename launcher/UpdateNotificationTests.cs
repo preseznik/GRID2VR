@@ -79,7 +79,7 @@ internal static class UpdateNotificationTests
             typeof(MainForm).GetMethod("EnableActions", hidden)!.Invoke(launcher, null);
         }
         SetState("busy", true);
-        using (var about = new AboutForm(path, 121, 0, launcherUpdates: launcherUpdates, knownUpdate: offer,
+        using (var about = new AboutForm(path, 121, 0, launcherUpdates: launcherUpdates.Flow, knownUpdate: offer,
             releaseCheck: (preview, _) => { Check(preview); ++aboutCalls; return Task.FromResult<AppRelease?>(offer); }))
         {
             Check(about.AvailableUpdate == offer && aboutCalls == 0);
@@ -106,7 +106,7 @@ internal static class UpdateNotificationTests
             Check(!install.Enabled && status.Text.Contains("No verified installer"));
         }
         // Opening Help with an already idle launcher must work without waiting for a state change.
-        using (var about = new AboutForm(path, 121, 0, launcherUpdates: launcherUpdates, knownUpdate: offer))
+        using (var about = new AboutForm(path, 121, 0, launcherUpdates: launcherUpdates.Flow, knownUpdate: offer))
             Check(Descendants(about).OfType<Button>().Single(b => b.Text == "Download and install…").Enabled);
         new UpdatePreferences().Save(path);
         using (var panel = new UpdatesPanel(path, releaseCheck: (_, _) => Task.FromException<AppRelease?>(new IOException("Offline fixture"))))

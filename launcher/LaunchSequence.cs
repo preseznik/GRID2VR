@@ -18,6 +18,11 @@ internal interface ILaunchWindow : IWin32Window
     void SetState(string text);
     void SetNotice(string text);
     void LayersRemembered();
+    // The questions and downloads a launch may need, in the window's own look.
+    // Null once the new cockpit textures are ready; empty when cancelled, otherwise what failed.
+    string? PrepareCockpitTextures();
+    VrLayerRecoveryChoice AskLayerRecovery(VrLayerRecovery request);
+    void ShowProblem(string title, string text);
 }
 
 // From pressing Launch until the session worker reports: the checks and their questions, the
@@ -35,7 +40,7 @@ internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window)
     public async Task Launch(bool vr)
     {
         DownloadCleanup.PauseForLaunch();
-        if (!LaunchDialogs.EnsureCockpitTextures(window, client) || !LaunchDialogs.CheckDrivingDevices(window, client)) return;
+        if (!LaunchDialogs.EnsureCockpitTextures(window) || !LaunchDialogs.CheckDrivingDevices(window, client)) return;
         window.OpenProgress(vr);
         await Task.Yield();
         if (window.Closed) return;
@@ -66,7 +71,7 @@ internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window)
 
     private Task<(IReadOnlyList<VrLayerBypass> Layers, string Warning)?> CheckVrLayers(string runtime) => VrLayerRecoveryFlow.Check(
         VrApiLayers.Remembered(client.Artifacts), layers => client.HeadsetPreflight(runtime, layers),
-        request => window.Closed ? null : VrLayerRecoveryForm.Confirm(window, request),
+        request => window.Closed ? null : window.AskLayerRecovery(request),
         layers => { VrApiLayers.Remember(client.Artifacts, layers); window.LayersRemembered(); },
         message => window.ShowProgress(new(message)));
 
@@ -105,15 +110,12 @@ internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window)
 internal static class LaunchDialogs
 {
     // False when the new textures are chosen but could not be prepared.
-    public static bool EnsureCockpitTextures(ILaunchWindow window, SessionClient client)
+    public static bool EnsureCockpitTextures(ILaunchWindow window)
     {
-        if (window.CockpitTextures != "Replace") return true;
-        using var dialog = new CockpitTextureForm(client);
-        LauncherAppearance.Apply(dialog);
-        if (dialog.ShowDialog(window) == DialogResult.OK) return true;
+        if (window.CockpitTextures != "Replace" || window.PrepareCockpitTextures() is not { } problem) return true;
         window.UseOriginalCockpitTextures();
         window.SetNotice("Cockpit texture setup did not finish. Original textures selected; choose New cockpit textures to retry.");
-        if (dialog.Failure is not null) MessageBox.Show(window, dialog.Failure.Message, "Cockpit textures", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        if (problem.Length > 0) window.ShowProblem("Cockpit textures", problem);
         return false;
     }
 

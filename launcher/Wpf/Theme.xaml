@@ -54,6 +54,18 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
 
+  <!-- The tabs of a page. -->
+  <Style x:Key="Tab" TargetType="RadioButton">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="14.5"/><Setter Property="Margin" Value="0,0,26,0"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+      <Border x:Name="b" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,3" Padding="0,6,0,7"><ContentPresenter/></Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Height" Value="38"/><Setter Property="Padding" Value="16,0"/><Setter Property="FontSize" Value="14"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -127,13 +139,12 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
 
-  <!-- Tag is the hint shown while the box is empty. -->
-  <Style TargetType="TextBox">
+  <Style TargetType="g:Input">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Ink}"/><Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/><Setter Property="Height" Value="38"/><Setter Property="FontSize" Value="14"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="g:Input">
       <Border x:Name="b" Background="{DynamicResource Cell}" BorderBrush="{DynamicResource Edge}" BorderThickness="1"><DockPanel>
-        <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="13" Margin="12,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-        <Grid><TextBlock x:Name="hint" Text="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+        <TextBlock Text="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Mode=OneTime}" FontFamily="{StaticResource Icons}" FontSize="13" Margin="8,0,4,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+        <Grid><TextBlock x:Name="hint" Text="{Binding Hint, RelativeSource={RelativeSource TemplatedParent}, Mode=OneTime}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
           <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" Margin="2,0" Focusable="False"/></Grid></DockPanel></Border>
       <ControlTemplate.Triggers>
         <Trigger Property="Text" Value=""><Setter TargetName="hint" Property="Visibility" Value="Visible"/></Trigger>
@@ -145,7 +156,7 @@
   <!-- Text the player can select and copy, such as an error. -->
   <Style x:Key="Message" TargetType="TextBox">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/><Setter Property="FontSize" Value="13"/><Setter Property="IsReadOnly" Value="True"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalScrollBarVisibility="Auto"/></ControlTemplate></Setter.Value></Setter>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalScrollBarVisibility="Auto" Margin="-2,0"/></ControlTemplate></Setter.Value></Setter>
   </Style>
 
   <Style TargetType="CheckBox">
@@ -163,12 +174,31 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
 
+  <!-- A check box with its note below the caption. -->
+  <Style TargetType="g:Option">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="14"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="0,0,0,14"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="g:Option"><DockPanel Background="Transparent">
+      <Border x:Name="box" DockPanel.Dock="Left" Width="20" Height="20" VerticalAlignment="Top" BorderThickness="1.5" BorderBrush="{DynamicResource Edge}" Background="{DynamicResource Cell}">
+        <Path x:Name="tick" Data="M3,8 L7,12 L14,4" Stroke="{DynamicResource OnAccent}" StrokeThickness="2.4" Visibility="Hidden"/></Border>
+      <StackPanel Margin="10,0,0,0">
+        <TextBlock TextWrapping="Wrap"><Run Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/><Run Text="{Binding Mark, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" FontSize="12.5" Foreground="{DynamicResource Accent}"/></TextBlock>
+        <TextBlock x:Name="note" Text="{TemplateBinding Note}" Style="{StaticResource Hint}" Margin="0,2,0,0"/></StackPanel></DockPanel>
+      <ControlTemplate.Triggers>
+        <Trigger Property="Note" Value=""><Setter TargetName="note" Property="Visibility" Value="Collapsed"/></Trigger>
+        <Trigger Property="Costly" Value="True"><Setter TargetName="note" Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="box" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="tick" Property="Visibility" Value="Visible"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Off}"/><Setter Property="Opacity" Value="{DynamicResource OffOpacity}"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
   <Style TargetType="Slider">
     <Setter Property="Height" Value="28"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="IsSnapToTickEnabled" Value="True"/><Setter Property="TickFrequency" Value="1"/><Setter Property="SmallChange" Value="1"/><Setter Property="LargeChange" Value="1"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider"><Grid Background="Transparent">
-      <Border Height="4" Background="{DynamicResource Line}" VerticalAlignment="Center"/>
+      <g:SliderTrack Value="{TemplateBinding Value}" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"/>
       <Track x:Name="PART_Track">
-        <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Grid Background="Transparent"><Border Height="4" Background="{DynamicResource Accent}" VerticalAlignment="Center"/></Grid></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+        <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
         <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
         <Track.Thumb><Thumb Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="t" Width="10" Height="22" Background="{DynamicResource Ink}"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
       </Track></Grid>

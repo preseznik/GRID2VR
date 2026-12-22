@@ -1,42 +1,34 @@
 namespace GRID2VR.Wpf;
 
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 /// <summary>What to drive: launch mode, track, car and race. Shows the draft and sends edits to it.</summary>
-internal sealed partial class DrivePage : UserControl
+internal sealed partial class DrivePage : UserControl, IPage
 {
-    private Shell shell = null!;
+    private readonly Shell shell;
     private bool showing;
 
-    public DrivePage()
+    public DrivePage(Shell owner)
     {
-        showing = true;
+        shell = owner; showing = true;
         InitializeComponent();
-        foreach (var mode in LauncherModel.LaunchModes)
-        {
-            var item = new RadioButton { Name = "Mode" + mode.Id, Content = mode.Label, Tag = mode.Id, GroupName = "LaunchMode" };
-            item.SetResourceReference(StyleProperty, "Segment");
-            AutomationProperties.SetHelpText(item, LauncherPresentation.ModeHint(mode.Id));
-            item.Checked += (_, _) => { if (!showing) shell.Edit(c => c with { LaunchMode = mode.Id }); };
-            LaunchMode.Children.Add(item);
-        }
+        LaunchMode.Fill(LauncherModel.LaunchModes, "Mode", LauncherPresentation.ModeHint);
+        LaunchMode.Chosen += id => { if (!showing) shell.Edit(c => c with { LaunchMode = id }); };
+        Custom.Attach(owner);
         showing = false;
     }
 
-    internal void Attach(Shell owner) { shell = owner; Custom.Attach(owner); }
-
-    internal void Show(LauncherState now)
+    public void Show(LauncherState now)
     {
         showing = true;
         now = now with { Advanced = false }; // Both views leave out what the launch mode does not use.
         try
         {
             var draft = shell.Draft; var value = draft.Current;
-            foreach (RadioButton item in LaunchMode.Children) item.IsChecked = (string)item.Tag == value.LaunchMode;
+            LaunchMode.Show(value.LaunchMode);
             LaunchMode.IsEnabled = now.CanChangeSession;
             ModeHint.Text = LauncherPresentation.ModeHint(value.LaunchMode);
 
@@ -84,7 +76,7 @@ internal sealed partial class DrivePage : UserControl
         CarCount.Text = draft.Cars.Length == 0 ? "" : LauncherPresentation.CarCount(found.Length, draft.Cars.Length);
     }
 
-    private void CustomTracksClick(object sender, RoutedEventArgs e) => shell.Edit(c => c with { CustomTracks = CustomTracks.IsChecked == true });
+    private void CustomTracksChanged(object sender, RoutedEventArgs e) { if (!showing) shell.Edit(c => c with { CustomTracks = CustomTracks.IsChecked == true }); }
     private void EventChanged(object sender, SelectionChangedEventArgs e) { if (!showing && PracticeEvent.SelectedItem is ContentItem item) shell.Act(() => shell.Draft.SelectEvent(item.Id)); }
     private void TrackChanged(object sender, SelectionChangedEventArgs e) { if (!showing && PracticeTrack.SelectedItem is ContentItem item) shell.Edit(c => c with { Track = item.Id }); }
     private void ConditionsChanged(object sender, SelectionChangedEventArgs e) { if (!showing && Conditions.SelectedItem is ContentItem item) shell.Edit(c => c with { Conditions = item.Id }); }

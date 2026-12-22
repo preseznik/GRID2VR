@@ -87,7 +87,7 @@ internal static class ModernLauncherTests
         Contrast();
         var saved = new Choices("s15", "circuits/brands_hatch/route_2", Laps: 3) { LaunchMode = "Race", Opponents = 5, OpponentCars = "class" };
         var approvals = 0;
-        var shell = new Shell(client, (_, _) => Task.FromResult<AppRelease?>(null), () => { approvals++; return false; });
+        var shell = new Shell(client, (_, _) => Task.FromResult<AppRelease?>(null)) { Present = view => { Check(view.Title == "Switch to Advanced mode"); approvals++; } }; // Answers Cancel.
         var host = new W.Window { Content = shell }; // Never shown. Theme changes reach the content through it.
         M.VisualTreeHelper.SetRootDpi(shell, new(Scale, Scale));
         try
@@ -98,12 +98,13 @@ internal static class ModernLauncherTests
             Names(shell);
             Editing(shell, client, saved);
             Check(!shell.Advanced && approvals == 0);
-            var view = Part<C.CheckBox>(shell, "LauncherView"); view.IsChecked = true; Click(view);
+            var view = Part<C.CheckBox>(shell, "LauncherView"); Toggle(view);
             Check(approvals == 1 && !shell.Advanced && view.IsChecked == false); // Cancelled approval keeps Simple.
             Pictures(root, shell, saved, app);
             CustomTrackStates(root, client, shell, saved);
         }
         finally { host.Content = null; host.Close(); shell.Close(); }
+        ModernSettingsTests.Run(root, client, app);
     }
 
     // The colours keep text readable in both themes: 4.5 for text, 3 for control edges.
@@ -180,6 +181,7 @@ internal static class ModernLauncherTests
         Check(!shell.Draft.Unsaved);
         Part<C.RadioButton>(shell, "ModePractice").IsChecked = true; Check(shell.Draft.Current.LaunchMode == "Practice" && shell.Draft.Unsaved);
         Part<C.RadioButton>(shell, "ModeRace").IsChecked = true; Check(!shell.Draft.Unsaved);
+        Toggle(Part<C.CheckBox>(shell, "CustomTracks")); Check(shell.Draft.Current.CustomTracks && shell.Draft.Unsaved); Toggle(Part<C.CheckBox>(shell, "CustomTracks")); Check(!shell.Draft.Unsaved);
         Part<C.ComboBox>(shell, "PracticeEvent").SelectedItem = shell.Draft.Events.Single(e => e.Id == "cities/chicago"); Check(shell.Draft.Current.Track == "cities/chicago/route_0");
         Part<C.Slider>(shell, "Laps").Value = 7; Part<C.Slider>(shell, "Opponents").Value = 2; Check(shell.Draft.Current is { Laps: 7, Opponents: 2 });
         Part<C.ComboBox>(shell, "OpponentCars").SelectedIndex = 1; Check(shell.Draft.Current.OpponentCars == "mixed");
@@ -221,8 +223,7 @@ internal static class ModernLauncherTests
         shell.SetStatus(Json(Statuses[0].Status)); shell.Act(() => { });
         shell.Draft.Edit(c => c with { LaunchMode = "Normal" }); Save(root, shell, 1180, 820, "normal");
         shell.Draft.Load(saved);
-        Part<C.Primitives.ToggleButton>(shell, "SessionToggle").IsChecked = true; Click(Part<C.Primitives.ToggleButton>(shell, "SessionToggle")); Save(root, shell, 560, 720, "session-narrow");
-        shell.Open("Graphics"); Save(root, shell, 1180, 820, "graphics"); shell.Open("Drive");
+        Toggle(Part<C.Primitives.ToggleButton>(shell, "SessionToggle")); Save(root, shell, 560, 720, "session-narrow"); Check(!Part<W.FrameworkElement>(shell, "PageScroll").IsVisibleIn(shell));
     }
 
     // Every custom track in every state shows the same words, choices and actions as in Classic.
@@ -289,7 +290,7 @@ internal static class ModernLauncherTests
         Save(root, shell, 1180, 1240, "custom-installing");
     }
 
-    private const double Scale = 1.5; // As on a display set to 150%.
+    internal const double Scale = 1.5; // As on a display set to 150%.
 
     internal static void Lay(W.FrameworkElement view, double width, double height)
     {
@@ -316,7 +317,14 @@ internal static class ModernLauncherTests
         {
             var area = part.TransformToAncestor(view).TransformBounds(new(0, 0, part.ActualWidth, part.ActualHeight));
             if (area.Left < -.6 || area.Right > view.ActualWidth + .6) throw new Exception($"Modern launcher {name}: {part.GetType().Name} {part.Name} is outside the window at {area}.");
-            if (part is C.TextBlock { TextTrimming: W.TextTrimming.None, TextWrapping: W.TextWrapping.NoWrap } text && part.ActualWidth + .6 < text.DesiredSize.Width - text.Margin.Left - text.Margin.Right) throw new Exception($"Modern launcher {name}: text is cut off: {text.Text}");
+            if (part is C.TextBlock { TextTrimming: W.TextTrimming.None, TextWrapping: W.TextWrapping.NoWrap, Text.Length: > 0 } text)
+            {
+                // Its own room, or that of the button around it, holds the whole line.
+                var copy = new C.TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, UseLayoutRounding = text.UseLayoutRounding };
+                copy.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+                if (text.ActualWidth + 1.1 < copy.DesiredSize.Width) throw new Exception($"Modern launcher {name}: text is cut off: {text.Text}");
+                if (text.TemplatedParent is C.ContentPresenter { TemplatedParent: C.Primitives.ButtonBase button } && copy.DesiredSize.Width > button.ActualWidth + .6) throw new Exception($"Modern launcher {name}: caption is cut off: {text.Text}");
+            }
             // Wrapped text gets the height its lines need.
             if (part is C.TextBlock { TextWrapping: W.TextWrapping.Wrap, Text.Length: > 0 } lines && double.IsInfinity(lines.MaxHeight))
             {
@@ -335,7 +343,7 @@ internal static class ModernLauncherTests
             foreach (var inner in All(child)) yield return inner;
         }
     }
-    private static bool IsVisibleIn(this W.FrameworkElement part, W.DependencyObject root)
+    internal static bool IsVisibleIn(this W.FrameworkElement part, W.DependencyObject root)
     {
         for (W.DependencyObject? item = part; item is not null; item = M.VisualTreeHelper.GetParent(item)) { if (item is W.UIElement { Visibility: not W.Visibility.Visible }) return false; if (item == root) return true; }
         return false;
@@ -351,5 +359,7 @@ internal static class ModernLauncherTests
         }
         return Find(root, name) as T ?? throw new Exception("Modern launcher control missing: " + name);
     }
+    // As a screen reader or voice control does it: the box changes without a click.
+    internal static void Toggle(C.Primitives.ToggleButton box) => ((W.Automation.Provider.IToggleProvider)W.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(box)).Toggle();
     internal static void Click(C.Primitives.ButtonBase button) => button.RaiseEvent(new W.RoutedEventArgs(C.Primitives.ButtonBase.ClickEvent));
 }

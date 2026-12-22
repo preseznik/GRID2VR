@@ -166,11 +166,11 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
         graphics.Controls.Add(TextLabel("100% renders at the connected headset’s recommended resolution. Lower values trade detail for performance; higher values can improve sharpness and use more GPU time and memory. Headset output stays at 100%. Changes apply on the next VR launch."));
         graphics.Controls.Add(TextLabel("VR anti-aliasing is independent of desktop MSAA and defaults to Off. Higher MSAA uses more GPU time and memory. VR keeps motion blur off; quality follows your launcher choices."));
         graphics.Controls.Add(impactGlitch);
-        graphics.Controls.Add(TextLabel("Hard impacts flash a screen-wide glitch that looks like a second flat picture over the scene in VR. Hidden by default; untick to keep the game's effect. Applies on the next VR launch."));
+        graphics.Controls.Add(TextLabel(LauncherTips.Page["HideImpactGlitch"]));
         graphics.Controls.Add(lensDust);
-        graphics.Controls.Add(TextLabel("Looking towards the sun lights up dust spots that stay fixed in your view, like dirt on the headset lens. Shown by default, as in the game; tick to hide them. Applies on the next VR launch."));
+        graphics.Controls.Add(TextLabel(LauncherTips.Page["HideLensDust"]));
         graphics.Controls.Add(rearMirrors);
-        graphics.Controls.Add(TextLabel("The game has no mirror camera, so cockpit mirrors normally show the view ahead, flipped. Tick to render an extra camera looking behind you each frame and show it in the centre mirror; the side mirrors keep the game's look. ⚠ Costly: about 3 ms of CPU per frame, roughly 10–15 fps lower (about 75 instead of 90 fps on a fast PC); slower CPUs lose more. Needs Faster stereo (Advanced). Off by default; applies on the next VR launch."));
+        graphics.Controls.Add(TextLabel(LauncherTips.Page["RearMirrors"]));
         Section(graphics, "VR mirror");
         graphics.Controls.Add(vrMirrorBorderless);
         graphics.Controls.Add(TextLabel("Fill the mirror's monitor without borders on the next VR launch. VR resolution stays independent of window size."));
@@ -186,19 +186,19 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
         cockpitDriver.SelectedIndex = 0;
         Field(graphics, "Driver visibility", cockpitDriver);
         graphics.Controls.Add(cockpitExposure);
-        graphics.Controls.Add(TextLabel("Keep the track's exposure ceiling in cockpit view so the dark interior cannot over-brighten the outside. Exposure still adapts below that limit. Applies on the next VR launch."));
+        graphics.Controls.Add(TextLabel(LauncherTips.Page["CockpitExposureLimit"]));
         vrCockpit.CheckedChanged += (_, _) => cockpitExposure.Enabled = cockpitDriver.Enabled = vrCockpit.Enabled && vrCockpit.Checked;
-        graphics.Controls.Add(TextLabel("Calibrated cars start VR in the cockpit. Use your camera-cycle control to change views. DLC cars without calibration keep their original cameras. Applies to the next VR launch, including cars chosen through the game's menus."));
+        graphics.Controls.Add(TextLabel(LauncherTips.Page["VrCockpit"]));
         graphics.Controls.Add(HelpLink("VR cockpit"));
         graphics.Controls.Add(TextLabel("Adjust individual cars in Controls → Seat."));
         Section(graphics, "Cockpit textures");
         cockpitTextures.Items.AddRange(new ContentItem[] { new("Off", "Old cockpit textures"), new("Replace", "New cockpit textures") });
         cockpitTextures.SelectedIndex = 0;
         Field(graphics, "Cockpit textures", cockpitTextures);
-        graphics.Controls.Add(TextLabel("Choose New cockpit textures to download and install the optional pack automatically (123 MB, once). Applies to the next desktop or VR launch. Old cockpit textures restores the original artwork."));
+        graphics.Controls.Add(TextLabel(LauncherTips.Page["CockpitTextures"]));
         cockpitTextures.SelectionChangeCommitted += async (_, _) => await Act(() =>
         {
-            if (LaunchDialogs.EnsureCockpitTextures(this, client)) notice.Text = ChoiceId(cockpitTextures) == "Replace"
+            if (LaunchDialogs.EnsureCockpitTextures(this)) notice.Text = ChoiceId(cockpitTextures) == "Replace"
                 ? "New cockpit textures are ready. Save settings or launch to use them."
                 : "Original cockpit textures selected. Save settings or launch to use them.";
             return Task.CompletedTask;
@@ -283,7 +283,7 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
         settings.Controls.Add(history);
         settings.Controls.Add(TextLabel($"Open a dated folder to find {DownloadCleanup.ReportArchive} and, for failed sessions, {DownloadCleanup.LogArchive}."));
         Field(settings, "Remove installed track ZIPs", cleanTrackZips);
-        settings.Controls.Add(TextLabel("On by default. Daily cleanup removes ZIPs over 24 hours old from the local updates and track-packs folders only after verifying the ZIP and installed track. Turn this off to keep offline copies."));
+        settings.Controls.Add(TextLabel(LauncherTips.Page["CleanTrackZips"]));
         settings = settingColumns.Second;
         if(!AppPaths.Packaged(client.Root))
         {
@@ -358,7 +358,7 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
 
         desktop.Click += async (_, _) => await Act(() => launch.Launch(false));
         vr.Click += async (_, _) => await Act(() => launch.Launch(true));
-        save.Click += async (_, _) => await Act(() => { if (LaunchDialogs.EnsureCockpitTextures(this, client)) { client.Save(Commit()); notice.Text = "Settings saved. Changes apply to the next session."; } return Task.CompletedTask; });
+        save.Click += async (_, _) => await Act(() => { if (LaunchDialogs.EnsureCockpitTextures(this)) { client.Save(Commit()); notice.Text = "Settings saved. Changes apply to the next session."; } return Task.CompletedTask; });
         drivingControls.Click += async (_, _) => await Act(() => { using var dialog = new DrivingControlsForm(client.Root); dialog.ShowDialog(this); return Task.CompletedTask; });
         manageLayers.Click += async (_, _) => await Act(() => { using var dialog = new VrCompatibilityForm(client.Artifacts); dialog.ShowDialog(this); UpdateLayerBypassSummary(); return Task.CompletedTask; });
         Activated += (_, _) => UpdateLayerBypassSummary();
@@ -681,6 +681,14 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
     void ILaunchWindow.SetNotice(string text) => notice.Text = text;
     bool ILaunchWindow.HasProgressWindow => true;
     void ILaunchWindow.LayersRemembered() => UpdateLayerBypassSummary();
+    string? ILaunchWindow.PrepareCockpitTextures()
+    {
+        using var dialog = new CockpitTextureForm(client);
+        LauncherAppearance.Apply(dialog);
+        return dialog.ShowDialog(this) == DialogResult.OK ? null : dialog.Failure?.Message ?? "";
+    }
+    VrLayerRecoveryChoice ILaunchWindow.AskLayerRecovery(VrLayerRecovery request) => VrLayerRecoveryForm.Confirm(this, request);
+    void ILaunchWindow.ShowProblem(string title, string text) => MessageBox.Show(this, text, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
 
     private void UpdateLayerBypassSummary() => layerBypassSummary.Text = LauncherPresentation.LayerBypasses(VrApiLayers.Remembered(client.Artifacts).Count);
 
@@ -767,7 +775,7 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
     }
     private async void ShowAbout(string? topic = null)
     {
-        using var dialog = new AboutForm(client.Root, recenterKey, recenterModifiers, topic, launcherUpdates: updates, knownUpdate: availableUpdate);
+        using var dialog = new AboutForm(client.Root, recenterKey, recenterModifiers, topic, launcherUpdates: updates.Flow, knownUpdate: availableUpdate);
         dialog.UpdateAvailable += ShowUpdateNotice;
         dialog.ShowDialog(this);
         if (!IsDisposed)

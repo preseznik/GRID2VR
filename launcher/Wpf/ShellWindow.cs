@@ -100,13 +100,13 @@ internal sealed class ShellWindow : Window
         app.DispatcherUnhandledException += (_, e) => { e.Handled = true; ModernLauncher.Log(client, e.Exception); window.Shell.Report(e.Exception); };
         // An update closes the launcher once its installer has started: first the dialog it was
         // started from, then this window.
-        UpdatesPanel.ExitLauncher = () => { System.Windows.Forms.Application.Exit(); app.Dispatcher.BeginInvoke(window.Leave); };
+        UpdateFlow.ExitLauncher = () => { System.Windows.Forms.Application.Exit(); app.Dispatcher.BeginInvoke(window.Leave); };
         try
         {
             window.ContentRendered += Start;
             app.Run(window);
         }
-        finally { UpdatesPanel.ExitLauncher = System.Windows.Forms.Application.Exit; }
+        finally { UpdateFlow.ExitLauncher = System.Windows.Forms.Application.Exit; }
 
         async void Start(object? sender, EventArgs e) { window.ContentRendered -= Start; await window.Shell.Start(); }
     }

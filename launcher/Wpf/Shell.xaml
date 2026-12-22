@@ -7,8 +7,8 @@
         <Image x:Name="Logo" DockPanel.Dock="Top" Width="112" HorizontalAlignment="Left" Margin="14,0,0,20" RenderOptions.BitmapScalingMode="HighQuality"/>
         <StackPanel x:Name="Nav" DockPanel.Dock="Top" KeyboardNavigation.DirectionalNavigation="Cycle"/>
         <StackPanel x:Name="NavFoot" DockPanel.Dock="Bottom">
-          <Button x:Name="UpdateAvailable" Style="{DynamicResource NavButton}" Foreground="{DynamicResource Accent}" Tag="&#xE896;" Content="New version" Visibility="Collapsed" Click="AboutClick"/>
-          <CheckBox x:Name="LauncherView" Content="Advanced" Margin="16,8,0,8" Click="ViewClick"/>
+          <Button x:Name="UpdateAvailable" Style="{DynamicResource NavButton}" Foreground="{DynamicResource Accent}" Tag="&#xE896;" Content="New version" Visibility="Collapsed" Click="UpdateClick"/>
+          <CheckBox x:Name="LauncherView" Content="Advanced" Margin="16,8,0,8" Checked="ViewChanged" Unchecked="ViewChanged"/>
           <TextBlock x:Name="ViewLabel" Style="{DynamicResource Label}" FontSize="11" Text="Advanced" HorizontalAlignment="Center" Margin="0,-4,0,8"/>
           <Button x:Name="HelpAbout" Style="{DynamicResource NavButton}" Tag="&#xE897;" Content="Help and about" Click="AboutClick"/>
           <TextBlock x:Name="VersionText" Style="{DynamicResource Label}" Margin="16,6,8,0" TextWrapping="Wrap"/>
@@ -24,7 +24,7 @@
           <StackPanel x:Name="BarLaunch" DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="BarLaunchDesktop" Height="46" Content="Launch" Margin="0,0,10,0" Click="BarLaunchClick"/><Button x:Name="BarLaunchVR" Style="{DynamicResource LaunchVr}" Height="46" Width="136" FontSize="18" Content="Launch VR" Click="BarLaunchVrClick"/></StackPanel>
           <StackPanel x:Name="BarRunning" DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="BarStopVR" Height="46" Content="Stop VR" Margin="0,0,10,0" Click="BarStopClick"/><Button x:Name="BarEndSession" Height="46" Content="End session" Click="BarEndClick"/></StackPanel>
           <Button x:Name="BarRestoreOriginalFiles" DockPanel.Dock="Right" Height="46" Content="Restore original files" Click="BarRecoverClick"/>
-          <ToggleButton x:Name="SessionToggle" DockPanel.Dock="Left" Height="46" Padding="12,0" Margin="0,0,14,0" Content="Session" AutomationProperties.Name="Show session details" Click="SessionToggleClick"/>
+          <ToggleButton x:Name="SessionToggle" DockPanel.Dock="Left" Height="46" Padding="12,0" Margin="0,0,14,0" Content="Session" AutomationProperties.Name="Show session details" Checked="SessionToggled" Unchecked="SessionToggled"/>
           <StackPanel VerticalAlignment="Center" Margin="0,0,12,0"><TextBlock x:Name="BarTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="BarText" Style="{DynamicResource Label}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
         </DockPanel></DockPanel>
     </Border>

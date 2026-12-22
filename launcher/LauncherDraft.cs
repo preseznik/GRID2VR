@@ -12,8 +12,15 @@ internal sealed class LauncherDraft
     public Choices Current { get; private set; } = new();
     public event Action? Changed;
 
+    // Seat positions have their own file, which the seat panel in the game also writes.
+    public SeatAlignment SavedSeats { get; private set; } = new();
+    public SeatAlignment Seats { get; private set; } = new();
+    // The graphics before the last preset, until another graphics setting is edited.
+    public GraphicsOptions? GraphicsUndo { get; private set; }
+
     // Settings are records of plain values, so this compares every one of them.
-    public bool Unsaved => Current != Saved;
+    public bool Unsaved => Current != Saved || SeatsUnsaved;
+    public bool SeatsUnsaved => !Seats.Same(SavedSeats);
 
     public ContentItem? Car => Cars.FirstOrDefault(c => c.Id == Current.Car);
     public ContentItem? Track => Routes.FirstOrDefault(t => t.Id == Current.Track);
@@ -29,17 +36,35 @@ internal sealed class LauncherDraft
     }
 
     // The settings file as it is now; drops unsaved edits.
-    public void Load(Choices saved) { Saved = saved; Current = Fit(saved); Changed?.Invoke(); }
+    public void Load(Choices saved) { Saved = saved; Current = Fit(saved); GraphicsUndo = null; Changed?.Invoke(); }
+    public void LoadSeats(SeatAlignment saved) { SavedSeats = saved; Seats = saved.Copy(); Changed?.Invoke(); }
 
     // The settings file now holds the edits.
     public void MarkSaved(Choices saved) { Saved = saved; Changed?.Invoke(); }
+    public void MarkSeatsSaved() { SavedSeats = Seats.Copy(); Changed?.Invoke(); }
 
     public void Edit(Func<Choices, Choices> change)
     {
         var next = Fit(change(Current));
         if (next == Current) return;
+        // An old whole-selection snapshot must never discard later manual edits.
+        if (next.Graphics != Current.Graphics) GraphicsUndo = null;
         Current = next; Changed?.Invoke();
     }
+
+    public void EditSeats(Action<SeatAlignment> change) { change(Seats); Changed?.Invoke(); }
+
+    // A preset changes many settings at once, so it can be undone. True when it changed anything.
+    public bool ApplyPreset(Func<GraphicsOptions, GraphicsOptions> preset)
+    {
+        var previous = Current.Graphics; var undo = GraphicsUndo;
+        Edit(c => c with { Graphics = preset(previous) });
+        var changed = Current.Graphics != previous;
+        GraphicsUndo = changed ? previous : undo;
+        Changed?.Invoke();
+        return changed;
+    }
+    public void UndoPreset() { if (GraphicsUndo is { } previous) Edit(c => c with { Graphics = previous }); }
 
     public void SelectEvent(string id) =>
         Edit(c => LauncherModel.Keep(LauncherModel.TracksIn(Routes, id), c.Track) is { } track ? c with { Track = track.Id } : c);

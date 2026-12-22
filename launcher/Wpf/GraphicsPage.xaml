@@ -1,0 +1,59 @@
+<g:SettingsPage x:Class="GRID2VR.Wpf.GraphicsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf">
+  <StackPanel>
+    <g:PageHead Title="Graphics" Topic="VR rendering"/>
+    <g:Columns MinColumn="220">
+      <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Quality preset" Margin="0,0,0,6"/><ComboBox x:Name="GraphicsPreset" AutomationProperties.Name="Quality preset" SelectionChanged="PresetChosen"/></StackPanel>
+      <StackPanel><StackPanel Orientation="Horizontal" Margin="0,0,0,6"><TextBlock Style="{DynamicResource Label}" Text="From your last VR session or PC"/><g:NewMark For="RecommendGraphics"/></StackPanel><Button x:Name="RecommendGraphics" Content="Recommend for this PC" Click="RecommendClick"/></StackPanel>
+    </g:Columns>
+    <TextBox x:Name="GraphicsPresetHint" Style="{DynamicResource Message}" Foreground="{DynamicResource Muted}" Margin="0,10,0,0" AutomationProperties.Name="Graphics preset explanation"/>
+    <WrapPanel Margin="0,6,0,0"><Button x:Name="PotatoPreset" Style="{DynamicResource Link}" Content="Use Potato / Low-End" Margin="0,0,24,0" Click="PotatoClick"/><Button x:Name="UndoGraphicsPreset" Style="{DynamicResource Link}" Content="Undo preset" Click="UndoClick"/></WrapPanel>
+
+    <g:Segments x:Name="GraphicsTabs" Tabs="True" AutomationProperties.Name="Graphics settings" Margin="0,18,0,0"/>
+
+    <StackPanel x:Name="HeadsetPart" Margin="0,22,0,0">
+      <g:SliderField x:Name="VrRenderScale" Label="VR render scale" Minimum="50" Maximum="300" Jump="5" Suffix="%"/>
+      <TextBlock x:Name="VrSize" Style="{DynamicResource Hint}" Margin="0,4,0,0"/>
+      <TextBlock x:Name="VrSizeProblem" Style="{DynamicResource Hint}" Foreground="{DynamicResource Accent}"/>
+      <TextBlock x:Name="MeasuredScene" Style="{DynamicResource Hint}"/>
+      <Button x:Name="PageRefreshHeadset" Style="{DynamicResource Link}" Content="Refresh headset" HorizontalAlignment="Left" Click="ReadHeadsetClick"/>
+
+      <StackPanel x:Name="HeadsetMore">
+        <g:Beside Margin="0,24,0,0">
+          <StackPanel>
+            <g:SliderField x:Name="VrFieldOfView" Label="Field of view (experimental)" Minimum="10" Maximum="100" Jump="5" Suffix="%" Suggested="50"/>
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,6"><TextBlock Style="{DynamicResource Label}" Text="Trim"/><g:NewMark For="VrFieldOfViewCrop"/></StackPanel>
+            <g:Segments x:Name="VrFieldOfViewCrop" AutomationProperties.Name="Trim the field of view at"/>
+          </StackPanel>
+          <g:Lenses x:Name="Lenses"/>
+        </g:Beside>
+
+        <TextBlock Style="{DynamicResource Section}" Text="Anti-aliasing in VR" Margin="0,26,0,10"/>
+        <g:Segments x:Name="VrMSAA" AutomationProperties.Name="Anti-aliasing in VR"/>
+
+        <TextBlock Style="{DynamicResource Section}" Text="Picture" Margin="0,26,0,12"/>
+        <g:Option x:Name="HideImpactGlitch" Content="Hide impact glitch effect" Note="Hard impacts otherwise flash a flat picture over the scene."/>
+        <g:Option x:Name="HideLensDust" Content="Hide lens dust" Note="Dust spots near the sun stay fixed in your view."/>
+        <g:Option x:Name="RearMirrors" Content="Rear-view mirrors (experimental)" Costly="True" Note="Costs about 3 ms of CPU per frame, roughly 10–15 FPS. Needs Faster stereo, under System."/>
+        <g:Option x:Name="VrMirrorBorderless" Content="Maximize the mirror window on the monitor" Note="VR resolution is unchanged."/>
+      </StackPanel>
+    </StackPanel>
+
+    <StackPanel x:Name="DetailPart" Margin="0,22,0,0">
+      <g:Columns x:Name="Quality" MinColumn="160" RowGap="14"/>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,18,0,0" Text="Shared by desktop and VR, and applied on every launch. Changes made inside GRID 2 last for that session only."/>
+    </StackPanel>
+
+    <StackPanel x:Name="DesktopPart" Margin="0,22,0,0">
+      <g:SliderField x:Name="DesktopRenderScale" Label="Render resolution" Minimum="50" Maximum="300" Jump="5" Suffix="%"/>
+      <TextBlock x:Name="DesktopSize" Style="{DynamicResource Hint}" Margin="0,4,0,24"/>
+      <g:Option x:Name="DesktopBorderless" Content="Borderless fullscreen" Note="Off keeps a bordered window at the requested resolution."/>
+      <g:Option x:Name="DesktopVSync" Content="VSync" Note="Launch VR always turns it off."/>
+      <TextBlock Style="{DynamicResource Section}" Text="Anti-aliasing on desktop" Margin="0,12,0,10"/>
+      <g:Segments x:Name="DesktopMSAA" AutomationProperties.Name="Anti-aliasing on desktop"/>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,18,0,0" Text="Used by Launch only. VR has its own settings."/>
+    </StackPanel>
+
+    <StackPanel x:Name="DefaultsPart" Margin="0,26,0,0"><Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,16"/><Button x:Name="GraphicsDefaults" Content="Restore graphics defaults" HorizontalAlignment="Left" Click="DefaultsClick"/></StackPanel>
+    <TextBlock x:Name="SimpleNote" Style="{DynamicResource Hint}" Margin="0,24,0,0" Text="Field of view, anti-aliasing, detail and desktop settings are in Advanced view. Hidden choices are kept."/>
+  </StackPanel>
+</g:SettingsPage>

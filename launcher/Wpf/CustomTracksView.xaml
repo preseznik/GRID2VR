@@ -18,7 +18,7 @@
           <StackPanel x:Name="CustomTrackConditionsRow"><TextBlock Style="{DynamicResource Label}" Text="Conditions" Margin="0,0,0,6"/><ComboBox x:Name="CustomTrackConditions" AutomationProperties.Name="Custom track conditions" SelectionChanged="ConditionsChanged"/></StackPanel>
         </g:Columns>
         <TextBlock x:Name="CustomTrackHint" Style="{DynamicResource Hint}" Margin="0,0,0,12"/>
-        <CheckBox x:Name="CustomTrackHighQuality" Content="Build with high quality assets" Margin="0,0,0,12" Click="QualityClick"/>
+        <CheckBox x:Name="CustomTrackHighQuality" Content="Build with high quality assets" Margin="0,0,0,12" Checked="QualityChanged" Unchecked="QualityChanged"/>
         <StackPanel x:Name="CustomTrackProgressPart" Margin="0,0,0,12">
           <ProgressBar x:Name="CustomTrackProgress" AutomationProperties.Name="Custom track installation"/>
           <TextBlock x:Name="CustomTrackProgressText" Style="{DynamicResource Hint}" Margin="0,6,0,0"/>

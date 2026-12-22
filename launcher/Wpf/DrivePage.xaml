@@ -1,12 +1,12 @@
 <UserControl x:Class="GRID2VR.Wpf.DrivePage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf" Focusable="False">
   <StackPanel>
-    <DockPanel LastChildFill="False" Margin="0,0,0,16"><TextBlock Style="{DynamicResource Title}" Text="Drive"/><g:NewMark For="LaunchMode" Margin="10,8,0,0"/></DockPanel>
-    <UniformGrid x:Name="LaunchMode" Rows="1" AutomationProperties.Name="Launch mode" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+    <g:PageHead Title="Drive" Topic="Getting started" New="LaunchMode"/>
+    <g:Segments x:Name="LaunchMode" AutomationProperties.Name="Launch mode"/>
     <TextBlock x:Name="ModeHint" Style="{DynamicResource Hint}" Margin="0,8,0,0"/>
 
     <StackPanel x:Name="EventPart" Margin="0,24,0,0">
       <DockPanel Margin="0,0,0,10">
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><CheckBox x:Name="CustomTracks" Content="Custom tracks (experimental)" Click="CustomTracksClick"/><g:NewMark For="CustomTracks"/></StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><CheckBox x:Name="CustomTracks" Content="Custom tracks (experimental)" Checked="CustomTracksChanged" Unchecked="CustomTracksChanged"/><g:NewMark For="CustomTracks"/></StackPanel>
         <TextBlock Style="{DynamicResource Section}" Text="Track"/>
       </DockPanel>
       <g:Columns x:Name="StockTracks" MinColumn="165">
@@ -17,7 +17,7 @@
       <g:CustomTracksView x:Name="Custom"/>
 
       <DockPanel Margin="0,26,0,10"><TextBlock x:Name="CarCount" DockPanel.Dock="Right" Style="{DynamicResource Label}" VerticalAlignment="Bottom"/><TextBlock Style="{DynamicResource Section}" Text="Car"/></DockPanel>
-      <TextBox x:Name="CarSearch" Tag="Name, manufacturer or code" AutomationProperties.Name="Find car" Margin="0,0,0,-1" TextChanged="SearchChanged" PreviewKeyDown="SearchKey"/>
+      <g:Input x:Name="CarSearch" Icon="&#xE721;" Hint="Name, manufacturer or code" AutomationProperties.Name="Find car" Margin="0,0,0,-1" TextChanged="SearchChanged" PreviewKeyDown="SearchKey"/>
       <ListBox x:Name="PracticeCar" AutomationProperties.Name="Car" Height="236" SelectionChanged="CarChanged">
         <ListBox.ItemTemplate><DataTemplate>
           <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding ClassName}" Style="{DynamicResource Label}" FontWeight="Normal" VerticalAlignment="Center" Margin="12,0,0,0"/><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DockPanel>

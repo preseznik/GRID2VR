@@ -149,7 +149,7 @@ internal static class ResponsiveLayoutTests
             }
             finally { footer.Dock = DockStyle.Fill; footerParent.Controls.Add(footer); footerParent.Controls.SetChildIndex(footer, footerIndex); }
             Require(!form.Visible, "The layout fixture must never show a window.");
-            using var profileDialog = new CreateProfileForm(profileStore);
+            using var profileDialog = new CreateProfileForm(new(profileStore));
             LauncherAppearance.Apply(profileDialog);
             var profileBody = profileDialog.Controls[0];
             profileBody.Font = profileDialog.Font; profileDialog.Controls.Remove(profileBody);

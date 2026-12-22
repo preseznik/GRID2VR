@@ -29,6 +29,12 @@ internal sealed class SeatAlignment
             offset.Validate();
         }
     }
+    public SeatAlignment Copy() => new() { Version = Version, ApplyToDesktop = ApplyToDesktop, DesktopFov = DesktopFov, InGameSeat = InGameSeat, Cars = new(Cars, StringComparer.Ordinal) };
+    public bool Same(SeatAlignment other) => ApplyToDesktop == other.ApplyToDesktop && DesktopFov == other.DesktopFov && InGameSeat == other.InGameSeat &&
+        Cars.Count == other.Cars.Count && Cars.All(c => other.Cars.TryGetValue(c.Key, out var offset) && offset == c.Value);
+    // The car's original position is stored as no entry at all.
+    public SeatOffset For(string? car) => car is not null && Cars.TryGetValue(car, out var offset) ? offset : new();
+    public void Set(string car, SeatOffset value) { if (value == new SeatOffset()) Cars.Remove(car); else Cars[car] = value; }
     public static SeatAlignment Load(string root)
     {
         var path = Path.Combine(AppPaths.Data(root), "seat-positions.json");
@@ -97,13 +103,12 @@ internal sealed class SeatAlignmentPanel : UserControl
         settings.ApplyToDesktop = desktop.Checked; settings.DesktopFov = fov.Value;
         settings.InGameSeat = inGame.Checked;
         if (selected is null) return;
-        var value = new SeatOffset(height.Value, forward.Value, right.Value);
-        if (value == new SeatOffset()) settings.Cars.Remove(selected); else settings.Cars[selected] = value;
+        settings.Set(selected, new(height.Value, forward.Value, right.Value));
     }
     private void ShowOffset()
     {
         loading = true;
-        try { var value = selected is not null && settings.Cars.TryGetValue(selected, out var saved) ? saved : new(); height.Value = value.Height; forward.Value = value.Forward; right.Value = value.Right; }
+        try { var value = settings.For(selected); height.Value = value.Height; forward.Value = value.Forward; right.Value = value.Right; }
         finally { loading = false; }
     }
     public void Save(string root) { Store(); settings.Save(root); }

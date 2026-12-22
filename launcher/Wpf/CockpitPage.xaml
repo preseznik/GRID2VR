@@ -1,0 +1,31 @@
+<g:SettingsPage x:Class="GRID2VR.Wpf.CockpitPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf">
+  <StackPanel>
+    <g:PageHead Title="Cockpit" Topic="VR cockpit"/>
+    <TextBlock Style="{DynamicResource Section}" Text="Cockpit view" Margin="0,8,0,12"/>
+    <g:Option x:Name="VrCockpit" Content="Cockpit view in VR" Note="DLC cars without calibration keep their original cameras."/>
+    <g:Option x:Name="CockpitExposureLimit" Content="Limit cockpit exposure" Note="Keeps the dark interior from over-brightening the track outside."/>
+    <g:Columns MinColumn="250" RowGap="14">
+      <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Driver" Margin="0,0,0,6"/><g:Segments x:Name="CockpitDriver" AutomationProperties.Name="Driver visibility"/></StackPanel>
+      <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Cockpit textures" Margin="0,0,0,6"/><g:Segments x:Name="CockpitTextures" AutomationProperties.Name="Cockpit textures"/>
+        <TextBlock Style="{DynamicResource Hint}" Margin="0,6,0,0" Text="New textures download once, 123 MB. Used on desktop and in VR."/></StackPanel>
+    </g:Columns>
+
+    <TextBlock Style="{DynamicResource Section}" Text="Seat position" Margin="0,30,0,12"/>
+    <DockPanel><Button x:Name="ResetSeat" DockPanel.Dock="Right" Style="{DynamicResource Link}" Content="Reset this car" Margin="16,0,0,0" Click="ResetClick"/><ComboBox x:Name="SeatCar" AutomationProperties.Name="Car to align" SelectionChanged="SeatCarChanged"/></DockPanel>
+    <g:Columns MinColumn="160" Gap="24" RowGap="8" Margin="0,16,0,0">
+      <g:SliderField x:Name="SeatHeight" Label="Up / down" Small="True" Minimum="-50" Maximum="50" Suffix=" cm" Signed="True"/>
+      <g:SliderField x:Name="SeatForward" Label="Forward / back" Small="True" Minimum="-50" Maximum="50" Suffix=" cm" Signed="True"/>
+      <g:SliderField x:Name="SeatRight" Label="Right / left" Small="True" Minimum="-50" Maximum="50" Suffix=" cm" Signed="True"/>
+    </g:Columns>
+    <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,16" Text="Saved for each car. Positive values move up, forward and right."/>
+    <g:Option x:Name="InGameSeatAdjustment" Content="In-game seat adjustment (Tab)" Note="Tab opens the seat panel in the cockpit."/>
+    <g:Option x:Name="DesktopSeatPosition" Content="Use seat positions in Desktop"/>
+    <g:SliderField x:Name="DesktopCockpitFov" Label="Desktop cockpit field of view" NewName="Desktop cockpit FOV" Small="True" Minimum="-30" Maximum="30" Suffix="°" Signed="True" Margin="0,4,0,0"/>
+    <TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="Every car on desktop. 0° keeps the car's own field of view."/>
+
+    <DockPanel Margin="0,30,0,12" LastChildFill="False"><g:HelpLink DockPanel.Dock="Right" Topic="VR HUD" AutomationProperties.Name="Instructions for the HUD in VR"/><TextBlock Style="{DynamicResource Section}" Text="HUD in VR"/></DockPanel>
+    <g:SliderField x:Name="HudDistance" Label="Distance" Small="True" Minimum="1" Maximum="20" Step="0.5" Jump="1" Suffix=" m"/>
+    <TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,14" Text="Changes stereo depth. Text keeps the same apparent size."/>
+    <g:Option x:Name="HudFollowView" Content="HUD follows your view" Note="Off keeps it in front of the seat. Recenter to move it."/>
+  </StackPanel>
+</g:SettingsPage>

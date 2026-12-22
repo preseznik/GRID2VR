@@ -1,0 +1,455 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using GRID2VR.Wpf;
+using static GRID2VR.ModernLauncherTests;
+using W = System.Windows;
+using C = System.Windows.Controls;
+
+namespace GRID2VR;
+
+// The Graphics, Cockpit, Career and System pages: every control changes exactly what the same
+// control changes in Classic, and what is saved, launched and offered is the same.
+internal static class ModernSettingsTests
+{
+    private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
+    private static void Check(bool value, [CallerArgumentExpression(nameof(value))] string? expression = null)
+    { if (!value) throw new Exception("Modern settings regression failed: " + expression); }
+
+    private static readonly string[] settingsPages = ["Graphics", "Cockpit", "Career", "System"];
+    // The same control under another name in Classic.
+    private static readonly Dictionary<string, string> classicNames = new(StringComparer.Ordinal)
+    {
+        ["SeatHeight"] = "Seat height (cm)", ["SeatForward"] = "Seat forward (cm)", ["SeatRight"] = "Seat right (cm)", ["DesktopCockpitFov"] = "Desktop cockpit FOV", ["PageRuntime"] = "Runtime",
+    };
+
+    // Classic with the same settings. Its window is never shown.
+    private sealed class Classic : IDisposable
+    {
+        public MainForm Form { get; }
+        public Classic(SessionClient client, ProfileStore store, Choices choices)
+        {
+            Form = new(client, store, approveAdvancedView: () => true);
+            var first = CustomTracks.Supported[0];
+            Form.ShowCustomTrackPreview(new(first, null, null), Cars, Tracks, choices.Track, false);
+            Load(client, choices);
+        }
+        public void Load(SessionClient client, Choices choices)
+        {
+            Call("ApplyChoices", choices);
+            ((SeatAlignmentPanel)Field("seatAlignment")!).LoadCars(Cars, choices.Car, SeatAlignment.Load(client.Root)); Call("EnableActions");
+        }
+        public object? Call(string name, params object?[] args) => typeof(MainForm).GetMethod(name, Flags)!.Invoke(Form, args);
+        public object? Field(string name) => typeof(MainForm).GetField(name, Flags)!.GetValue(Form);
+        public void Set(string name, object? value) => typeof(MainForm).GetField(name, Flags)!.SetValue(Form, value);
+        public Choices Current => (Choices)Call("Current")!;
+        public SeatAlignment Seats => (SeatAlignment)typeof(SeatAlignmentPanel).GetField("settings", Flags)!.GetValue(Field("seatAlignment"))!;
+        public T Find<T>(string name) where T : Control => (T)Form.Controls.Find(classicNames.GetValueOrDefault(name, name), true).First(c => c is T);
+        public void Press(string name) => typeof(Button).GetMethod("OnClick", Flags)!.Invoke(Find<Button>(name), [EventArgs.Empty]);
+        public void Choose(string name, object value)
+        {
+            var control = Find<Control>(name);
+            switch (control)
+            {
+                case CheckBox box: box.Checked = (bool)value; break;
+                case ComboBox box: box.SelectedItem = box.Items.Cast<object>().Single(i => (i as ContentItem)?.Id == (string)value || Equals(i, value)); break;
+                default: var number = control.GetType().GetProperty("Value")!; number.SetValue(control, Convert.ChangeType(value, number.PropertyType)); break;
+            }
+        }
+        public void Dispose() => Form.Dispose();
+    }
+
+    internal static void Run(string root, SessionClient main, W.Application app)
+    {
+        rootFolder = root;
+        var client = new SessionClient(Path.Combine(main.Root, "settings-pages")); Directory.CreateDirectory(client.Root);
+        var saves = Path.Combine(client.Root, "game-saves"); Directory.CreateDirectory(saves); File.WriteAllBytes(Path.Combine(saves, "savegame@profile0#1234567890"), new byte[4096]);
+        var store = new ProfileStore(client.Root, () => { }, () => saves);
+        var offers = new Queue<AppRelease?>();
+        var shell = new Shell(client, (_, _) => Task.FromResult(offers.Count > 0 ? offers.Dequeue() : null), store);
+        shell.Present = view => throw new Exception("Unexpected question: " + view.Title);
+        var host = new W.Window { Content = shell };
+        W.Media.VisualTreeHelper.SetRootDpi(shell, new(Scale, Scale));
+        var saved = new Choices("s15", "circuits/brands_hatch/route_2", Laps: 3) { LaunchMode = "Race", Opponents = 5, OpponentCars = "class", CustomTrack = CustomTracks.Supported[0].Id, CustomConditions = "day" };
+        try
+        {
+            client.Save(saved); shell.SetContent(Cars, Tracks, client.Load()); shell.SetAdvanced(true); shell.SetStatus(Json(Statuses[0].Status));
+            using (var classic = new Classic(client, store, saved))
+            {
+                SameSettings(shell, classic, saved);
+                Complete(shell, classic);
+                Presets(shell, classic, client, saved);
+                Saving(shell, classic, client);
+                Rules(shell);
+            }
+            Simple(shell);
+            Seats(shell, client);
+            Careers(shell, store);
+            Layers(shell, client);
+            Updating(shell, client, offers);
+            Dialogs(root, client);
+            shell.Draft.Load(saved); shell.Draft.LoadSeats(new()); shell.Act(() => { });
+            Pictures(root, shell, app);
+        }
+        finally { host.Content = null; host.Close(); shell.Close(); }
+    }
+
+    // Named controls of a page, without what their templates or parts are made of.
+    private static IEnumerable<W.FrameworkElement> Named(W.DependencyObject root)
+    {
+        foreach (var child in W.LogicalTreeHelper.GetChildren(root).OfType<W.FrameworkElement>())
+        {
+            if (child is C.Control or SliderField && child.Name.Length > 0) yield return child;
+            if (child is not (SliderField or Segments { Tabs: false } or C.ItemsControl)) foreach (var inner in Named(child)) yield return inner;
+        }
+    }
+    private static void Set(C.CheckBox box, bool value) { if (box.IsChecked != value) Toggle(box); }
+    private static void Pick(Segments box, string id) => ((C.Panel)box.Content).Children.Cast<C.RadioButton>().Single(b => (string)b.Tag == id).IsChecked = true;
+    private static readonly string[] separate = ["GraphicsPreset", "SeatCar", "StartFrom", "ProfileName", "PageRuntime", "CockpitTextures", "UpdatesAtStartup", "UpdatesExperimental"];
+
+    // Operates every control on every page, and the same control in Classic.
+    private static void SameSettings(Shell shell, Classic classic, Choices saved)
+    {
+        var compared = 0;
+        var operated = new HashSet<string>();
+        void Same(string control, object value)
+        {
+            operated.Add(control);
+            if (classic.Current != shell.Draft.Current) throw new Exception($"Modern launcher: {control} = {value} changes other settings than Classic.\n{shell.Draft.Current}\n{classic.Current}");
+            if (!classic.Seats.Same(shell.Draft.Seats)) throw new Exception($"Modern launcher: {control} = {value} changes other seat positions than Classic.");
+            compared++;
+        }
+        Same("Loading", "saved settings");
+        foreach (var (page, tab) in places)
+        {
+            Go(shell, page, tab); Lay(shell, 1200, 900);
+            foreach (var control in Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content).Where(c => c.IsVisibleIn(shell) && c.IsEnabled && !separate.Contains(c.Name)).ToArray())
+                switch (control)
+                {
+                    case Option box:
+                        bool[] parent = box.Name is "VrCockpit" or "PerformanceDisplay" ? [true] : []; // The next options need these on.
+                        foreach (var value in (bool[])[box.IsChecked != true, box.IsChecked == true, box.IsChecked != true, .. parent]) { Set(box, value); classic.Choose(box.Name, value); Same(box.Name, value); }
+                        break;
+                    case Segments { Tabs: false } box:
+                        foreach (var id in ((C.Panel)box.Content).Children.Cast<C.RadioButton>().Select(b => (string)b.Tag).ToArray()) { Pick(box, id); classic.Choose(box.Name, id); Same(box.Name, id); }
+                        break;
+                    case SliderField box:
+                        foreach (var value in new[] { box.Minimum, box.Maximum, box.Minimum + box.Step, box.Minimum + box.Step * 9 }) { box.Slider.Value = value; classic.Choose(box.Name, value); Same(box.Name, value); }
+                        break;
+                    case C.ComboBox box:
+                        foreach (var item in box.Items.Cast<ContentItem>().Append((ContentItem)box.Items[^1]).ToArray()) { box.SelectedItem = item; classic.Choose(box.Name, item.Id); Same(box.Name, item.Id); }
+                        break;
+                }
+        }
+        if (compared < 150 || operated.Count < 50) throw new Exception($"Modern launcher: only {compared} changes compared, of {string.Join(", ", operated)}.");
+        // Another car keeps its own seat, and Reset touches only the car on show.
+        shell.Open("Cockpit"); var seat = shell.Draft.Seats; var first = Part<C.ComboBox>(shell, "SeatCar"); Check(((ContentItem)first.SelectedItem).Id == saved.Car);
+        first.SelectedItem = Cars.Single(c => c.Id == "zon"); Check(Part<SliderField>(shell, "SeatHeight").Slider.Value == 0);
+        classic.Choose("SeatCar", "zon"); Part<SliderField>(shell, "SeatHeight").Slider.Value = 12; classic.Choose("SeatHeight", 12); Same("SeatHeight", "second car");
+        Check(seat.Cars.Count == 2); Click(Part<C.Button>(shell, "ResetSeat")); classic.Press("ResetSeat"); Same("ResetSeat", ""); Check(seat.Cars.Count == 1 && !Part<C.Button>(shell, "ResetSeat").IsEnabled);
+        // A runtime is chosen here and beside every page. A running session keeps the headset query away.
+        Go(shell, "System", "SystemVr"); shell.SetStatus(Json(Statuses.Single(s => s.Name == "recovery").Status));
+        classic.Set("pending", true);
+        foreach (var runtime in LauncherModel.Runtimes) { Pick(Part<Segments>(shell, "PageRuntime"), runtime); classic.Choose("Runtime", runtime); Same("Runtime", runtime); Check(((ContentItem)Part<C.ComboBox>(shell, "Runtime").SelectedItem).Id == runtime); }
+        classic.Set("pending", false); shell.SetStatus(Json(Statuses[0].Status));
+        // New textures: kept once they are ready, otherwise back to the original ones with the reason.
+        shell.Open("Cockpit"); var textures = Part<Segments>(shell, "CockpitTextures"); var present = shell.Present; string? result = null; var problems = new List<string>();
+        shell.Present = view => { if (view is CockpitTextureView download) download.Problem = result; else problems.Add(string.Join(" ", All(Drawn(view)).OfType<C.TextBlock>().Select(b => b.Text))); };
+        Pick(textures, "Replace"); classic.Choose("CockpitTextures", "Replace"); Same("CockpitTextures", "New"); Check(shell.NoticeText == "New cockpit textures are ready. Save settings or launch to use them.");
+        Pick(textures, "Off"); classic.Choose("CockpitTextures", "Off"); Same("CockpitTextures", "Original"); Check(shell.NoticeText.StartsWith("Original cockpit textures selected.", StringComparison.Ordinal));
+        foreach (var failure in new[] { "", "The download was damaged." })
+        {
+            result = failure; Pick(textures, "Replace"); Same("CockpitTextures", "failed");
+            Check(shell.NoticeText.StartsWith("Cockpit texture setup did not finish.", StringComparison.Ordinal) && problems.Count == (failure.Length > 0 ? 1 : 0) && problems.All(p => p.Contains(failure)));
+        }
+        result = null; Pick(textures, "Replace"); classic.Choose("CockpitTextures", "Replace"); Same("CockpitTextures", "New"); shell.Present = present;
+    }
+
+    // Every setting Classic shows is on a page here, or is left out for a reason.
+    private static void Complete(Shell shell, Classic classic)
+    {
+        static IEnumerable<string> Names(W.DependencyObject at) => W.LogicalTreeHelper.GetChildren(at).OfType<W.FrameworkElement>().SelectMany(c => Names(c).Append(c.Name));
+        var here = new HashSet<string>();
+        foreach (var (page, tab) in places.Append(("Drive", ""))) { Go(shell, page, tab); here.UnionWith(Names(shell)); }
+        foreach (var (name, old) in classicNames) if (here.Contains(name)) here.Add(old);
+        Dictionary<string, string> elsewhere = new(StringComparer.Ordinal)
+        {
+            ["SimpleView"] = "LauncherView", ["AdvancedView"] = "LauncherView", ["ManageVrCompatibility"] = "RememberedLayerBypasses",
+        };
+        Check(elsewhere.Values.All(here.Contains));
+        // The Controls page, which still opens in Classic.
+        string[] later = ["ChaseFreeLook", "ChaseKeepAngle", "ChaseMouse_left", "ChaseMouse_right", "ChaseMouse_always", "ChaseMaxZoomOut", "ChaseMouseSensitivity", "ChaseStickSensitivity", "ChaseHorizontalOnly", "ChaseInvertVertical", "ChaseInstructions",
+            "RecenterKey", "RecenterDevice", "ClearRecenterDevice", "KeepHorizonLevel", "DrivingControls", "ForceFeedbackOverride", "ForceFeedbackWeight", "ForceFeedbackStrength", "ForceFeedbackEffects", "ControllerRumble", "RumbleEngine", "RumbleBraking"];
+        static IEnumerable<Control> Inside(Control at) => at.Controls.Cast<Control>().SelectMany(c => c is ValueSlider or RenderScaleSlider or NumericUpDown ? [c] : Inside(c).Prepend(c));
+        var missing = Inside(classic.Form).Where(c => c is CheckBox or ComboBox or ButtonBase or ListControl or TextBoxBase or ValueSlider or RenderScaleSlider or NumericUpDown or LinkLabel && c.Name.Length > 0)
+            .Select(c => c.Name).Distinct().Except(later).Where(n => n.Length > 0 && !here.Contains(n) && !elsewhere.ContainsKey(n) && !n.StartsWith("Section", StringComparison.Ordinal)).ToArray(); // Pages have tabs instead of sections that collapse.
+        if (missing.Length > 0) throw new Exception("Modern launcher: Classic has more: " + string.Join(", ", missing));
+    }
+
+    // Presets, the recommendation, undo and both defaults act and explain themselves as in Classic.
+    private static void Presets(Shell shell, Classic classic, SessionClient client, Choices saved)
+    {
+        void Same(string step)
+        {
+            if (classic.Current != shell.Draft.Current) throw new Exception($"Modern launcher: {step} differs from Classic.\n{shell.Draft.Current}\n{classic.Current}");
+            string hint = classic.Find<Control>("GraphicsPresetHint").Text, notice = ((Control)classic.Field("notice")!).Text; var undo = classic.Find<Button>("UndoGraphicsPreset").Enabled;
+            if (Part<C.TextBox>(shell, "GraphicsPresetHint").Text != hint || shell.NoticeText != notice || Part<C.Button>(shell, "UndoGraphicsPreset").IsEnabled != undo || ((ContentItem)Part<C.ComboBox>(shell, "GraphicsPreset").SelectedItem).Id != ((ContentItem)classic.Find<ComboBox>("GraphicsPreset").SelectedItem!).Id)
+                throw new Exception($"Modern launcher: {step} is shown differently.\n'{Part<C.TextBox>(shell, "GraphicsPresetHint").Text}' / '{hint}'\n'{shell.NoticeText}' / '{notice}'\n{shell.Draft.GraphicsUndo is not null} / {undo}");
+        }
+        shell.Draft.Load(saved); classic.Load(client, saved); Go(shell, "Graphics", "GraphicsHeadset");
+        var presets = Part<C.ComboBox>(shell, "GraphicsPreset");
+        foreach (var preset in LauncherModel.QualityPresets.Select(p => p.Id).Where(p => p != "custom" && p != GraphicsCatalog.PresetId(saved.Graphics)))
+        {
+            presets.SelectedItem = LauncherModel.QualityPresets.Single(p => p.Id == preset); classic.Call("SelectGraphicsPreset", preset); Same(preset);
+            Click(Part<C.Button>(shell, "UndoGraphicsPreset")); if (classic.Find<Button>("UndoGraphicsPreset").Enabled) classic.Press("UndoGraphicsPreset"); else shell.Say(((Control)classic.Field("notice")!).Text); Same("undo " + preset);
+        }
+        Click(Part<C.Button>(shell, "PotatoPreset")); classic.Press("PotatoPreset"); Same("Potato"); Check(shell.Draft.GraphicsUndo == saved.Graphics);
+        presets.SelectedItem = LauncherModel.QualityPresets.Single(p => p.Id == GraphicsCatalog.PresetId(saved.Graphics)); classic.Call("SelectGraphicsPreset", GraphicsCatalog.PresetId(saved.Graphics)); Same("the first preset again");
+        // A setting edited by hand is never discarded by an older undo.
+        Pick(Part<Segments>(shell, "VrMSAA"), "4xmsaa"); classic.Choose("VrMSAA", "4xmsaa"); shell.Say(((Control)classic.Field("notice")!).Text); Same("edit"); Check(shell.Draft.GraphicsUndo is null);
+        var before = shell.Draft.Current; presets.SelectedItem = LauncherModel.QualityPresets.Single(p => p.Id == "custom"); Check(shell.Draft.Current == before); // Custom cannot be chosen.
+        // Recommendations: from the measured session, from the graphics card, and one that changes nothing.
+        shell.Open("Graphics"); var page = (GraphicsPage)Part<C.ContentControl>(shell, "Page").Content; GpuInfo? gpu = new("Test GPU", 0x10DE, 1, 8192); page.DetectGpu = () => gpu; classic.Set("gpuDetected", true); classic.Set("detectedGpu", gpu);
+        var headset = new HeadsetResolution("VDXR", "Test", 2880, 2984); typeof(Shell).GetProperty("HeadsetResolution")!.SetValue(shell, headset); classic.Set("headsetResolution", headset);
+        object Used(GraphicsOptions g) => new { vrRenderScale = g.VrRenderScale, vrMsaa = g.VrMsaa, vrFieldOfView = g.VrFieldOfView, vrFieldOfViewCrop = g.VrFieldOfViewCrop };
+        foreach (var measured in new[] { null, Measured })
+        {
+            var used = Used(shell.Draft.Current.Graphics); shell.SetStatus(Json(new { performance = measured, last = new { graphics = used } }));
+            classic.Call("UpdateMeasuredPerformance", Json(measured ?? new { }), Json(used), false);
+            for (var again = 0; again < 2; again++) { Click(Part<C.Button>(shell, "RecommendGraphics")); classic.Press("RecommendGraphics"); Same("recommendation"); }
+        }
+        Set(Part<Option>(shell, "RearMirrors"), true); classic.Choose("RearMirrors", true); Click(Part<C.Button>(shell, "GraphicsDefaults")); classic.Press("GraphicsDefaults"); Same("graphics defaults"); Check(shell.Draft.Current == saved);
+        shell.Edit(c => c with { SkipIntro = true, Laps = 9 }); Go(shell, "System", "SystemLauncher"); Click(Part<C.Button>(shell, "LauncherDefaults")); classic.Press("LauncherDefaults"); shell.Open("Graphics"); Same("launcher defaults");
+        Check(shell.Draft.Current == new Choices() with { CustomTrack = shell.Draft.Current.CustomTrack, CustomConditions = shell.Draft.Current.CustomConditions } && shell.Draft.Unsaved);
+        shell.SetStatus(Json(Statuses[0].Status));
+    }
+
+    // What this window saves is byte for byte what Classic saves, comes back the same, and reaches the launch.
+    private static void Saving(Shell shell, Classic classic, SessionClient client)
+    {
+        // Settings of the Controls page, which is still Classic's.
+        string[] later = ["RecenterKey", "RecenterModifiers", "RecenterDevice", "KeepHorizonLevel", "ChaseFreeLook", "ChaseKeepAngle", "ChaseMouseMode", "ChaseMaxZoomOut", "ChaseMouseSensitivity", "ChaseStickSensitivity", "ChaseInvertVertical", "ChaseHorizontalOnly",
+            "ForceFeedbackOverride", "ForceFeedbackStrength", "ForceFeedbackWeight", "ForceFeedbackEffects", "ControllerRumble", "RumbleEngine", "RumbleBraking"];
+        // Old values kept for a downgrade, settings of a track that is not installed here, HUD parts that only test scripts hide, and unavailable features.
+        string[] kept = ["RenderScale", "HeadsetScale", "UseVrResolutionPreset", "HudGauges", "HudLapTime", "HudPosition", "HudMap", "HudProgress", "CustomTracks", "CustomTrack", "CustomConditions", .. GraphicsCatalog.Categories.Where(c => !c.Available).Select(c => c.Field)];
+        var start = new Choices("s15", "circuits/brands_hatch/route_2", Laps: 3) { LaunchMode = "Race", CustomTrack = CustomTracks.Supported[0].Id, CustomConditions = "day" };
+        shell.Draft.Load(start); shell.Draft.LoadSeats(new()); classic.Load(client, start); var present = shell.Present;
+        shell.Present = view => ((CockpitTextureView)view).Problem = null;
+        // Drive has its own tests; its settings are changed directly.
+        shell.Edit(c => c with { Car = "zon", Track = "cities/chicago/route_0", Laps = 6, Opponents = 3, OpponentCars = "mixed", Runtime = "SteamVR", LaunchMode = "Race" });
+        if (LauncherModel.Conditions(shell.Draft.Current.Track) is { Length: > 1 } conditions) shell.Edit(c => c with { Conditions = conditions[^1].Id });
+        foreach (var (page, tab) in places)
+        {
+            Go(shell, page, tab); Lay(shell, 1200, 900);
+            foreach (var control in Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content).Where(c => c.IsVisibleIn(shell) && c.IsEnabled && (!separate.Contains(c.Name) || c.Name == "CockpitTextures")).ToArray())
+                switch (control)
+                {
+                    case Option { IsEnabled: true } box: Set(box, box.IsChecked != true); break;
+                    case Segments { Tabs: false } box: Pick(box, ((C.Panel)box.Content).Children.Cast<C.RadioButton>().Where(b => b.IsChecked != true).Select(b => (string)b.Tag).Last()); break;
+                    case SliderField box: box.Slider.Value += box.Slider.Value >= box.Maximum ? -box.Step * 7 : box.Step * 3; break;
+                    case C.ComboBox box: box.SelectedItem = box.Items.Cast<object>().First(i => i != box.SelectedItem); break;
+                }
+        }
+        // Turning the cockpit view off locks its details, so they are changed while it is on.
+        shell.Open("Cockpit"); Set(Part<Option>(shell, "VrCockpit"), true); Set(Part<Option>(shell, "CockpitExposureLimit"), false); Pick(Part<Segments>(shell, "CockpitDriver"), "HideDriver"); Set(Part<Option>(shell, "VrCockpit"), false);
+        Go(shell, "System", "SystemVr"); Set(Part<Option>(shell, "PerformanceDisplay"), true); Set(Part<Option>(shell, "PerformanceFollowView"), false);
+        var changed = shell.Draft.Current; var standard = new Choices();
+        IEnumerable<string> Same(object one, object two) => one.GetType().GetProperties().Where(p => p.CanWrite && Equals(p.GetValue(one), p.GetValue(two))).Select(p => p.Name);
+        var untouched = Same(changed, standard).Concat(Same(changed.Graphics, standard.Graphics)).Except(later).Except(kept).ToArray();
+        if (untouched.Length > 0) throw new Exception("Modern launcher: no control changes " + string.Join(", ", untouched));
+
+        classic.Call("ApplyChoices", changed); var seats = shell.Draft.Seats; Check(seats is { ApplyToDesktop: true, InGameSeat: false, DesktopFov: not 0 } && seats.Cars.Count == 1);
+        Click(Part<C.Button>(shell, "SaveSettings")); Check(!shell.Draft.Unsaved && shell.NoticeText.StartsWith("Settings saved.", StringComparison.Ordinal));
+        string[] files = ["launcher-settings.json", "seat-positions.json"]; string Where(string file) => Directory.GetFiles(client.Root, file, SearchOption.AllDirectories).Single();
+        var mine = files.Select(f => File.ReadAllBytes(Where(f))).ToArray();
+        var reopened = new SessionClient(client.Root); Check(reopened.Load() == changed && SeatAlignment.Load(client.Root).Same(seats));
+        ((SeatAlignmentPanel)classic.Field("seatAlignment")!).LoadCars(Cars, "zon", SeatAlignment.Load(client.Root)); client.Save(standard);
+        client.Save((Choices)classic.Call("Commit")!);
+        Check(files.Zip(mine).All(f => File.ReadAllBytes(Where(f.First)).SequenceEqual(f.Second)));
+        foreach (var vr in new[] { false, true })
+        {
+            string Line(Choices c) => string.Join("\n", client.LaunchCommand(c, vr, []).ArgumentList);
+            Check(Line(reopened.Load()) == Line(classic.Current) && Line(changed) != Line(standard));
+        }
+        // An unsaved seat alone also counts as a change, and saving again writes it.
+        shell.EditSeats(s => s.Set("bac", new(1, 2, 3))); Check(shell.Draft.Unsaved && shell.Now.CanSave && Part<C.Button>(shell, "SaveSettings").IsEnabled);
+        Click(Part<C.Button>(shell, "SaveSettings")); Check(!shell.Draft.Unsaved && SeatAlignment.Load(client.Root).For("bac") == new SeatOffset(1, 2, 3)); shell.Present = present;
+    }
+
+    // Every setting is editable exactly when LauncherState says so.
+    private static void Rules(Shell shell)
+    {
+        var choices = shell.Draft.Saved;
+        foreach (var (name, status) in Statuses) foreach (var on in new[] { false, true })
+        {
+            shell.Draft.Load(choices with { VrCockpit = on, PerformanceDisplay = on }); shell.SetStatus(Json(status));
+            foreach (var (page, tab) in places)
+            {
+                Go(shell, page, tab); Lay(shell, 1200, 900); var now = shell.Now;
+                foreach (var control in Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content).Where(c => c.IsVisibleIn(shell)))
+                {
+                    bool? expected = control.Name switch
+                    {
+                        "CockpitDriver" or "CockpitExposureLimit" => now.CanAdjustCockpit, "PerformanceFollowView" => now.CanPlacePerformance, "PageRuntime" => now.CanChangeSession, "PageRefreshHeadset" => now.CanRefreshHeadset,
+                        "UndoGraphicsPreset" => now.CanUndoGraphics, "IntelAOIT" or "IntelAVSM" => false, "ProfileName" or "StartFrom" => now.Idle, "ResetSeat" => now.Editable && shell.Draft.Seats.For((Part<C.ComboBox>(shell, "SeatCar").SelectedItem as ContentItem)?.Id) != new SeatOffset(),
+                        "GraphicsTabs" or "SystemTabs" or "LogHistory" or "GitHubReleases" or "RefreshProfiles" or "CareerProfiles" or "RememberedLayerBypasses" or "GraphicsPresetHint" or "SessionDetails" or "GameFolder" => true,
+                        "UseProfile" or "DeleteProfile" or "CreateProfile" or "InstallUpdate" or "CheckUpdates" or "UpdatesAtStartup" or "UpdatesExperimental" or "ReleaseNotes" or "ReturnStable" => null,
+                        _ => control is C.RadioButton || control.Name.Length == 0 ? null : now.Editable,
+                    };
+                    if (expected is { } value && control.IsEnabled != value) throw new Exception($"Modern launcher: {control.Name} enabled={control.IsEnabled} while {name}, on={on}.");
+                }
+            }
+        }
+        shell.Draft.Load(choices); shell.SetStatus(Json(Statuses[0].Status));
+    }
+
+    // Simple view keeps the preset and render scale, and says where the rest is.
+    private static void Simple(Shell shell)
+    {
+        var present = shell.Present; var answer = -1; var asked = 0; var remembered = new List<bool>(); shell.AdvancedChanged += remembered.Add;
+        shell.Present = view => { asked++; Check(view.Title == "Switch to Advanced mode"); if (answer >= 0) Click(Part<C.Button>(Drawn(view), "Answer" + answer)); };
+        shell.SetAdvanced(false); shell.Open("Graphics"); Lay(shell, 1200, 900);
+        bool shown(string name) => Part<W.FrameworkElement>(shell, name).IsVisibleIn(shell);
+        Check(shown("GraphicsPreset") && shown("RecommendGraphics") && shown("VrRenderScale") && !shown("GraphicsTabs") && !shown("VrFieldOfView") && !shown("Quality") && !shown("DesktopVSync") && !shown("GraphicsDefaults"));
+        foreach (var page in new[] { "Cockpit", "Career", "System" })
+        {
+            shell.Open(page); Check(Part<C.ContentControl>(shell, "Page").Content is NotePage); Click(Part<C.Button>(shell, "UseAdvanced")); Check(!shell.Advanced && Part<C.ContentControl>(shell, "Page").Content is NotePage);
+        }
+        answer = 0; Click(Part<C.Button>(shell, "UseAdvanced")); Check(shell.Advanced && Part<C.ContentControl>(shell, "Page").Content is SystemPage && asked == 4 && remembered.SequenceEqual([true]));
+        var view = Part<C.CheckBox>(shell, "LauncherView"); Toggle(view); Check(!shell.Advanced && Part<C.ContentControl>(shell, "Page").Content is NotePage && asked == 4); // The way back is not a question.
+        shell.SetAdvanced(true); shell.Present = present; shell.AdvancedChanged -= remembered.Add;
+    }
+
+    // The seat panel in the game writes the same file; the page follows it once the session has ended.
+    private static void Seats(Shell shell, SessionClient client)
+    {
+        var positions = SeatAlignment.Load(client.Root); positions.Set("s15", new(4, 5, 6)); positions.DesktopFov = -8; shell.Draft.Load(shell.Draft.Saved with { Car = "s15" });
+        shell.SetStatus(Json(Statuses.Single(s => s.Name == "vr").Status)); positions.Save(client.Root); Check(shell.Draft.Seats.For("s15") != new SeatOffset(4, 5, 6));
+        shell.SetStatus(Json(Statuses[0].Status)); shell.Open("Cockpit");
+        Check(!shell.Draft.SeatsUnsaved && Part<SliderField>(shell, "SeatHeight").Slider.Value == 4 && Part<SliderField>(shell, "SeatForward").Slider.Value == 5 && Part<SliderField>(shell, "SeatRight").Slider.Value == 6 && Part<SliderField>(shell, "DesktopCockpitFov").Slider.Value == -8);
+    }
+
+    // The same careers, words and actions as Classic's Profile page on the same store.
+    private static void Careers(Shell shell, ProfileStore store)
+    {
+        using var classic = new ProfilePanel(store); classic.SetIdle(true); var present = shell.Present; var answer = -1; var asked = new List<string>();
+        shell.Present = view => { asked.Add(view.Title); if (answer >= 0) Click(Part<C.Button>(Drawn(view), "Answer" + answer)); };
+        shell.Open("Career"); var list = Part<C.ListBox>(shell, "CareerProfiles"); var old = (ListBox)classic.Controls.Find("CareerProfiles", true).Single();
+        string Read(string name) => Part<C.TextBlock>(shell, name).Text;
+        void Same()
+        {
+            classic.Reload();
+            for (var i = 0; i < list.Items.Count; i++)
+            {
+                list.SelectedIndex = i; old.SelectedIndex = i; var row = (CareerRow)list.Items[i];
+                Check(old.Items.Count == list.Items.Count && old.Items[i].ToString() == row.ToString());
+                foreach (var button in new[] { "UseProfile", "DeleteProfile" }) if (((Button)classic.Controls.Find(button, true).Single()).Enabled != Part<C.Button>(shell, button).IsEnabled) throw new Exception($"Modern launcher: {button} differs from Classic for {row}.");
+                var labels = classic.Controls.Cast<Control>().SelectMany(c => c.Controls.Cast<Control>().Append(c)).Select(c => c.Text).ToArray();
+                Check(new[] { "CareerUsed", "CareerMessage", "CareerStatus", "CareerSaved", "CareerFiles" }.All(n => labels.Contains(Read(n))));
+            }
+        }
+        Same(); var name = Part<C.TextBox>(shell, "ProfileName"); var create = Part<C.Button>(shell, "CreateProfile"); var starts = Part<C.ComboBox>(shell, "StartFrom");
+        foreach (var bad in new[] { "", "two words", "a/b", "é" }) { name.Text = bad; Check(!create.IsEnabled); }
+        name.Text = "Driver1"; Check(create.IsEnabled && Read("StartAbout").StartsWith("Creates a separate career", StringComparison.Ordinal)); Click(create);
+        Check(store.List().Count == 2 && ((CareerRow)list.SelectedItem).Name == "Driver1" && Read("CareerUsed") == "Used for all launches: Driver1" && name.Text == "" && !create.IsEnabled && shell.NoticeText == "Career Driver1 created."); Same();
+        name.Text = "Driver1"; Click(create); Check(store.List().Count == 2 && shell.NoticeText.Length > 0 && name.Text == "Driver1"); // The name is taken: say so and keep it.
+        starts.SelectedItem = starts.Items.Cast<ContentItem>().Single(s => s.Id == "CopyCurrent"); name.Text = "Copy1"; Click(create); Check(store.List().Single(p => p.Info?.Name == "Copy1").Info!.FileCount == 1); Same();
+        void Choose(string career) => list.SelectedItem = list.Items.Cast<CareerRow>().Single(r => r.Name == career);
+        Choose("Current game career"); Click(Part<C.Button>(shell, "UseProfile")); Check(store.SelectedId() == ProfileStore.CurrentCareer); Same();
+        Choose("Copy1"); Click(Part<C.Button>(shell, "DeleteProfile")); Check(asked.SequenceEqual(["Delete career"]) && store.List().Count == 3); // Cancelled.
+        answer = 0; Choose("Copy1"); Click(Part<C.Button>(shell, "DeleteProfile")); Check(asked.Count == 2 && store.List().Count == 2); Same();
+        // A career made elsewhere appears after Refresh, and nothing can change during a session.
+        store.Create("Elsewhere"); Check(list.Items.Count == 2); Click(Part<C.Button>(shell, "RefreshProfiles")); Check(list.Items.Count == 3);
+        shell.SetStatus(Json(Statuses.Single(s => s.Name == "vr").Status)); name.Text = "Driver9"; foreach (CareerRow row in list.Items) { list.SelectedItem = row; Check(!Part<C.Button>(shell, "UseProfile").IsEnabled && !Part<C.Button>(shell, "DeleteProfile").IsEnabled && !create.IsEnabled); }
+        shell.SetStatus(Json(Statuses[0].Status)); name.Text = ""; shell.Present = present;
+    }
+
+    // Remembered layer bypasses are listed with what they cost, and re-enabled one by one.
+    private static void Layers(Shell shell, SessionClient client)
+    {
+        VrLayerBypass Layer(string name, string manifest) => new("XR_APILAYER_" + name, "C:\\layers\\" + manifest, new string('A', 64), "C:\\layers\\layer.dll", "DISABLE_XR_APILAYER_" + name + "_1");
+        VrLayerBypass[] layers = [Layer("reshade", "ReShade32_XR.json"), Layer("NOVENDOR_OBSMirror", "obs.json")];
+        Go(shell, "System", "SystemVr"); var list = Part<C.ItemsControl>(shell, "RememberedLayerBypasses"); Check(list.Items.Count == 0 && Part<C.TextBlock>(shell, "VrCompatibilitySummary").Text == LauncherPresentation.LayerBypasses(0));
+        VrApiLayers.Remember(client.Artifacts, layers); Check(VrApiLayers.Remembered(client.Artifacts).Count == 2); ((ILaunchWindow)shell).LayersRemembered(); Lay(shell, 1200, 1100);
+        Check(list.Items.Count == 2 && Part<C.TextBlock>(shell, "VrCompatibilitySummary").Text == LauncherPresentation.LayerBypasses(2));
+        C.Button[] Buttons() => [.. All(list).OfType<C.Button>()]; Check(Buttons().Length == 2 && Buttons().All(b => W.Automation.AutomationProperties.GetName(b).StartsWith("Re-enable ", StringComparison.Ordinal)));
+        Picture(shell, "system-layers"); Click(Buttons()[0]); Lay(shell, 1200, 1100); Check(Buttons().Length == 1 && VrApiLayers.Remembered(client.Artifacts).Count == 1); Click(Buttons()[0]); Check(VrApiLayers.Remembered(client.Artifacts).Count == 0);
+    }
+
+    private static void Updating(Shell shell, SessionClient client, Queue<AppRelease?> offers)
+    {
+        var offer = new AppRelease("v9.0.0", ReleaseVersion.Parse("9.0.0")!, new Uri(Updates.Repository + "/releases/tag/v9.0.0"),
+            new("GRID2VR-9.0.0-Setup.exe", new Uri(Updates.Repository + "/releases/download/v9.0.0/GRID2VR-9.0.0-Setup.exe"), 3, new string('a', 64)));
+        shell.Open("Drive"); var link = Part<C.Button>(shell, "UpdateAvailable"); Check(link.Visibility != W.Visibility.Visible);
+        offers.Enqueue(offer); shell.Updating.Start().GetAwaiter().GetResult(); Check(link.Visibility == W.Visibility.Visible); // As the window does when it opens.
+        // The offer at the side leads to the updates, which say what stands in the way.
+        Click(link); Lay(shell, 1200, 900); string Status() => Part<C.TextBlock>(shell, "UpdateStatus").Text; C.Button Button(string name) => Part<C.Button>(shell, name);
+        Check(Button("InstallUpdate").IsVisibleIn(shell) && Button("InstallUpdate").IsEnabled && Button("ReleaseNotes").IsEnabled && Status() == "Update available: v9.0.0. Ready to download.");
+        foreach (var (name, status) in Statuses)
+        {
+            shell.SetStatus(Json(status)); var block = shell.Now.UpdateBlock;
+            Check(Button("InstallUpdate").IsEnabled == (block is null) && Button("ReturnStable").IsEnabled == (block is null) && Status() == $"Update available: v9.0.0. {block ?? "Ready to download."}");
+        }
+        shell.SetStatus(Json(Statuses[0].Status));
+        // The preferences are kept in Classic's file, and changing the channel looks again.
+        var startup = Part<Option>(shell, "UpdatesAtStartup"); Check(startup.IsChecked == true); Set(startup, false); Check(UpdatePreferences.Load(client.Root) is { CheckAtStartup: false, Experimental: false });
+        offers.Enqueue(null); Set(Part<Option>(shell, "UpdatesExperimental"), true); Check(UpdatePreferences.Load(client.Root) is { CheckAtStartup: false, Experimental: true } && offers.Count == 0 && link.Visibility != W.Visibility.Visible && !Button("InstallUpdate").IsEnabled && Status() == "You have the latest available release.");
+        Set(Part<Option>(shell, "UpdatesExperimental"), false); Set(startup, true); Check(UpdatePreferences.Load(client.Root) == new UpdatePreferences());
+        // Installing closes the launcher, so unsaved settings come first; cancelling stops there.
+        offers.Enqueue(offer); shell.Updating.Check().GetAwaiter().GetResult(); var present = shell.Present; var asked = 0; shell.Present = view => { asked++; Check(view is QuestionView); };
+        shell.Edit(c => c with { SkipIntro = !c.SkipIntro }); shell.InstallUpdate().GetAwaiter().GetResult(); Check(asked == 1 && !shell.Updating.Working); shell.Present = present; shell.Draft.Load(shell.Draft.Saved);
+        shell.Updating.SetRelease(null);
+    }
+
+    private static T Drawn<T>(T view) where T : DialogView { Lay(view, view.MaxWidth, 700); return view; }
+    private static void Picture(Shell shell, string name) => Save(rootFolder, shell, 1180, 1100, name);
+    private static string rootFolder = "";
+
+    private static void Dialogs(string root, SessionClient client)
+    {
+        void Picture(DialogView view, string name)
+        {
+            view.Measure(new(double.PositiveInfinity, double.PositiveInfinity)); Save(root, view, (int)Math.Ceiling(view.DesiredSize.Width), (int)Math.Ceiling(view.DesiredSize.Height), "dialog-" + name);
+        }
+        static VrLayerBypass Layer(string name) => new("XR_APILAYER_" + name, "C:\\layers\\a.json", new string('A', 64), "C:\\layers\\a.dll", "DISABLE_XR_APILAYER_" + name + "_1");
+        var request = new VrLayerRecovery("The headset did not start.", [Layer("reshade"), Layer("NOVENDOR_OBSMirror")], "Full report\nLine 2"); var finished = 0;
+        LayerRecoveryView Ask() { var view = Drawn(new LayerRecoveryView(request)); view.Finished += () => finished++; return view; }
+        var layers = Ask(); Check(layers.Choice == new VrLayerRecoveryChoice(false, false) && Part<C.Button>(layers, "CancelLayerRecovery").IsCancel);
+        Check(request.Layers.All(l => Part<C.TextBlock>(layers, "LayerConsequences").Text.Contains(l.DisplayName + ": " + l.Consequence, StringComparison.Ordinal))); Picture(layers, "layers");
+        var details = Part<C.TextBox>(layers, "LayerFailureDetails"); Check(!details.IsVisibleIn(layers)); Click(Part<C.Button>(layers, "ShowLayerDetails")); Check(details.IsVisibleIn(layers) && details.Text.Contains("Line 2", StringComparison.Ordinal)); Picture(layers, "layers-details");
+        Part<C.CheckBox>(layers, "RememberLayerBypass").IsChecked = true; Click(Part<C.Button>(layers, "RetryWithoutLayers")); Check(finished == 1 && layers.Choice == new VrLayerRecoveryChoice(true, true));
+        layers = Ask(); Click(Part<C.Button>(layers, "CancelLayerRecovery")); Check(finished == 2 && !layers.Choice.Retry);
+
+        var question = Drawn(new QuestionView("GRID2VR", "Save your changes?", "Closing the launcher does not end a running session.", ["Save", "Don't save"], first: 0)); Picture(question, "unsaved");
+        Check(question.Answer == -1); Click(Part<C.Button>(question, "Answer1")); Check(question.Answer == 1 && Part<C.Button>(question, "CancelDialog").IsCancel);
+        Picture(Drawn(new QuestionView("Delete career", "Delete Driver1 and its career saves?", "This cannot be undone.", ["Delete"])), "delete");
+
+        var textures = Drawn(new CockpitTextureView(client)); textures.Report(new("Downloading cockpit textures… 48 of 123 MB", 39)); Picture(textures, "textures");
+        var cancel = Part<C.Button>(textures, "CancelTextures"); Check(cancel.IsEnabled && Part<C.ProgressBar>(textures, "TextureProgress").Value == 39 && textures.Problem == "");
+        textures.Report(new("Preparing files…", CanCancel: false)); Check(!cancel.IsEnabled && !textures.MayClose()); // This step cannot be interrupted.
+        textures.Report(new("Downloading…", 40)); Check(!textures.MayClose() && !cancel.IsEnabled && Part<C.TextBlock>(textures, "TextureStatus").Text == "Cancelling download…"); // Closing cancels, and waits for that.
+    }
+
+    private static readonly (string Page, string Tab)[] places =
+        [("Graphics", "GraphicsHeadset"), ("Graphics", "GraphicsDetail"), ("Graphics", "GraphicsDesktop"), ("Cockpit", ""), ("Career", ""), ("System", "SystemVr"), ("System", "SystemLauncher"), ("System", "SystemUpdates"), ("System", "SystemDiagnostics")];
+    private static void Go(Shell shell, string page, string tab) { shell.Open(page); if (tab.Length > 0) Part<C.RadioButton>(shell, tab).IsChecked = true; }
+
+    private static void Pictures(string root, Shell shell, W.Application app)
+    {
+        // Changing the theme in Windows recolours an open page completely, also what the pages draw themselves.
+        byte[] Pixels() { Lay(shell, 1180, 900); var image = new W.Media.Imaging.RenderTargetBitmap(1180, 900, 96, 96, W.Media.PixelFormats.Pbgra32); image.Render(shell); var data = new byte[1180 * 900 * 4]; image.CopyPixels(data, 1180 * 4, 0); return data; }
+        Go(shell, "Graphics", "GraphicsHeadset"); Theme.Apply(app.Resources, dark: false, contrast: false); var light = Pixels(); Theme.Apply(app.Resources, dark: true, contrast: false); var night = Pixels(); Theme.Apply(app.Resources, dark: false, contrast: false);
+        Check(!light.SequenceEqual(night) && light.SequenceEqual(Pixels())); foreach (var part in All(shell).OfType<W.UIElement>()) part.InvalidateVisual(); Check(light.SequenceEqual(Pixels()));
+        foreach (var dark in new[] { true, false })
+        {
+            Theme.Apply(app.Resources, dark, contrast: false); var theme = dark ? "dark" : "light";
+            foreach (var (page, tab) in places)
+            {
+                Go(shell, page, tab); var name = (tab.Length > 0 ? tab : page).ToLowerInvariant();
+                Save(root, shell, 1180, 1100, $"{name}-{theme}"); if (dark) { Save(root, shell, 900, 1100, name + "-900"); Save(root, shell, 460, 1500, name + "-460"); }
+            }
+        }
+        Theme.Apply(app.Resources, dark: true, contrast: true); foreach (var (page, tab) in places) { Go(shell, page, tab); Save(root, shell, 1180, 1100, (tab.Length > 0 ? tab : page).ToLowerInvariant() + "-contrast"); }
+        Theme.Apply(app.Resources, dark: true, contrast: false);
+    }
+}

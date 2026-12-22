@@ -92,7 +92,7 @@ internal sealed partial class CustomTracksView : UserControl
     }
     private void LayoutChanged(object sender, SelectionChangedEventArgs e) { if (!showing && CustomTrackLayout.SelectedItem is CustomTrackSource source) shell.SelectCustomTrack(source); }
     private void ConditionsChanged(object sender, SelectionChangedEventArgs e) { if (!showing && CustomTrackConditions.SelectedItem is CustomCondition item) shell.Edit(c => c with { CustomConditions = item.Id }); }
-    private void QualityClick(object sender, RoutedEventArgs e) { highQuality = CustomTrackHighQuality.IsChecked == true; shell.Refresh(); }
+    private void QualityChanged(object sender, RoutedEventArgs e) { if (highQuality == CustomTrackHighQuality.IsChecked) return; highQuality = !highQuality; shell.Refresh(); }
 
     private void InstallClick(object sender, RoutedEventArgs e) => shell.CustomTrackWork(source => shell.Installs.Install(source, highQuality, shell.Refresh));
     private void InstallAllClick(object sender, RoutedEventArgs e) => shell.CustomTrackWork(source => shell.Installs.InstallAll(source, shell.Refresh));

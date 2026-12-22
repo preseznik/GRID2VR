@@ -1,0 +1,33 @@
+<g:SettingsPage x:Class="GRID2VR.Wpf.CareerPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf">
+  <StackPanel>
+    <g:PageHead Title="Career" Topic="Profile"/>
+    <TextBlock x:Name="CareerUsed" Style="{DynamicResource Text}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+    <TextBlock x:Name="CareerMessage" Style="{DynamicResource Hint}" Margin="0,4,0,16" AutomationProperties.LiveSetting="Polite"/>
+    <g:Columns MinColumn="250" Gap="24" RowGap="16">
+      <ListBox x:Name="CareerProfiles" AutomationProperties.Name="Career profiles" Height="172" SelectionChanged="CareerChosen">
+        <ListBox.Resources><BooleanToVisibilityConverter x:Key="Shown"/></ListBox.Resources>
+        <ListBox.ItemTemplate><DataTemplate><DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="In use" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="12,0,0,0" Visibility="{Binding Active, Converter={StaticResource Shown}}"/>
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel>
+        <TextBlock Style="{DynamicResource Label}" Text="Type"/><TextBlock x:Name="CareerStatus" Style="{DynamicResource Text}" Margin="0,2,0,10"/>
+        <TextBlock Style="{DynamicResource Label}" Text="Last saved"/><TextBlock x:Name="CareerSaved" Style="{DynamicResource Text}" Margin="0,2,0,10"/>
+        <TextBlock Style="{DynamicResource Label}" Text="Save files"/><TextBlock x:Name="CareerFiles" Style="{DynamicResource Text}" Margin="0,2,0,0"/>
+      </StackPanel>
+    </g:Columns>
+    <WrapPanel Margin="0,16,0,0"><Button x:Name="UseProfile" Content="Use this career" Margin="0,0,10,8" Click="UseClick"/><Button x:Name="DeleteProfile" Content="Delete…" Margin="0,0,20,8" Click="DeleteClick"/><Button x:Name="RefreshProfiles" Style="{DynamicResource Link}" Content="Refresh" VerticalAlignment="Center" Margin="0,0,0,8" Click="RefreshClick"/></WrapPanel>
+
+    <StackPanel x:Name="NewCareer" Margin="0,22,0,0">
+      <TextBlock Style="{DynamicResource Section}" Text="New career" Margin="0,0,0,12"/>
+      <g:Columns MinColumn="220" RowGap="12">
+        <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Name" Margin="0,0,0,6"/><g:Input x:Name="ProfileName" MaxLength="24" Hint="Letters and numbers" AutomationProperties.Name="Name of the new career" TextChanged="NameChanged" KeyDown="NameKey"/></StackPanel>
+        <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Start from" Margin="0,0,0,6"/><ComboBox x:Name="StartFrom" AutomationProperties.Name="Start the new career from" SelectionChanged="StartChosen"/></StackPanel>
+      </g:Columns>
+      <TextBlock x:Name="StartAbout" Style="{DynamicResource Hint}" Margin="0,10,0,14"/>
+      <Button x:Name="CreateProfile" Content="Create career" HorizontalAlignment="Left" Click="CreateClick"/>
+    </StackPanel>
+    <TextBlock x:Name="CareerAbout" Style="{DynamicResource Hint}" Margin="0,22,0,0"/>
+  </StackPanel>
+</g:SettingsPage>

@@ -59,4 +59,30 @@ internal static class LauncherTips
         ["ModernInterface"] = "Preview Modern with red accents, or restore Classic. Save settings keeps the appearance; game and VR settings are unchanged.",
         ["HudDistance"] = "HUD and results text stereo depth from 1–20 metres in 0.5 m steps. Apparent text size stays the same. Default: 1 m. Applies to the next VR launch.",
     };
+
+    // What Classic prints below these controls. The WPF pages show it as their tooltip, before
+    // the texts above, and keep only a short line on the page.
+    public static readonly IReadOnlyDictionary<string, string> Page = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["HideImpactGlitch"] = "Hard impacts flash a screen-wide glitch that looks like a second flat picture over the scene in VR. Hidden by default; untick to keep the game's effect. Applies on the next VR launch.",
+        ["HideLensDust"] = "Looking towards the sun lights up dust spots that stay fixed in your view, like dirt on the headset lens. Shown by default, as in the game; tick to hide them. Applies on the next VR launch.",
+        ["RearMirrors"] = "The game has no mirror camera, so cockpit mirrors normally show the view ahead, flipped. Tick to render an extra camera looking behind you each frame and show it in the centre mirror; the side mirrors keep the game's look. ⚠ Costly: about 3 ms of CPU per frame, roughly 10–15 fps lower (about 75 instead of 90 fps on a fast PC); slower CPUs lose more. Needs Faster stereo (Advanced). Off by default; applies on the next VR launch.",
+        ["CockpitExposureLimit"] = "Keep the track's exposure ceiling in cockpit view so the dark interior cannot over-brighten the outside. Exposure still adapts below that limit. Applies on the next VR launch.",
+        ["VrCockpit"] = "Calibrated cars start VR in the cockpit. Use your camera-cycle control to change views. DLC cars without calibration keep their original cameras. Applies to the next VR launch, including cars chosen through the game's menus.",
+        ["CockpitTextures"] = "Choose New cockpit textures to download and install the optional pack automatically (123 MB, once). Applies to the next desktop or VR launch. Old cockpit textures restores the original artwork.",
+        ["CleanTrackZips"] = "On by default. Daily cleanup removes ZIPs over 24 hours old from the local updates and track-packs folders only after verifying the ZIP and installed track. Turn this off to keep offline copies.",
+        ["CockpitDriver"] = "Hide head keeps the driver's body and arms. Hide entire driver helps when a particular interior has obstructions.",
+        ["LogHistory"] = $"Open a dated folder to find {DownloadCleanup.ReportArchive} and, for failed sessions, {DownloadCleanup.LogArchive}.",
+        ["PerformanceFollowView"] = "On keeps the panel attached to your view. Off holds it level and fixed below your recentered forward view; recenter to reposition it.",
+        ["ModernInterface"] = "Off opens the Classic launcher the next time you start GRID2VR. Save settings keeps the choice; game and VR settings are unchanged.",
+        ["LauncherDefaults"] = "Reset all launcher choices, including startup and diagnostics options. Save settings or launch to keep the reset. Installed game settings, seat positions and driving bindings are unchanged.",
+        ["GraphicsDefaults"] = "Restore the graphics and cockpit choices to the working profile, then save or launch to keep them. Seat positions are unchanged.",
+        ["SeatCar"] = "Positions are saved per car. DLC cars without calibration keep their original cameras and are not listed.",
+        ["DesktopSeatPosition"] = "Use these positions in Desktop launches too. Needed to move the seat in the game on desktop.",
+        ["DesktopCockpitFov"] = "Applies to every car on desktop: negative is narrower, positive is wider and 0° keeps the original field of view. It works without the desktop seat positions. VR keeps the headset's field of view.",
+        ["InGameSeatAdjustment"] = "In the cockpit, Tab opens the seat panel. Arrows move, Shift moves sideways, Enter saves and Esc cancels. Page Up and Page Down adjust the desktop field of view.",
+        ["CareerProfiles"] = "The careers on this PC. The marked one is used by every launch.",
+        ["UseProfile"] = "Use this career for every launch from now on.",
+        ["DeleteProfile"] = "Delete the career and its saves. The career in use cannot be deleted.",
+    };
 }

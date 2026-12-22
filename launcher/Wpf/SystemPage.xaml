@@ -1,0 +1,59 @@
+<g:SettingsPage x:Class="GRID2VR.Wpf.SystemPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf">
+  <StackPanel>
+    <g:PageHead Title="System" Topic="Settings and recovery"/>
+    <g:Segments x:Name="SystemTabs" Tabs="True" AutomationProperties.Name="System settings" Margin="0,-4,0,22"/>
+
+    <StackPanel x:Name="VrPart">
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,10"><TextBlock Style="{DynamicResource Section}" Text="Headset connection"/><g:NewMark For="Runtime"/></StackPanel>
+      <g:Segments x:Name="PageRuntime" AutomationProperties.Name="Headset runtime"/>
+      <TextBlock x:Name="RuntimeAbout" Style="{DynamicResource Hint}" Margin="0,8,0,0"/>
+
+      <StackPanel Orientation="Horizontal" Margin="0,26,0,8"><TextBlock Style="{DynamicResource Section}" Text="VR compatibility"/><g:NewMark For="SectionVRcompatibility"/></StackPanel>
+      <TextBlock x:Name="VrCompatibilitySummary" Style="{DynamicResource Text}"/>
+      <ItemsControl x:Name="RememberedLayerBypasses" Focusable="False" Margin="0,6,0,0"><ItemsControl.ItemTemplate><DataTemplate>
+        <DockPanel Margin="0,4"><Button DockPanel.Dock="Right" Content="Re-enable" Height="32" Margin="12,0,0,0" VerticalAlignment="Top" Tag="{Binding LayerName}" AutomationProperties.Name="{Binding DisplayName, StringFormat=Re-enable {0}}" Click="ReenableClick"/>
+          <StackPanel><TextBlock Text="{Binding DisplayName}" Style="{DynamicResource Text}"/><TextBlock Text="{Binding Consequence}" Style="{DynamicResource Hint}"/></StackPanel></DockPanel>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="If an OpenXR add-on such as ReShade or OBS Mirror stops VR from starting, Launch VR names it and offers to disable it for GRID2VR only."/>
+
+      <TextBlock Style="{DynamicResource Section}" Text="In the headset" Margin="0,26,0,12"/>
+      <g:Option x:Name="PerformanceDisplay" Content="Show FPS and GPU usage"/>
+      <g:Option x:Name="PerformanceFollowView" Content="The FPS panel follows your view" Margin="30,0,0,14"/>
+      <g:Option x:Name="VrReplayCameras" Content="3D replays" Note="Off shows them on the flat VR screen."/>
+      <g:Option x:Name="VrGarageMenus" Content="3D menus" Note="Garage menus. Off shows them on the flat VR screen."/>
+
+      <TextBlock Style="{DynamicResource Section}" Text="VR rendering" Margin="0,14,0,12"/>
+      <g:Option x:Name="NativeLeftEye" Content="Faster stereo (experimental)" Note="Two scene renders per frame instead of three."/>
+      <g:Option x:Name="SponsorDepthBias" Content="Banner flicker fix (experimental)" Note="Steadies distant sponsor boards."/>
+      <g:Option x:Name="CockpitDepthPrecision" Content="Cockpit depth precision (experimental)" Note="Steadies close trackside layers while driving."/>
+      <g:Option x:Name="PreviewVrFixes" Content="Preview VR fixes" Note="Development builds only."/>
+    </StackPanel>
+
+    <StackPanel x:Name="LauncherPart">
+      <TextBlock Style="{DynamicResource Label}" Text="Game folder"/>
+      <TextBox x:Name="GameFolder" Style="{DynamicResource Message}" Margin="0,4,0,22" AutomationProperties.Name="Game folder"/>
+      <g:Option x:Name="SkipIntro" Content="Skip intro / logos" Note="Pre-race flythroughs and the first career race remain."/>
+      <g:Option x:Name="CleanTrackZips" Content="Remove installed track ZIPs" Note="Only after the track they installed was verified."/>
+      <g:Option x:Name="ModernInterface" Content="Modern interface" Note="Off opens the Classic launcher from the next start."/>
+      <Button x:Name="LauncherDefaults" Content="Restore defaults" HorizontalAlignment="Left" Margin="0,12,0,0" Click="DefaultsClick"/>
+      <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,0" Text="Resets every launcher choice. Seat positions, driving bindings and careers are kept."/>
+    </StackPanel>
+
+    <StackPanel x:Name="UpdatesPart">
+      <TextBlock x:Name="UpdateVersion" Style="{DynamicResource Section}" Margin="0,0,0,6"/>
+      <TextBlock x:Name="UpdateStatus" Style="{DynamicResource Text}" AutomationProperties.LiveSetting="Polite"/>
+      <DockPanel x:Name="UpdateProgress" Margin="0,12,0,0"><Button x:Name="CancelUpdate" DockPanel.Dock="Right" Content="Cancel download" Margin="16,0,0,0" Click="CancelUpdateClick"/><ProgressBar x:Name="UpdateBar" VerticalAlignment="Center" AutomationProperties.Name="Download progress"/></DockPanel>
+      <WrapPanel Margin="0,16,0,8"><Button x:Name="InstallUpdate" Content="Download and install…" Margin="0,0,10,8" Click="InstallClick"/><Button x:Name="CheckUpdates" Content="Check for updates" Margin="0,0,10,8" Click="CheckClick"/><Button x:Name="ReturnStable" Content="Return to stable…" Margin="0,0,10,8" Click="StableClick"/></WrapPanel>
+      <g:Option x:Name="UpdatesAtStartup" Content="Check for updates at startup"/>
+      <g:Option x:Name="UpdatesExperimental" Content="Include experimental releases"/>
+      <WrapPanel><Button x:Name="ReleaseNotes" Style="{DynamicResource Link}" Content="Release notes" Margin="0,0,24,0" Click="NotesClick"/><Button x:Name="GitHubReleases" Style="{DynamicResource Link}" Content="GitHub releases" Click="ReleasesClick"/></WrapPanel>
+    </StackPanel>
+
+    <StackPanel x:Name="DiagnosticsPart">
+      <g:Option x:Name="DiagnosticLogging" Content="Diagnostic logging" Note="Extra details for the next launch. Leave off for normal play."/>
+      <StackPanel Orientation="Horizontal"><Button x:Name="LogHistory" Style="{DynamicResource Link}" Content="Log history" Click="HistoryClick"/><g:NewMark For="LogHistory"/></StackPanel>
+      <TextBlock Style="{DynamicResource Section}" Text="Session details" Margin="0,24,0,10"/>
+      <Border BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Cell}" Padding="12,10"><TextBox x:Name="SessionDetails" Style="{DynamicResource Message}" FontFamily="Consolas" FontSize="12.5" MinHeight="120" MaxHeight="420" AutomationProperties.Name="Session details"/></Border>
+    </StackPanel>
+  </StackPanel>
+</g:SettingsPage>

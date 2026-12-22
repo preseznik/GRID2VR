@@ -7,6 +7,7 @@ using System.Windows.Controls;
 /// <summary>What the next launch will do, how a launch is going, and the actions on a running session.</summary>
 internal sealed partial class SessionPanel : UserControl
 {
+    internal static readonly ContentItem[] Runtimes = [.. LauncherModel.Runtimes.Select(r => new ContentItem(r, r == "Default" ? "Windows default" : r))];
     private Shell shell = null!;
     private bool showing;
 
@@ -14,7 +15,7 @@ internal sealed partial class SessionPanel : UserControl
     {
         showing = true;
         InitializeComponent();
-        Runtime.ItemsSource = LauncherModel.Runtimes.Select(r => new ContentItem(r, r == "Default" ? "Windows default" : r)).ToArray();
+        Runtime.ItemsSource = Runtimes;
         showing = false;
     }
 

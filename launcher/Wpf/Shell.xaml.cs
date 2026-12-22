@@ -18,23 +18,24 @@ using static GRID2VR.StatusJson;
 /// the window so that tests can draw it without opening one.</summary>
 internal sealed partial class Shell : UserControl, ILaunchWindow
 {
-    private sealed record PageInfo(string Id, string Label, string Icon, string ClassicTab, string About);
-    // Pages that still open in Classic say what they are for.
+    // About: what an Advanced page is for, which Simple view shows in its place.
+    private sealed record PageInfo(string Id, string Label, string Icon, Func<Shell, FrameworkElement> Make, string About = "");
     private static readonly PageInfo[] pages =
     [
-        new("Drive", "Drive", "\uE7C1", "Launcher", ""),
-        new("Graphics", "Graphics", "\uE7F4", "Graphics", "Quality presets, VR render scale, field of view, anti-aliasing and desktop resolution."),
-        new("Cockpit", "Cockpit", "\uE890", "Controls", "Cockpit view, seat position, driver, mirrors and what the headset shows."),
-        new("Controls", "Controls", "\uE7FC", "Controls", "Driving bindings, recenter shortcut, force feedback and controller rumble."),
-        new("Career", "Career", "\uE77B", "Profile", "The career your launches use, and new or copied careers."),
-        new("System", "System", "\uE713", "Settings", "Startup, updates, diagnostics, recovery and launcher appearance."),
+        new("Drive", "Drive", "\uE7C1", s => new DrivePage(s)),
+        new("Graphics", "Graphics", "\uE7F4", s => new GraphicsPage(s)),
+        new("Cockpit", "Cockpit", "\uE890", s => new CockpitPage(s), "Cockpit view, driver, seat position and the HUD in VR."),
+        // Still in Classic.
+        new("Controls", "Controls", "\uE7FC", s => new NotePage("Controls", "Driving bindings, recenter shortcut, force feedback and controller rumble.",
+            "This page still opens in the Classic window. Both windows share the same settings.", "OpenClassic", "Open Classic settings…", () => s.OpenClassic("Controls"))),
+        new("Career", "Career", "\uE77B", s => new CareerPage(s), "The career your launches use, and new or copied careers."),
+        new("System", "System", "\uE713", s => new SystemPage(s), "Headset connection, VR rendering, startup, updates, diagnostics and recovery."),
     ];
 
     private readonly SessionClient client;
     private readonly LaunchSequence launch;
-    private readonly UpdatesPanel updates;
-    private readonly Func<bool> approveAdvanced;
-    private readonly DrivePage drive = new();
+    private readonly ProfileStore? profiles;
+    private readonly Dictionary<string, FrameworkElement> made = [];
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(2) }, clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly CancellationTokenSource cleanup = new();
     private bool loaded, known, busy, polling, pending, active, headset, stopped, queryingHeadset, closed, refreshing;
@@ -51,19 +52,26 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     public HeadsetResolution? HeadsetResolution { get; private set; }
     public string HeadsetText { get; private set; } = "Not read yet";
     public MeasuredPerformance? Performance { get; private set; }
+    public string MeasuredScene { get; private set; } = "";
+    // The last session status as it was read.
+    public string SessionJson { get; private set; } = "";
+    public UpdateFlow Updating { get; }
+    public string GameFolder => AppPaths.Game(client.Root);
+    public bool Packaged => AppPaths.Packaged(client.Root);
     public bool Advanced { get; private set; }
     // The view changed and should be remembered.
     public event Action<bool>? AdvancedChanged;
 
-    public Shell(SessionClient value, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null, Func<bool>? approveAdvancedView = null)
+    // Opens a dialog and returns when it closes. Tests answer it themselves.
+    internal Action<DialogView> Present { get; set; }
+
+    public Shell(SessionClient value, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null, ProfileStore? profileStore = null)
     {
-        client = value;
+        client = value; profiles = profileStore; Present = view => view.Show(this);
         launch = new LaunchSequence(client, this);
         Library = new CustomTrackLibrary(client.Root); Installs = new CustomTrackActions(client.Root, Library, this);
-        // Not shown: this is Classic's update service, and Help / About continues with what it found.
-        updates = new UpdatesPanel(client.Root, releaseCheck: releaseCheck);
-        updates.UpdateAvailable += ShowUpdate;
-        approveAdvanced = approveAdvancedView ?? ConfirmAdvanced;
+        Updating = new UpdateFlow(client.Root, releaseCheck);
+        Updating.UpdateAvailable += ShowUpdate;
         InitializeComponent();
         Logo.Source = LoadImage("GRID2VR.png");
         VersionText.Text = $"{Updates.CurrentVersion} {BuildInfo.Channel}";
@@ -75,8 +83,10 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
             item.Checked += (_, _) => Open(info.Id);
             Nav.Children.Add(item);
         }
-        drive.Attach(this); Session.Attach(this); Page.Content = drive;
-        Tips.Apply(this); Tips.Apply(drive);
+        Session.Attach(this);
+        AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) => { if (e.OriginalSource is HelpLink link) ShowAbout(link.Topic); }));
+        Tips.Apply(this);
+        ShowPage();
         Draft.Changed += Refresh;
         Library.Refreshed += Refresh;
         statusTimer.Tick += async (_, _) => await RefreshStatus();
@@ -98,13 +108,14 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     // What Classic does when it opens: updates, content, custom tracks, session status, headset.
     public async Task Start()
     {
-        var updateCheck = updates.Start();
+        var updateCheck = Updating.Start();
         _ = DownloadCleanup.WhileOpen(client.Root, updateCheck, cleanup.Token);
         await Run(async () =>
         {
             var saved = client.Load(); // A broken settings file is reported before the content is read.
             var catalog = await client.Catalog();
             if (closed) return;
+            Draft.LoadSeats(SeatAlignment.Load(client.Root));
             SetContent(catalog.Cars, catalog.Tracks, saved);
             if (!loaded) throw new IOException("No compatible installed practice content found.");
         });
@@ -129,21 +140,17 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         if (closed) return;
         closed = true;
         statusTimer.Stop(); clock.Stop(); cleanup.Cancel(); cleanup.Dispose();
-        Library.Dispose(); launch.Dispose(); updates.Dispose();
+        Library.Dispose(); launch.Dispose(); Updating.Dispose();
     }
 
     // True when the window may close: nothing unsaved, or the player decided what to do with it.
     public bool MayLeave(string question)
     {
         if (!loaded || !Draft.Unsaved) return true;
-        var save = new System.Windows.Forms.TaskDialogButton("Save"); var drop = new System.Windows.Forms.TaskDialogButton("Don't save"); var cancel = System.Windows.Forms.TaskDialogButton.Cancel;
-        var answer = System.Windows.Forms.TaskDialog.ShowDialog(this, new System.Windows.Forms.TaskDialogPage
-        {
-            Caption = "GRID2VR", Heading = "Save your changes?", Text = question,
-            Buttons = { save, drop, cancel }, DefaultButton = save,
-        });
-        if (answer == drop) return true;
-        if (answer != save) return false;
+        var ask = new QuestionView("GRID2VR", "Save your changes?", question, ["Save", "Don't save"], first: 0);
+        Present(ask);
+        if (ask.Answer == 1) return true;
+        if (ask.Answer != 0) return false;
         try { SaveNow(); return !Draft.Unsaved; }
         catch (Exception error) { Notice(error.Message); return false; }
     }
@@ -156,7 +163,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         Loaded = loaded, Selected = Draft.Selected, Busy = busy, QueryingHeadset = queryingHeadset, Advanced = Advanced,
         Mode = Draft.Current.LaunchMode, PointToPoint = SessionClient.IsPointToPoint(Draft.Current.SessionTrack), ConditionCount = Draft.Conditions.Length,
         CustomTracks = Draft.Current.CustomTracks, CustomTrackBlocked = CustomTrackBlock.Length > 0, CustomTrackWorking = Library.IsWorking,
-        PerformanceDisplay = Draft.Current.PerformanceDisplay, VrCockpit = Draft.Current.VrCockpit,
+        PerformanceDisplay = Draft.Current.PerformanceDisplay, VrCockpit = Draft.Current.VrCockpit, GraphicsUndo = Draft.GraphicsUndo is not null,
     };
 
     // Every change ends here: the whole window is brought in line with the state.
@@ -167,8 +174,8 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         try
         {
             var now = Now;
-            updates.SetInstallBlock(now.UpdateBlock);
-            drive.Show(now); Session.Show(now);
+            Updating.SetInstallBlock(now.UpdateBlock);
+            (Page.Content as IPage)?.Show(now); Session.Show(now);
             LauncherView.IsChecked = Advanced;
             ShowBar(now);
         }
@@ -220,12 +227,20 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     internal void Open(string id)
     {
-        page = id;
-        var info = pages.Single(p => p.Id == id);
-        Page.Content = id == "Drive" ? drive : new LaterPage(info.Label, info.About, () => OpenClassic(info.ClassicTab));
+        page = id; ShowPage();
         foreach (RadioButton item in Nav.Children) item.IsChecked = item.Name == "Nav" + id;
-        if (SessionToggle.IsChecked == true) { SessionToggle.IsChecked = false; ShowPanel(); }
+        SessionToggle.IsChecked = false;
         PageScroll.ScrollToTop();
+    }
+
+    private void ShowPage()
+    {
+        var info = pages.Single(p => p.Id == page); FrameworkElement view;
+        if (!Advanced && info.About.Length > 0)
+            view = new NotePage(info.Label, info.About, "These settings are in Advanced view. Your choices stay unchanged.", "UseAdvanced", "Switch to Advanced…", AskAdvanced);
+        else if (!made.TryGetValue(page, out view!)) { view = made[page] = info.Make(this); Tips.Apply(view); }
+        if (Page.Content == view) return;
+        Page.Content = view; (view as IPage)?.Opened(); Refresh();
     }
 
     // --- Edits --------------------------------------------------------------------------
@@ -255,18 +270,29 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     public async void ChooseRuntime(string runtime) { Edit(c => c with { Runtime = runtime }); await ReadHeadset(); }
     public async void RefreshHeadset() => await ReadHeadset();
 
+    public void EditSeats(Action<SeatAlignment> change) => Act(() => Draft.EditSeats(change));
+    // New textures are downloaded when they are chosen, so that a launch does not wait for them.
+    public void ChooseCockpitTextures(string id)
+    {
+        Edit(c => c with { CockpitTextures = id });
+        if (LaunchDialogs.EnsureCockpitTextures(this)) Notice(id == "Replace"
+            ? "New cockpit textures are ready. Save settings or launch to use them." : "Original cockpit textures selected. Save settings or launch to use them.");
+    }
+
+    public void Say(string text) => Notice(text);
+    public bool Ask(string title, string heading, string text, string answer) { var ask = new QuestionView(title, heading, text, [answer]); Present(ask); return ask.Answer == 0; }
     private void Notice(string text) { NoticeText = text.Trim(); Refresh(); }
     internal void Report(Exception error) { if (!closed) Notice("Something went wrong: " + error.Message); }
 
-    private void ViewClick(object sender, RoutedEventArgs e)
+    private void ViewChanged(object sender, RoutedEventArgs e)
     {
-        var advanced = LauncherView.IsChecked == true;
-        if (advanced == Advanced) return;
-        if (!advanced || approveAdvanced()) { SetAdvanced(advanced); AdvancedChanged?.Invoke(advanced); }
-        else LauncherView.IsChecked = false;
+        if (LauncherView.IsChecked == Advanced) return; // Drawn, or put back after Cancel.
+        if (LauncherView.IsChecked == true) AskAdvanced(); else ChangeView(false);
+        LauncherView.IsChecked = Advanced;
     }
-    internal void SetAdvanced(bool value) { Advanced = value; Refresh(); }
-    private bool ConfirmAdvanced() { using var dialog = new AdvancedViewConfirmationForm(); return dialog.ShowDialog(this) == System.Windows.Forms.DialogResult.OK; }
+    private void AskAdvanced() { if (Ask("Switch to Advanced mode", "This switches to Advanced mode.", "Your settings will stay unchanged.", "Approve")) ChangeView(true); }
+    private void ChangeView(bool advanced) { if (advanced == Advanced) return; SetAdvanced(advanced); AdvancedChanged?.Invoke(advanced); }
+    internal void SetAdvanced(bool value) { Advanced = value; ShowPage(); Refresh(); }
 
     // --- Actions ------------------------------------------------------------------------
 
@@ -278,7 +304,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     });
     public async void Save() => await Run(() =>
     {
-        if (LaunchDialogs.EnsureCockpitTextures(this, client)) { SaveNow(); Notice("Settings saved. Changes apply to the next session."); }
+        if (LaunchDialogs.EnsureCockpitTextures(this)) { SaveNow(); Notice("Settings saved. Changes apply to the next session."); }
         return Task.CompletedTask;
     });
     private void SaveNow() { client.Save(Commit()); Draft.MarkSaved(client.Load()); }
@@ -291,6 +317,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     });
     public async void Recover() => await Send("Recover", "Original files restored. User save progress retained.");
     public async void OpenLogs() => await Run(() => { Process.Start(new ProcessStartInfo(client.LogsFolder()) { UseShellExecute = true }); return Task.CompletedTask; });
+    public async void OpenLogHistory() => await Run(() => { Process.Start(new ProcessStartInfo(client.LogHistoryFolder()) { UseShellExecute = true }); return Task.CompletedTask; });
     private Task Send(string action, string message) => Run(async () => { await client.Control(action); Notice(message); });
 
     private async Task Run(Func<Task> action)
@@ -319,15 +346,21 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         finally { polling = false; Refresh(); }
     }
 
+    private static readonly JsonSerializerOptions indented = new() { WriteIndented = true };
     internal void SetStatus(JsonElement data)
     {
         var session = new SessionStatus(data); var last = session.Last;
+        var wasActive = active;
         pending = session.Pending; active = session.Active; headset = session.Headset; stopped = session.Stopped;
+        // The seat panel in the game may have moved the seat.
+        if (loaded && wasActive && !active) Draft.LoadSeats(SeatAlignment.Load(client.Root));
         // A running VR session knows its headset better than the query before it.
         if (active && TextValue(last, "mode") == "VR" && last.TryGetProperty("headset", out var used) && used.ValueKind == JsonValueKind.Object && TextValue(last, "runtime") == Draft.Current.Runtime)
             HeadsetResolution = HeadsetResolution.Parse(used.GetRawText(), TextValue(last, "runtime"));
         Performance = MeasuredPerformance.Parse(Child(data, "performance"), Child(last, "graphics"));
-        StatusText = session.Describe(launch.JustRequested, AppPaths.Packaged(client.Root));
+        MeasuredScene = LauncherPresentation.MeasuredScene(Child(data, "resolution"), pending || active);
+        SessionJson = JsonSerializer.Serialize(data, indented);
+        StatusText = session.Describe(launch.JustRequested, Packaged);
         known = true; Refresh();
     }
 
@@ -341,7 +374,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
             var value = await client.ReadHeadsetResolution(runtime);
             if (!closed && Draft.Current.Runtime == runtime) HeadsetResolution = value;
         }
-        catch (Exception error) { HeadsetText = error.Message.Trim(); }
+        catch (Exception error) { HeadsetText = error.Message.Trim() is { Length: > 0 } text ? text : "The headset could not be read."; }
         finally { queryingHeadset = false; Refresh(); }
         if (!closed && Draft.Current.Runtime != runtime) await ReadHeadset();
     }
@@ -356,6 +389,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     private Choices Commit()
     {
         if (CustomTrack is { } source && Library.Status(source) is not null) Draft.Edit(c => c with { CustomConditions = CustomCondition });
+        Draft.Seats.Save(client.Root); Draft.MarkSeatsSaved();
         return Draft.Current;
     }
     void ILaunchWindow.OpenProgress(bool vr) { NoticeText = ""; Progress = new LaunchSteps(vr); clock.Start(); Refresh(); }
@@ -369,9 +403,24 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     void ILaunchWindow.SetState(string text) { StatusText = text; Refresh(); }
     void ILaunchWindow.SetNotice(string text) => Notice(text);
     bool ILaunchWindow.HasProgressWindow => false;
-    void ILaunchWindow.LayersRemembered() { }
+    void ILaunchWindow.LayersRemembered() { if (made.TryGetValue("System", out var system)) ((SystemPage)system).ShowLayers(); }
+    string? ILaunchWindow.PrepareCockpitTextures() { var view = new CockpitTextureView(client); Present(view); return view.Problem; }
+    VrLayerRecoveryChoice ILaunchWindow.AskLayerRecovery(VrLayerRecovery request) { var view = new LayerRecoveryView(request); Present(view); return view.Choice; }
+    void ILaunchWindow.ShowProblem(string title, string text) => Present(new QuestionView(title, title, text, []));
 
-    // --- Classic, help and updates ------------------------------------------------------
+    // --- Careers, layers and updates ----------------------------------------------------
+
+    public ProfileStore OpenProfiles() => profiles ?? ProfileService.Open(client.Root);
+    public IReadOnlyList<VrLayerBypass> LayerBypasses() => VrApiLayers.Remembered(client.Artifacts);
+    public void ReenableLayer(string name)
+    {
+        try { VrApiLayers.Reenable(client.Artifacts, name); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Notice(error.Message); }
+    }
+    // The installer closes this launcher, so nothing may be left unsaved.
+    public async Task InstallUpdate() { if (MayLeave("The launcher closes to install the update.")) await Updating.Download(); }
+
+    // --- Classic and help ---------------------------------------------------------------
 
     // Settings whose page is not here yet. Both windows edit the same file, so nothing may be pending.
     internal async void OpenClassic(string tab)
@@ -384,7 +433,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
             using (var classic = new MainForm(client) { StartTab = tab, StartPosition = System.Windows.Forms.FormStartPosition.CenterParent, ShowInTaskbar = false }) classic.ShowDialog(this);
             if (closed) return;
             LauncherAppearance.Modern = true;
-            Draft.Load(client.Load());
+            Draft.Load(client.Load()); Draft.LoadSeats(SeatAlignment.Load(client.Root));
             SetAdvanced(client.UseAdvancedView(client.LoadWindow()));
         }
         catch (Exception error) { if (!closed) Notice(error.Message); }
@@ -395,15 +444,21 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     }
 
     private void AboutClick(object sender, RoutedEventArgs e) => ShowAbout();
+    // Simple view has no System page; Help / About offers the same update.
+    private void UpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (!Advanced) { ShowAbout(); return; }
+        Open("System"); ((SystemPage)made["System"]).Select("Updates");
+    }
     public async void ShowAbout(string? topic = null)
     {
-        using (var dialog = new AboutForm(client.Root, Draft.Current.RecenterKey, Draft.Current.RecenterModifiers, topic, launcherUpdates: updates, knownUpdate: release))
+        using (var dialog = new AboutForm(client.Root, Draft.Current.RecenterKey, Draft.Current.RecenterModifiers, topic, launcherUpdates: Updating, knownUpdate: release))
         {
             dialog.UpdateAvailable += ShowUpdate;
             dialog.ShowDialog(this);
             if (closed) return;
-            await updates.Start(checkAtStartup: false);
-            if (!closed) updates.SetRelease(dialog.AvailableUpdate);
+            await Updating.Start(checkAtStartup: false);
+            if (!closed) Updating.SetRelease(dialog.AvailableUpdate);
         }
     }
     private void ShowUpdate(AppRelease? value)
@@ -411,12 +466,12 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         if (closed) return;
         release = value;
         UpdateAvailable.Visibility = DrivePage.Shown(value is not null);
-        if (value is not null) Tips.Set(UpdateAvailable, $"Version {value.Tag} is available. Open Help / About to review and install.");
+        if (value is not null) Tips.Set(UpdateAvailable, $"Version {value.Tag} is available. Open this to review and install it.");
     }
 
     // --- Input --------------------------------------------------------------------------
 
-    private void SessionToggleClick(object sender, RoutedEventArgs e) => ShowPanel();
+    private void SessionToggled(object sender, RoutedEventArgs e) => ShowPanel();
     private void BarLaunchClick(object sender, RoutedEventArgs e) => Launch(false);
     private void BarLaunchVrClick(object sender, RoutedEventArgs e) => Launch(true);
     private void BarStopClick(object sender, RoutedEventArgs e) => StopVr();
@@ -441,19 +496,19 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     }
 }
 
-/// <summary>A page that has not moved here yet: what it is for, and the way to it in Classic.</summary>
-internal sealed class LaterPage : UserControl
+/// <summary>In place of a page: what the page is for, and the one step that leads to it.</summary>
+internal sealed class NotePage : UserControl
 {
-    public LaterPage(string title, string about, Action open)
+    public NotePage(string title, string about, string note, string name, string label, Action open)
     {
         TextBlock Text(string text, string style, double below)
         {
             var block = new TextBlock { Text = text, Margin = new Thickness(0, 0, 0, below), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
             block.SetResourceReference(StyleProperty, style); return block;
         }
-        var button = new Button { Name = "OpenClassic", Content = "Open Classic settings…", HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new Button { Name = name, Content = label, HorizontalAlignment = HorizontalAlignment.Left };
         button.Click += (_, _) => open();
         Focusable = false;
-        Content = new StackPanel { Children = { Text(title, "Title", 16), Text(about, "Text", 8), Text("This page still opens in the Classic window. Both windows share the same settings.", "Hint", 18), button } };
+        Content = new StackPanel { Children = { Text(title, "Title", 16), Text(about, "Text", 8), Text(note, "Hint", 18), button } };
     }
 }
