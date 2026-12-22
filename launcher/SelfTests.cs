@@ -331,9 +331,9 @@ internal static class SelfTests
             Check(LauncherPresentation.FilterCars(cars, "no such car").Length == 0);
             Check(LauncherPresentation.FilterCars(cars, "").Length == 2);
             using var status = JsonDocument.Parse("{\"session\":null,\"pending\":false,\"status\":{\"failed\":true}}");
-            Check(!MainForm.Flag(status.RootElement, "pending"));
-            Check(MainForm.Flag(MainForm.Child(status.RootElement, "status"), "failed"));
-            Check(MainForm.TextValue(MainForm.Child(status.RootElement, "session"), "mode", "idle") == "idle");
+            Check(!StatusJson.Flag(status.RootElement, "pending"));
+            Check(StatusJson.Flag(StatusJson.Child(status.RootElement, "status"), "failed"));
+            Check(StatusJson.TextValue(StatusJson.Child(status.RootElement, "session"), "mode", "idle") == "idle");
             var requested = LauncherPresentation.RequestedSession(new ContentItem(selection.Car, "Camaro"), new ContentItem(selection.Track, "Brands Hatch"), selection.Runtime, selection.RecenterKey, selection.RecenterModifiers, selection.Laps);
             Check(requested.Contains("Camaro") && requested.Contains("Brands Hatch") && requested.Contains("SteamVR") && requested.Contains("Ctrl+Shift+R"));
             Check(requested.Contains("5 laps"));
@@ -349,6 +349,7 @@ internal static class SelfTests
             Check(LauncherPresentation.MeasuredScene(default, false) == "No measured scene from the last session.");
             using var invalidSize = JsonDocument.Parse("{\"scene\":{\"width\":\"3840\",\"height\":2160},\"sceneObserved\":true}");
             Check(LauncherPresentation.MeasuredScene(invalidSize.RootElement, true) == "Current session: scene not yet measured.");
+            LauncherRulesTests.Run(fixture);
             LaunchModeTests.Run(client);
             GraphicsPresetTests.Run(root, client);
             GraphicsRecommendationTests.Run(client);

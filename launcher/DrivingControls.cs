@@ -233,12 +233,9 @@ internal sealed class DrivingControls
         Add("Replay Jump In", "button_x"); Add("Replay Exit", "button_b"); Add("Replay UI On Off", "button_back");
         return result;
     }
-    public static string? KeyInput(Keys key)
-    {
-        var value = (int)(key & Keys.KeyCode);
-        if (value is < 8 or > 254 || key is Keys.LWin or Keys.RWin or Keys.Apps || (key & Keys.Modifiers) != 0) return null;
-        return "vk_code_0x" + value.ToString("X2", CultureInfo.InvariantCulture);
-    }
+    // A Windows virtual key code without modifiers. The Windows and menu keys (0x5B-0x5D) stay with Windows.
+    public static string? KeyInput(int key) =>
+        key is < 8 or > 254 or >= 0x5B and <= 0x5D ? null : "vk_code_0x" + key.ToString("X2", CultureInfo.InvariantCulture);
 }
 
 internal sealed record DrivingWizardBatch(string Name, string Summary, string[] Actions);

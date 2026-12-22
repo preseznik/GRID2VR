@@ -121,7 +121,6 @@ internal sealed partial class MainForm
                 mainTabs.TabPages.Clear(); mainTabs.TabPages.AddRange(fullPages);
                 mainTabs.SelectedTab = lastFullPage ?? fullPages[0];
             }
-            UpdateSimpleContext(ChoiceId(launchMode) is "Normal" or "Online", ChoiceId(launchMode) == "Race");
             EnableActions();
         }
         finally { mainTabs.ResumeLayout(true); }
@@ -143,12 +142,12 @@ internal sealed partial class MainForm
         }
     }
 
-    private void UpdateSimpleContext(bool normal, bool race)
+    private void UpdateSimpleContext(LauncherState now)
     {
-        if (viewPicker.Advanced || quickPage is null) return;
-        foreach (var row in simpleEventRows) VerticalStack.SetShown(row, !normal);
-        foreach (var row in simpleRaceRows) VerticalStack.SetShown(row, race);
-        if (simpleSeat is not null) simpleSeat.Enabled = !busy && !active && !pending;
-        if (simpleProfile is not null) simpleProfile.Enabled = !busy && !active && !pending;
+        if (now.Advanced || quickPage is null) return;
+        foreach (var row in simpleEventRows) VerticalStack.SetShown(row, now.ShowEvent);
+        foreach (var row in simpleRaceRows) VerticalStack.SetShown(row, now.ShowOpponents);
+        if (simpleSeat is not null) simpleSeat.Enabled = now.CanChangeSession;
+        if (simpleProfile is not null) simpleProfile.Enabled = now.CanChangeSession;
     }
 }

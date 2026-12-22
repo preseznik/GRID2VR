@@ -395,7 +395,7 @@ internal sealed class DrivingBindingForm : LauncherForm
         var key = keyData & Keys.KeyCode;
         if (key == Keys.Tab) return base.ProcessCmdKey(ref message, keyData);
         key = key switch { Keys.ShiftKey => Keys.LShiftKey, Keys.ControlKey => Keys.LControlKey, Keys.Menu => Keys.LMenu, _ => key };
-        var native = DrivingControls.KeyInput(key);
+        var native = DrivingControls.KeyInput((int)key);
         if (native is null) { status.Text = "That key is not supported. Try another."; return true; }
         held = key; releaseAt = -1;
         pendingKey = new() { Action = action, Device = "Keyboard", DeviceType = "keyboard", DeviceId = "keyboard", Input = native };

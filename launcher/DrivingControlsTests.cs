@@ -121,10 +121,10 @@ internal static class DrivingControlsTests
         Check(sameSteering.Problems().Count == 1); Reject(() => sameSteering.Save(root));
         var badTrigger = new DrivingControls { Enabled = true, Bindings = [preset.Bindings.Single(b => b.Action == "Brake") with { Calibration = "uniDirNeg" }] };
         Reject(() => badTrigger.Save(root));
-        var keyboard = new DrivingBinding { Action = "Accelerate", Device = "Keyboard", DeviceType = "keyboard", DeviceId = "keyboard", Input = DrivingControls.KeyInput(Keys.W)! };
-        Check(keyboard.Input == "vk_code_0x57" && DrivingControls.KeyInput(Keys.LWin) is null);
+        var keyboard = new DrivingBinding { Action = "Accelerate", Device = "Keyboard", DeviceType = "keyboard", DeviceId = "keyboard", Input = DrivingControls.KeyInput((int)Keys.W)! };
+        Check(keyboard.Input == "vk_code_0x57" && DrivingControls.KeyInput((int)Keys.LWin) is null);
         roundtrip.Assign(keyboard); roundtrip.Validate(); Check(roundtrip.Bindings.Count == preset.Bindings.Count + 1);
-        roundtrip.Assign(keyboard with { Input = DrivingControls.KeyInput(Keys.Up)! }); Check(roundtrip.Bindings.Count == preset.Bindings.Count + 1);
+        roundtrip.Assign(keyboard with { Input = DrivingControls.KeyInput((int)Keys.Up)! }); Check(roundtrip.Bindings.Count == preset.Bindings.Count + 1);
         var culture = CultureInfo.CurrentCulture;
         try
         {

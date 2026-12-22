@@ -100,24 +100,19 @@ internal sealed partial class MainForm
         var next = GraphicsCatalog.ApplyPreset(previous, id);
         if (next != previous) presetUndo = previous;
         ApplyGraphics(next); EnableActions();
-        notice.Text = id == "potato" ? "Potato selected: Ultra Low, VR MSAA Off, 70% render scale. Save settings or launch to keep it."
-            : id == GraphicsRecommendation.Preset ? "VR Balanced selected: High quality, Medium crowd, VR MSAA Off. Render scale is unchanged. Save settings or launch to keep it."
-            : "Graphics preset selected. Save settings or launch to keep it. Resolution and anti-aliasing are unchanged.";
+        notice.Text = LauncherPresentation.PresetNotice(id);
     }
 
     private void RecommendGraphics()
     {
         if (!gpuDetected) { detectedGpu = GraphicsRecommendation.DetectGpu(); gpuDetected = true; }
-        var headset = headsetResolution is not null && headsetResolution.Runtime == runtime.SelectedItem as string ? headsetResolution : null;
         var previous = CurrentGraphics();
-        var recommendation = GraphicsRecommendation.Recommend(headset, detectedGpu, measuredPerformance, previous);
+        var recommendation = GraphicsRecommendation.Recommend(LauncherModel.HeadsetFor(headsetResolution, runtime.SelectedItem as string), detectedGpu, measuredPerformance, previous);
         var next = GraphicsRecommendation.Apply(previous, recommendation);
         if (next != previous) presetUndo = previous;
         ApplyGraphics(next); EnableActions();
         presetHint.Text = recommendation.Reason;
-        var preset = recommendation.Preset switch { "potato" => "Potato", GraphicsRecommendation.Keep => "your current quality", _ => "VR Balanced" };
-        notice.Text = next == previous ? "Your current graphics settings are already the recommendation."
-            : $"Recommended {preset} at {next.VrRenderScale}% VR render scale. Save settings or launch to keep it, or select Undo preset.";
+        notice.Text = LauncherPresentation.RecommendationNotice(recommendation.Preset, next.VrRenderScale, changed: next != previous);
     }
 
     private void UpdateMeasuredPerformance(JsonElement summary, JsonElement graphics, bool current)
@@ -132,18 +127,13 @@ internal sealed partial class MainForm
         if (updatingResolution || qualityEditors.Count != GraphicsCatalog.Categories.Count) return;
         var id = GraphicsCatalog.PresetId(CurrentGraphics());
         SelectChoice(graphicsPreset, id);
-        presetHint.Text = id == "potato"
-            ? "Potato: Ultra Low quality · VR MSAA Off · 70% VR scale (49% of the pixels at 100%). Headset output stays unchanged."
-            : id == GraphicsRecommendation.Preset ? "VR Balanced: High quality · Medium crowd · VR MSAA Off. Recommend for this PC also picks a VR render scale."
-            : id == "custom" ? "Custom quality settings are active, including options hidden in Simple view. Switching views never resets them."
-            : id == "working" ? "The original working VR quality profile. Presets change quality only; resolution and MSAA have their own controls."
-            : "Native DX11 quality preset. Intel-only extensions stay Off. Resolution and MSAA are unchanged.";
+        presetHint.Text = LauncherPresentation.PresetHint(id);
     }
 
-    private void EnableGraphicsEditors(bool enabled)
+    private void EnableGraphicsEditors(LauncherState now)
     {
-        graphicsPreset.Enabled = potatoPreset.Enabled = recommendPreset.Enabled = enabled;
-        undoPreset.Enabled = enabled && presetUndo is not null;
-        foreach (var category in GraphicsCatalog.Categories) qualityEditors[category.Field].Enabled = enabled && category.Available;
+        graphicsPreset.Enabled = potatoPreset.Enabled = recommendPreset.Enabled = now.Editable;
+        undoPreset.Enabled = now.CanUndoGraphics;
+        foreach (var category in GraphicsCatalog.Categories) qualityEditors[category.Field].Enabled = now.Editable && category.Available;
     }
 }

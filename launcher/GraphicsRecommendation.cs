@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using static GRID2VR.StatusJson;
 
 namespace GRID2VR;
 
@@ -31,20 +32,20 @@ internal sealed record MeasuredPerformance(double TargetFps, double FpsMedian, d
     internal static MeasuredPerformance? Parse(JsonElement summary, JsonElement graphics)
     {
         if (summary.ValueKind != JsonValueKind.Object || Number(summary, "schema") != 1) return null;
-        var fps = MainForm.Child(summary, "fps"); var headset = MainForm.Child(summary, "headset");
-        var adapter = MainForm.TextValue(MainForm.Child(summary, "adapter"), "name", "");
-        var choices = MainForm.Child(graphics, "qualityChoices");
-        var quality = GraphicsCatalog.Categories.Select(c => (c.Field, Choice: MainForm.TextValue(choices, c.Field, "")))
+        var fps = Child(summary, "fps"); var headset = Child(summary, "headset");
+        var adapter = TextValue(Child(summary, "adapter"), "name", "");
+        var choices = Child(graphics, "qualityChoices");
+        var quality = GraphicsCatalog.Categories.Select(c => (c.Field, Choice: TextValue(choices, c.Field, "")))
             .Where(p => p.Choice.Length > 0).ToDictionary(p => p.Field, p => p.Choice);
-        var dips = MainForm.Child(summary, "dips");
+        var dips = Child(summary, "dips");
         return new(Number(summary, "targetFps") ?? 0, Number(fps, "p50") ?? 0, Number(fps, "p5") ?? 0, (int)(Number(fps, "windows") ?? 0),
-            Number(MainForm.Child(summary, "gpuPercent"), "p50"), MainForm.TextValue(summary, "limit", "insufficient"),
+            Number(Child(summary, "gpuPercent"), "p50"), TextValue(summary, "limit", "insufficient"),
             (int)(Number(headset, "width") ?? 0), (int)(Number(headset, "height") ?? 0), (int)(Number(headset, "scale") ?? 0),
-            adapter.Length <= 256 ? adapter : "", quality, MainForm.TextValue(MainForm.Child(graphics, "resolution"), "multisampling", ""))
+            adapter.Length <= 256 ? adapter : "", quality, TextValue(Child(graphics, "resolution"), "multisampling", ""))
         {
-            BlockedMedian = Number(MainForm.Child(summary, "blockedMs"), "p50"),
+            BlockedMedian = Number(Child(summary, "blockedMs"), "p50"),
             DipShare = Number(dips, "share"),
-            DipLimit = MainForm.TextValue(dips, "limit", "unknown"),
+            DipLimit = TextValue(dips, "limit", "unknown"),
             FovX = (int)(Number(headset, "fovX") ?? 100),
             FovY = (int)(Number(headset, "fovY") ?? 100),
         };

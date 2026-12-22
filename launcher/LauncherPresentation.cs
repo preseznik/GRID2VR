@@ -13,6 +13,33 @@ internal static class LauncherPresentation
     public static ContentItem[] FilterCars(IEnumerable<ContentItem> cars, string query) => cars
         .Where(car => car.Label.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) || car.Id.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
 
+    public static string CarCount(int matches, int installed) => matches == 0 ? "No matching cars. Clear or change the search." : $"{matches} of {installed} installed cars";
+
+    public static string PresetHint(string id) => id switch
+    {
+        "potato" => "Potato: Ultra Low quality · VR MSAA Off · 70% VR scale (49% of the pixels at 100%). Headset output stays unchanged.",
+        GraphicsRecommendation.Preset => "VR Balanced: High quality · Medium crowd · VR MSAA Off. Recommend for this PC also picks a VR render scale.",
+        "custom" => "Custom quality settings are active, including options hidden in Simple view. Switching views never resets them.",
+        "working" => "The original working VR quality profile. Presets change quality only; resolution and MSAA have their own controls.",
+        _ => "Native DX11 quality preset. Intel-only extensions stay Off. Resolution and MSAA are unchanged."
+    };
+
+    public static string PresetNotice(string id) => id switch
+    {
+        "potato" => "Potato selected: Ultra Low, VR MSAA Off, 70% render scale. Save settings or launch to keep it.",
+        GraphicsRecommendation.Preset => "VR Balanced selected: High quality, Medium crowd, VR MSAA Off. Render scale is unchanged. Save settings or launch to keep it.",
+        _ => "Graphics preset selected. Save settings or launch to keep it. Resolution and anti-aliasing are unchanged."
+    };
+
+    public static string RecommendationNotice(string preset, int renderScale, bool changed) => !changed ? "Your current graphics settings are already the recommendation."
+        : $"Recommended {preset switch { "potato" => "Potato", GraphicsRecommendation.Keep => "your current quality", _ => "VR Balanced" }} at {renderScale}% VR render scale. Save settings or launch to keep it, or select Undo preset.";
+
+    public static string LayerBypasses(int count) => count switch { 0 => "No remembered OpenXR layer bypasses.", 1 => "1 remembered OpenXR layer bypass.", _ => $"{count} remembered OpenXR layer bypasses." };
+
+    public static string LaunchNotice(bool vr, int key, int modifiers, string layerWarning) =>
+        (vr ? $"Select GRID 2 while it loads. VR starts once the game and tracking are ready. Press {RecenterShortcut.Label(key, modifiers)} in the game to recenter."
+            : "GRID 2 is starting. The progress window will close when the game window opens.") + (layerWarning.Length > 0 ? " " + layerWarning : "");
+
     public static string OpponentSelection(ContentItem? car, string selection) => selection switch
     {
         "mixed" => "Mixed cars",

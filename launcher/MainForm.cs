@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using static GRID2VR.StatusJson;
 
 namespace GRID2VR;
 
@@ -85,7 +86,7 @@ internal sealed partial class MainForm : LauncherForm
     private readonly CustomTrackPanel customTracks;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 2000 };
     private readonly CancellationTokenSource cleanupLifetime = new();
-    private bool loaded, busy, polling, pending, active, headset, rendering, stopped, known;
+    private bool loaded, busy, polling, pending, active, headset, stopped, known;
     private DateTime launchGrace;
     private Process? launchWorker;
     private LaunchProgressForm? launchProgress;
@@ -341,10 +342,9 @@ internal sealed partial class MainForm : LauncherForm
         {
             var previous = (track.SelectedItem as ContentItem)?.Id;
             track.Items.Clear();
-            var prefix = (eventChoice.SelectedItem as ContentItem)?.Id + "/";
-            var choices = routes.Where(t => t.Id.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+            var choices = LauncherModel.TracksIn(routes, (eventChoice.SelectedItem as ContentItem)?.Id);
             track.Items.AddRange(choices);
-            track.SelectedItem = choices.FirstOrDefault(t => t.Id == previous) ?? choices.FirstOrDefault();
+            track.SelectedItem = LauncherModel.Keep(choices, previous);
         };
         car.SelectedIndexChanged += (_, _) => UpdateRequestedSession();
         carSearch.TextChanged += (_, _) => FilterCars();
@@ -407,10 +407,8 @@ internal sealed partial class MainForm : LauncherForm
             await Act(async () =>
             {
                 var catalog = await client.Catalog();
-                cars = catalog.Cars; FilterCars(); routes = [.. catalog.Tracks.Where(t => !IsCustomTrack(t.Id))];
-                var events = routes.Select(t => t.Id[..t.Id.LastIndexOf('/')]).Distinct()
-                    .Select(id => new ContentItem(id, SessionClient.LocationLabel(id))).OrderBy(e => e.Label).ToArray();
-                eventChoice.Items.AddRange(events);
+                cars = catalog.Cars; FilterCars(); routes = LauncherModel.StockRoutes(catalog.Tracks);
+                eventChoice.Items.AddRange(LauncherModel.Events(routes));
                 ApplyChoices(client.Load());
                 seatAlignment.LoadCars(cars, (car.SelectedItem as ContentItem)?.Id ?? "s20", SeatAlignment.Load(client.Root));
                 loaded = car.SelectedItem != null && track.SelectedItem != null;
@@ -426,26 +424,20 @@ internal sealed partial class MainForm : LauncherForm
         EnableActions();
     }
 
-    // Day, plus Night or Sunset where the selected route offers it (ProJict ce6f7296).
     private void RefreshConditions(string? keep = null)
     {
         keep ??= (conditions.SelectedItem as ContentItem)?.Id;
-        var offered = (track.SelectedItem as ContentItem) is { } route ? TrackNames.Conditions(route.Id) : [TrackNames.Day];
-        var items = offered.Select(c => new ContentItem(c, TrackNames.ConditionLabel(c))).ToArray();
+        var items = LauncherModel.Conditions((track.SelectedItem as ContentItem)?.Id);
         conditions.Items.Clear(); conditions.Items.AddRange(items);
-        conditions.SelectedItem = items.FirstOrDefault(i => i.Id == keep) ?? items[0];
+        conditions.SelectedItem = LauncherModel.Keep(items, keep);
         conditions.Enabled = items.Length > 1 && track.Enabled;
     }
 
-    // Converted tracks live in the CUSTOM tracks panel, not in the stock Event list.
-    internal static bool IsCustomTrack(string id) => id.Split('/') is [_, var location, _] && location.StartsWith("g2vr_", StringComparison.Ordinal);
-
     // CUSTOM tracks replaces the Event/Track choice for Practice and Race (DiRT2VR style).
-    private bool CustomTrackSelected => customTracks.CustomEnabled && ChoiceId(launchMode) is "Practice" or "Race";
+    private bool CustomTrackSelected => LauncherState.UsesCustomTrack(customTracks.CustomEnabled, ChoiceId(launchMode));
     private void ApplyCustomTrackVisibility()
     {
-        var normal = ChoiceId(launchMode) is "Normal" or "Online";
-        var stockShown = !customTracks.CustomEnabled && (viewPicker.Advanced || !normal);
+        var stockShown = CurrentState().ShowStockTracks;
         foreach (var editor in new Control[] { eventChoice, track, conditions }) if (editor.Parent is { } row) VerticalStack.SetShown(row, stockShown);
     }
 
@@ -466,18 +458,17 @@ internal sealed partial class MainForm : LauncherForm
         known = true; loaded = true;
         this.cars = cars; FilterCars(); ApplyRoutes(tracks, stockTrack);
         customTracks.ApplyPreview(status, customEnabled, buildPercent, buildLine);
-        state.Text = "Ready. Select a car and track, then Launch or Launch VR.";
+        state.Text = SessionStatus.Ready;
         ApplyCustomTrackVisibility(); UpdateRequestedSession(); EnableActions();
     }
 
     private void ApplyRoutes(ContentItem[] tracks, string? keep)
     {
-        routes = [.. tracks.Where(t => !IsCustomTrack(t.Id))];
-        var events = routes.Select(t => t.Id[..t.Id.LastIndexOf('/')]).Distinct()
-            .Select(id => new ContentItem(id, SessionClient.LocationLabel(id))).OrderBy(e => e.Label).ToArray();
+        routes = LauncherModel.StockRoutes(tracks);
+        var events = LauncherModel.Events(routes);
         eventChoice.Items.Clear(); eventChoice.Items.AddRange(events);
-        eventChoice.SelectedItem = events.FirstOrDefault(e => keep?.StartsWith(e.Id + "/", StringComparison.Ordinal) == true) ?? events.FirstOrDefault();
-        track.SelectedItem = track.Items.Cast<ContentItem>().FirstOrDefault(t => t.Id == keep) ?? track.Items.Cast<ContentItem>().FirstOrDefault();
+        eventChoice.SelectedItem = LauncherModel.EventOf(events, keep);
+        KeepChoice(track, keep);
         loaded = car.SelectedItem != null && track.SelectedItem != null;
         UpdateRequestedSession();
     }
@@ -503,9 +494,9 @@ internal sealed partial class MainForm : LauncherForm
     {
         ClearGraphicsPresetUndo();
         carSearch.Clear();
-        car.SelectedItem = car.Items.Cast<ContentItem>().FirstOrDefault(c => c.Id == choices.Car) ?? car.Items.Cast<ContentItem>().FirstOrDefault();
-        eventChoice.SelectedItem = eventChoice.Items.Cast<ContentItem>().FirstOrDefault(e => choices.Track.StartsWith(e.Id + "/", StringComparison.Ordinal)) ?? eventChoice.Items.Cast<ContentItem>().FirstOrDefault();
-        track.SelectedItem = track.Items.Cast<ContentItem>().FirstOrDefault(t => t.Id == choices.Track) ?? track.Items.Cast<ContentItem>().FirstOrDefault();
+        KeepChoice(car, choices.Car);
+        eventChoice.SelectedItem = LauncherModel.EventOf([.. eventChoice.Items.Cast<ContentItem>()], choices.Track);
+        KeepChoice(track, choices.Track);
         RefreshConditions(choices.Conditions);
         runtime.SelectedItem = choices.Runtime;
         laps.Value = choices.Laps;
@@ -550,10 +541,10 @@ internal sealed partial class MainForm : LauncherForm
         try
         {
             car.Items.Clear(); car.Items.AddRange(matches);
-            car.SelectedItem = matches.FirstOrDefault(c => c.Id == previous) ?? matches.FirstOrDefault();
+            car.SelectedItem = LauncherModel.Keep(matches, previous);
         }
         finally { car.EndUpdate(); }
-        carCount.Text = matches.Length == 0 ? "No matching cars. Clear or change the search." : $"{matches.Length} of {cars.Length} installed cars";
+        carCount.Text = LauncherPresentation.CarCount(matches.Length, cars.Length);
         UpdateRequestedSession(); EnableActions();
     }
     private void UpdateRequestedSession()
@@ -577,11 +568,12 @@ internal sealed partial class MainForm : LauncherForm
         CustomTracks = customTracks.CustomEnabled, CustomTrack = customTracks.Selected.Id, CustomConditions = customTracks.SelectedCondition
     })));
     private static string ChoiceId(ComboBox box) => ((ContentItem)box.SelectedItem!).Id;
+    private static void KeepChoice(ComboBox box, string? id) => box.SelectedItem = LauncherModel.Keep([.. box.Items.Cast<ContentItem>()], id);
     private static void SelectChoice(ComboBox box, string id) => box.SelectedItem = box.Items.Cast<ContentItem>().Single(x => x.Id == id);
     private GraphicsOptions CurrentGraphics() => CurrentQuality(retainedGraphics with
     {
         VrRenderScale = renderScale.Value, VrFieldOfView = vrFieldOfView.Value, VrFieldOfViewCrop = ChoiceId(vrFieldOfViewCrop), DesktopVSync = desktopVSync.Checked, DesktopMsaa = ChoiceId(desktopMsaa), VrMsaa = ChoiceId(vrMsaa),
-        DesktopRenderScale = desktopRenderScale.Value == retainedGraphics.RenderScale && retainedGraphics.DesktopRenderScale is null ? null : desktopRenderScale.Value,
+        DesktopRenderScale = LauncherModel.DesktopRenderScale(desktopRenderScale.Value, retainedGraphics),
         VrMirrorBorderless = vrMirrorBorderless.Checked,
         DesktopBorderless = desktopBorderless.Checked,
         TreeDetail = ChoiceId(treeDetail), ObjectDetail = ChoiceId(objectDetail), CrowdDetail = ChoiceId(crowdDetail), TextureFiltering = ChoiceId(textureFiltering),
@@ -615,8 +607,7 @@ internal sealed partial class MainForm : LauncherForm
         if (updatingResolution) return;
         UpdateGraphicsPreset();
         desktopResolution.Text = new GraphicsOptions(RenderScale: desktopRenderScale.Value).SceneLabel;
-        vrResolutionSummary.Text = headsetResolution is not null && headsetResolution.Runtime == runtime.SelectedItem as string
-            ? headsetResolution.Summary(renderScale.Value, ChoiceId(vrFieldOfViewCrop) == "vertical" ? 100 : vrFieldOfView.Value, vrFieldOfView.Value) : headsetResolutionStatus;
+        vrResolutionSummary.Text = LauncherModel.HeadsetSummary(headsetResolution, runtime.SelectedItem as string, CurrentGraphics()) ?? headsetResolutionStatus;
     }
     private async Task RefreshHeadsetResolution()
     {
@@ -649,10 +640,13 @@ internal sealed partial class MainForm : LauncherForm
     {
         if (!capturingRecenter) return base.ProcessCmdKey(ref message, keyData);
         var key = (int)(keyData & Keys.KeyCode);
-        if (key == (int)Keys.Escape) { capturingRecenter = false; UpdateRecenterLabel(); EnableActions(); return true; }
-        if (key is (int)Keys.ControlKey or (int)Keys.ShiftKey or (int)Keys.Menu or (int)Keys.LWin or (int)Keys.RWin) return true;
         var modifiers = ((keyData & Keys.Control) != 0 ? 1 : 0) | ((keyData & Keys.Alt) != 0 ? 2 : 0) | ((keyData & Keys.Shift) != 0 ? 4 : 0);
-        if (!RecenterShortcut.Valid(key, modifiers)) { notice.Text = "Choose another key; system shortcuts are reserved."; return true; }
+        switch (RecenterShortcut.Read(key, modifiers))
+        {
+            case ShortcutPress.Cancel: capturingRecenter = false; UpdateRecenterLabel(); EnableActions(); return true;
+            case ShortcutPress.Wait: return true;
+            case ShortcutPress.Reserved: notice.Text = "Choose another key; system shortcuts are reserved."; return true;
+        }
         recenterKey = key; recenterModifiers = modifiers; capturingRecenter = false;
         UpdateRecenterLabel(); EnableActions(); notice.Text = "Recenter shortcut changed. Save settings or launch to keep it.";
         return true;
@@ -674,41 +668,15 @@ internal sealed partial class MainForm : LauncherForm
         return false;
     }
 
-    // Bound wheels must be the connected ones: a wheel Windows re-registered moves its
-    // bindings to it; a missing one is reported before the game starts without it.
-    private bool CheckDrivingDevices()
+    private bool CheckDrivingDevices() => DrivingDeviceCheck.Run(client.Root, () =>
     {
-        var controls = DrivingControls.Load(client.Root);
-        if (!controls.Enabled || controls.Bindings.All(b => b.Keyboard || b.DeviceType == "xinput_pad")) return true;
-        List<(string Id, string Product, string Name)> connected;
-        try { using var input = new DrivingInput(Handle); connected = input.Devices.Select(d => (d.Id, d.Product, d.Name)).ToList(); }
-        catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return true; }
-        var (retargeted, missing) = controls.ResolveDevices(connected);
-        if (retargeted.Count != 0)
-        {
-            controls.Save(client.Root);
-            notice.Text = "Driving controls now use " + string.Join(", ", retargeted) + ": Windows re-registered it since your bindings were made.";
-        }
-        if (missing.Count == 0) return true;
-        var names = missing.Distinct().ToList();
-        if (!controls.WarnMissingDevices)
-        {
-            notice.Text = "Not connected: " + string.Join(", ", names) + ". Launching without " + (names.Count == 1 ? "it" : "them") +
-                "; Driving controls can turn this warning back on.";
-            return true;
-        }
+        try { using var input = new DrivingInput(Handle); return input.Devices.Select(d => (d.Id, d.Product, d.Name)).ToList(); }
+        catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return null; }
+    }, names =>
+    {
         var page = MissingDevicesPage(names);
-        if (TaskDialog.ShowDialog(this, page) != page.Buttons[0])
-        {
-            notice.Text = "Launch cancelled. Connect the controller, then launch again.";
-            return false;
-        }
-        if (!page.Verification!.Checked) return true;
-        controls.WarnMissingDevices = false;
-        try { controls.Save(client.Root); notice.Text = "This warning is off now. Driving controls can turn it back on."; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "Don't ask again was not saved: " + error.Message; }
-        return true;
-    }
+        return (TaskDialog.ShowDialog(this, page) == page.Buttons[0], page.Verification!.Checked);
+    }, text => notice.Text = text);
     // Named buttons: the choice is launching without the controller or stopping to connect it.
     // Don't ask again is kept only with Launch anyway; a cancelled launch asks again next time.
     internal static TaskDialogPage MissingDevicesPage(IReadOnlyList<string> names)
@@ -759,8 +727,7 @@ internal sealed partial class MainForm : LauncherForm
             launchGrace = DateTime.UtcNow.AddSeconds(10);
             launchProgress.DisplayProgress(new("Starting the launch worker…"));
             state.Text = "Starting session…";
-            notice.Text = (inVr ? $"Select GRID 2 while it loads. VR starts once the game and tracking are ready. Press {RecenterShortcut.Label(recenterKey, recenterModifiers)} in the game to recenter."
-                : "GRID 2 is starting. The progress window will close when the game window opens.") + (layerWarning.Length > 0 ? " " + layerWarning : "");
+            notice.Text = LauncherPresentation.LaunchNotice(inVr, recenterKey, recenterModifiers, layerWarning);
         }
         catch (Exception error) { launchProgress.DisplayProgress(new(error.Message, Failed: true)); throw; }
     }
@@ -771,11 +738,7 @@ internal sealed partial class MainForm : LauncherForm
         layers => { VrApiLayers.Remember(client.Artifacts, layers); UpdateLayerBypassSummary(); },
         message => launchProgress?.DisplayProgress(new(message)));
 
-    private void UpdateLayerBypassSummary()
-    {
-        var count = VrApiLayers.Remembered(client.Artifacts).Count;
-        layerBypassSummary.Text = count switch { 0 => "No remembered OpenXR layer bypasses.", 1 => "1 remembered OpenXR layer bypass.", _ => $"{count} remembered OpenXR layer bypasses." };
-    }
+    private void UpdateLayerBypassSummary() => layerBypassSummary.Text = LauncherPresentation.LayerBypasses(VrApiLayers.Remembered(client.Artifacts).Count);
 
     private void UpdateLaunchProgress(JsonElement data)
     {
@@ -805,9 +768,9 @@ internal sealed partial class MainForm : LauncherForm
             var data = await client.Control("Status");
             if (IsDisposed) return;
             if (ReferenceEquals(polledWorker, launchWorker)) UpdateLaunchProgress(data);
-            var session = Child(data, "session"); var last = Child(data, "last"); var status = Child(data, "status");
+            var session = new SessionStatus(data); var last = session.Last;
             var wasActive = active;
-            pending = Flag(data, "pending"); active = Flag(session, "workerAlive") || (Flag(last, "workerAlive") && TextValue(last, "state") == "starting");
+            pending = session.Pending; active = session.Active;
             if (wasActive && !active) seatAlignment.Reload(client.Root);
             if (active && TextValue(last, "mode") == "VR" && Child(last, "headset").ValueKind == JsonValueKind.Object && TextValue(last, "runtime") == runtime.SelectedItem as string) {
                 headsetResolution = HeadsetResolution.Parse(Child(last, "headset").GetRawText(), TextValue(last, "runtime"));
@@ -815,17 +778,9 @@ internal sealed partial class MainForm : LauncherForm
             }
             measuredScene.Text = LauncherPresentation.MeasuredScene(Child(data, "resolution"), pending || active);
             UpdateMeasuredPerformance(Child(data, "performance"), Child(last, "graphics"), pending || active);
-            headset = TextValue(session, "mode") == "Headset"; stopped = Flag(data, "stopped");
-            rendering = !Flag(status, "failed") && status.TryGetProperty("state", out var phase) && phase.GetInt32() == 0;
-            known = true;
-            if (pending && !active) state.Text = "Recovery pending. Close GRID 2 and choose Restore original files.";
-            else if (pending && Flag(status, "failed")) state.Text = "VR stopped on a rendering guard. Quit GRID 2 or choose End session.";
-            else if (pending && stopped) state.Text = "VR stopped. Quit GRID 2 or choose End session to finish recovery.";
-            else if (pending && rendering) state.Text = "VR active · " + TextValue(session, "runtime") + (!AppPaths.Packaged(client.Root) && Flag(last, "previewVrFixes") ? " · Preview VR fixes" : "");
-            else if (pending) state.Text = headset ? "Waiting for game / tracking: " + TextValue(Child(data, "readiness"), "reason") : "Desktop session running.";
-            else if (active || DateTime.UtcNow < launchGrace) state.Text = "Preparing session…";
-            else if (TextValue(last, "state") == "failed") state.Text = "Launch stopped. You can try again or open Logs for details.";
-            else state.Text = TextValue(last, "message", "Ready. Select a car and track, then Launch or Launch VR.");
+            headset = session.Headset; stopped = session.Stopped;
+            var text = session.Describe(DateTime.UtcNow < launchGrace, AppPaths.Packaged(client.Root));
+            known = true; state.Text = text;
             details.Text = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
         }
         catch (Exception error)
@@ -843,49 +798,44 @@ internal sealed partial class MainForm : LauncherForm
         }
         finally { polling = false; if (!IsDisposed) EnableActions(); }
     }
+    private LauncherState CurrentState() => new()
+    {
+        Known = known, Pending = pending, Active = active, Headset = headset, Stopped = stopped,
+        Starting = launchWorker is not null || DateTime.UtcNow < launchGrace,
+        Loaded = loaded, Selected = car.SelectedItem != null && track.SelectedItem != null && runtime.SelectedItem != null,
+        Busy = busy, CapturingRecenter = capturingRecenter, QueryingHeadset = queryingHeadset, Advanced = viewPicker.Advanced,
+        Mode = ChoiceId(launchMode), PointToPoint = track.SelectedItem is ContentItem route && SessionClient.IsPointToPoint(route.Id), ConditionCount = conditions.Items.Count,
+        CustomTracks = customTracks.CustomEnabled, CustomTrackBlocked = customTracks.LaunchBlockReason().Length > 0, CustomTrackWorking = customTracks.IsWorking,
+        PerformanceDisplay = performanceDisplay.Checked, VrCockpit = vrCockpit.Checked, GraphicsUndo = presetUndo is not null
+    };
+    // The rules are in LauncherState; this only applies them to the controls.
     private void EnableActions()
     {
-        var idle = known && !pending && !active && launchWorker is null && DateTime.UtcNow >= launchGrace && !busy;
-        profiles.SetIdle(idle);
-        updates.SetInstallBlock(active ? "End the GRID 2 session before updating."
-            : pending ? "Restore original files before updating."
-            : busy ? "Waiting for the launcher to finish…"
-            : !known ? "Waiting for session status. Check the Launcher tab if this continues."
-            : !idle ? "Waiting for GRID 2 to finish starting…"
-            : customTracks.IsWorking ? "Wait for the track installation to finish."
-            : null);
-        var selected = loaded && car.SelectedItem != null && track.SelectedItem != null && runtime.SelectedItem != null;
-        desktop.Enabled = vr.Enabled = selected && idle && !capturingRecenter;
-        vr.Enabled &= !queryingHeadset;
-        save.Enabled = selected && !busy && !capturingRecenter;
-        launchMode.Enabled = runtime.Enabled = !busy && !active && !pending;
-        var normal = ChoiceId(launchMode) is "Normal" or "Online";
-        UpdateSimpleContext(normal, ChoiceId(launchMode) == "Race");
+        var now = CurrentState();
+        profiles.SetIdle(now.Idle);
+        updates.SetInstallBlock(now.UpdateBlock);
+        desktop.Enabled = now.CanLaunch; vr.Enabled = now.CanLaunchVr;
+        save.Enabled = now.CanSave;
+        launchMode.Enabled = runtime.Enabled = now.CanChangeSession;
+        UpdateSimpleContext(now);
         ApplyCustomTrackVisibility();
-        carSearch.Enabled = car.Enabled = track.Enabled = eventChoice.Enabled = !normal && !busy && !active && !pending;
-        conditions.Enabled = track.Enabled && conditions.Items.Count > 1;
-        var pointToPoint = track.SelectedItem is ContentItem route && SessionClient.IsPointToPoint(route.Id);
-        laps.Enabled = loaded && idle && !normal && !pointToPoint && !capturingRecenter;
-        opponentCars.Enabled = opponents.Enabled = loaded && idle && ChoiceId(launchMode) == "Race" && !capturingRecenter;
-        lapsHint.Text = normal ? $"{ChoiceId(launchMode)} uses the event options you choose in the game." : pointToPoint ? "Point-to-point route: one run. Your circuit lap setting is kept." : "Choose 1–20 laps for circuit and city routes.";
-        recover.Enabled = known && pending && !active && !busy;
-        recenter.Enabled = drivingControls.Enabled = loaded && idle;
-        bindRecenterDevice.Enabled = clearRecenterDevice.Enabled = loaded && idle && !capturingRecenter;
-        defaults.Enabled = loaded && idle && !capturingRecenter;
-        foreach (var control in new Control[] { renderScale, vrFieldOfView, vrFieldOfViewCrop, desktopRenderScale, modernInterface, previewVrFixes, skipIntro, diagnosticLogging, cleanTrackZips, performanceDisplay, replay3d, garage3d, nativeLeftEye, sponsorDepthBias, cockpitDepthPrecision, vrCockpit, keepHorizonLevel,
-            cockpitTextures, hudDistance, hudFollow, desktopVSync, desktopMsaa, desktopBorderless, vrMsaa, vrMirrorBorderless, treeDetail, objectDetail, crowdDetail, textureFiltering, graphicsDefaults })
-            control.Enabled = loaded && idle && !capturingRecenter;
-        EnableGraphicsEditors(loaded && idle && !capturingRecenter);
-        performanceFollowView.Enabled = performanceDisplay.Enabled && performanceDisplay.Checked;
-        cockpitDriver.Enabled = vrCockpit.Enabled && vrCockpit.Checked;
-        cockpitExposure.Enabled = cockpitDriver.Enabled;
-        seatAlignment.Enabled = loaded && idle && !capturingRecenter;
-        stop.Enabled = known && active && headset && !stopped && !busy;
-        end.Enabled = known && active && pending && !busy;
-        refreshHeadset.Enabled = loaded && !active && !pending && !busy && !capturingRecenter && !queryingHeadset;
-        customTracks.SetIdle(loaded && idle && !capturingRecenter);
-        if (CustomTrackSelected && customTracks.LaunchBlockReason() is { Length: > 0 }) desktop.Enabled = vr.Enabled = false;
-        if (customTracks.IsWorking) desktop.Enabled = vr.Enabled = false;
+        carSearch.Enabled = car.Enabled = track.Enabled = eventChoice.Enabled = now.CanChangeEvent;
+        conditions.Enabled = now.CanChangeConditions;
+        laps.Enabled = now.CanChangeLaps;
+        opponentCars.Enabled = opponents.Enabled = now.CanChangeOpponents;
+        lapsHint.Text = now.LapsHint;
+        recover.Enabled = now.CanRecover;
+        recenter.Enabled = drivingControls.Enabled = now.CanChangeControls;
+        foreach (var control in new Control[] { bindRecenterDevice, clearRecenterDevice, defaults, renderScale, vrFieldOfView, vrFieldOfViewCrop, desktopRenderScale, modernInterface, previewVrFixes, skipIntro, diagnosticLogging, cleanTrackZips, performanceDisplay, replay3d, garage3d, nativeLeftEye, sponsorDepthBias, cockpitDepthPrecision, vrCockpit, keepHorizonLevel,
+            cockpitTextures, hudDistance, hudFollow, desktopVSync, desktopMsaa, desktopBorderless, vrMsaa, vrMirrorBorderless, treeDetail, objectDetail, crowdDetail, textureFiltering, graphicsDefaults, seatAlignment })
+            control.Enabled = now.Editable;
+        EnableGraphicsEditors(now);
+        performanceFollowView.Enabled = now.CanPlacePerformance;
+        cockpitDriver.Enabled = cockpitExposure.Enabled = now.CanAdjustCockpit;
+        stop.Enabled = now.CanStopVr;
+        end.Enabled = now.CanEndSession;
+        refreshHeadset.Enabled = now.CanRefreshHeadset;
+        customTracks.SetIdle(now.Editable);
     }
     private async void ShowAbout(string? topic = null)
     {
@@ -963,9 +913,6 @@ internal sealed partial class MainForm : LauncherForm
         tips.SetToolTip(recover, "Restore original game files after an interrupted session. Close GRID 2 first; save progress is retained.");
         tips.SetToolTip(logs, "Open the active or latest session. From a dated folder, go up one level for older logs and archives.");
     }
-    internal static JsonElement Child(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var child) && child.ValueKind == JsonValueKind.Object ? child : JsonSerializer.SerializeToElement(new { });
-    internal static bool Flag(JsonElement value, string key) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.True;
-    internal static string TextValue(JsonElement value, string key, string fallback = "loading") => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.String ? item.GetString()! : fallback;
     private static ComboBox Choice(string name) => new() { Name = name, AccessibleName = name, DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, DropDownWidth = 600 };
     private static Button Button(string text, string name) => new() { Text = text, Name = name, AutoSize = true, Padding = new Padding(5, 2, 5, 2) };
     private static Label TextLabel(string text) => new() { Text = text, AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 4, 0, 10) };
