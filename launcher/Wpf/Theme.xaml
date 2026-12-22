@@ -216,8 +216,9 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <!-- Scrolls smoothly: a list with groups would otherwise jump by a whole group. -->
   <Style TargetType="ListBox">
-    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+    <Setter Property="ScrollViewer.CanContentScroll" Value="False"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><Border BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Cell}"><ScrollViewer Focusable="False"><ItemsPresenter/></ScrollViewer></Border>
       <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource OffOpacity}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>

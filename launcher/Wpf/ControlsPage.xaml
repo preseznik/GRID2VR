@@ -8,29 +8,43 @@
       <DockPanel LastChildFill="False"><g:NewMark DockPanel.Dock="Right" For="DrivingControls" VerticalAlignment="Top"/><g:Option x:Name="DrivingEnabled" Content="Use these bindings in the game" Note="Keyboard, controller, wheel and shifter work together. Actions without a binding keep the game's."/></DockPanel>
       <WrapPanel Margin="0,2,0,8"><Button x:Name="DrivingWizard" Content="Binding wizard…" Margin="0,0,10,8" Click="WizardClick"/><Button x:Name="DrivingXboxPreset" Content="Xbox preset" Margin="0,0,10,8" Click="XboxClick"/><Button x:Name="DrivingLiveInput" Content="Live input…" Margin="0,0,10,8" Click="LiveClick"/></WrapPanel>
 
-      <g:Columns MinColumn="268" Gap="24" RowGap="18">
-        <ListBox x:Name="DrivingActions" Height="372" AutomationProperties.Name="Actions" SelectionChanged="ActionChosen">
-          <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{DynamicResource Label}" Margin="14,10,10,4"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
-          <ListBox.ItemTemplate><DataTemplate><DockPanel>
-            <TextBlock Text="{Binding Action}" Width="124" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Text="{Binding Inputs}" ToolTip="{Binding InputsTip}" Foreground="{DynamicResource Muted}" FontWeight="Normal" TextTrimming="CharacterEllipsis"/>
-          </DockPanel></DataTemplate></ListBox.ItemTemplate>
-        </ListBox>
-        <StackPanel>
-          <TextBlock x:Name="ChosenAction" Style="{DynamicResource Section}" Margin="0,2,0,8" AutomationProperties.LiveSetting="Polite"/>
-          <TextBlock x:Name="ChosenUnbound" Style="{DynamicResource Hint}" Text="Keeps the binding set in the game." Margin="0,0,0,4"/>
-          <ItemsControl x:Name="ChosenBindings" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
-            <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,8,0,8"><StackPanel>
-              <TextBlock Text="{Binding Input}" Style="{DynamicResource Text}" FontWeight="SemiBold"/>
-              <TextBlock Text="{Binding Device}" Style="{DynamicResource Hint}" ToolTip="{Binding DeviceId}"/>
-              <TextBlock Text="{Binding Range}" Style="{DynamicResource Hint}" Visibility="{Binding Analogue}"/>
-              <WrapPanel><Button Style="{DynamicResource Link}" Content="Calibrate…" Margin="0,0,20,0" Visibility="{Binding Calibrates}" Tag="{Binding}" AutomationProperties.Name="{Binding Input, StringFormat=Calibrate {0}}" Click="CalibrateClick"/><Button Style="{DynamicResource Link}" Content="Remove" Tag="{Binding}" AutomationProperties.Name="{Binding Input, StringFormat=Remove {0}}" Click="RemoveClick"/></WrapPanel>
-            </StackPanel></Border>
-          </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-          <WrapPanel Margin="0,8,0,0"><Button x:Name="DrivingBindKeyboard" Content="Bind a key…" Margin="0,0,10,8" Click="KeyClick"/><Button x:Name="DrivingBindDevice" Content="Bind a device…" Margin="0,0,10,8" Click="DeviceClick"/></WrapPanel>
-          <Button x:Name="DrivingResetAction" Style="{DynamicResource Link}" Content="Back to the game's binding" Click="ResetClick"/>
-        </StackPanel>
-      </g:Columns>
+      <Grid Margin="20,4,23,6"><Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*" MinWidth="86"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+        <TextBlock Style="{DynamicResource Label}" Text="Action"/><TextBlock Grid.Column="1" Style="{DynamicResource Label}" Text="Keyboard"/><TextBlock Grid.Column="2" Style="{DynamicResource Label}" Text="Controller or wheel" TextTrimming="CharacterEllipsis"/>
+      </Grid>
+      <ListBox x:Name="DrivingActions" Height="406" IsTextSearchEnabled="False" AutomationProperties.Name="Actions and their bindings" AutomationProperties.HelpText="Press a bound key or button and its action lights up." SelectionChanged="ActionChosen" MouseDoubleClick="ActionDoubleClick">
+        <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{DynamicResource Label}" Margin="19,10,10,4"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
+        <ListBox.ItemTemplate><DataTemplate>
+          <Grid Height="33" Margin="-14,0,-10,0">
+            <Border x:Name="Lit" Background="{DynamicResource Accent}" Visibility="Hidden"/>
+            <Grid Margin="14,0,10,0"><Grid.ColumnDefinitions><ColumnDefinition Width="128"/><ColumnDefinition Width="*" MinWidth="86"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="ActionText" Text="{Binding Action}" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="KeysText" Grid.Column="1" Text="{Binding Keys}" ToolTip="{Binding KeysTip}" Foreground="{DynamicResource Ink}" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="DevicesText" Grid.Column="2" Text="{Binding Devices}" ToolTip="{Binding DevicesTip}" Foreground="{DynamicResource Ink}" FontWeight="Normal" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+          </Grid>
+          <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Bound}" Value="False"><Setter TargetName="DevicesText" Property="Foreground" Value="{DynamicResource Muted}"/></DataTrigger>
+            <DataTrigger Binding="{Binding Lit}" Value="True"><Setter TargetName="Lit" Property="Visibility" Value="Visible"/><Setter TargetName="ActionText" Property="Foreground" Value="{DynamicResource OnAccent}"/><Setter TargetName="KeysText" Property="Foreground" Value="{DynamicResource OnAccent}"/><Setter TargetName="DevicesText" Property="Foreground" Value="{DynamicResource OnAccent}"/></DataTrigger>
+          </DataTemplate.Triggers>
+        </DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel MinHeight="104" Margin="0,14,0,0">
+        <DockPanel LastChildFill="False" Margin="0,0,0,6">
+          <TextBlock x:Name="ChosenAction" Style="{DynamicResource Section}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="DrivingBind" DockPanel.Dock="Right" Content="Bind…" MinWidth="120" Click="BindClick"/>
+          <Button x:Name="DrivingResetAction" DockPanel.Dock="Right" Style="{DynamicResource Link}" Content="Use the game's" VerticalAlignment="Center" Margin="0,0,20,0" Click="ResetClick"/>
+        </DockPanel>
+        <TextBlock x:Name="ChosenUnbound" Style="{DynamicResource Hint}" Text="Not bound here, so the game's own binding is used."/>
+        <ItemsControl x:Name="ChosenBindings" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
+          <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,6,0,6"><DockPanel>
+            <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0"><Button Style="{DynamicResource Link}" Content="Calibrate…" Margin="0,0,20,0" Visibility="{Binding Calibrates}" Tag="{Binding}" AutomationProperties.Name="{Binding Input, StringFormat=Calibrate {0}}" Click="CalibrateClick"/><Button Style="{DynamicResource Link}" Content="Remove" Tag="{Binding}" AutomationProperties.Name="{Binding Input, StringFormat=Remove {0}}" Click="RemoveClick"/></WrapPanel>
+            <StackPanel>
+              <TextBlock Style="{DynamicResource Text}" ToolTip="{Binding DeviceId}"><Run Text="{Binding Input, Mode=OneTime}" FontWeight="SemiBold"/><Run Text="{Binding Where, Mode=OneWay}"/></TextBlock>
+              <StackPanel Visibility="{Binding Analogue}"><g:AxisBar From="0" Value="{Binding Level}" Margin="0,5,0,3"/><TextBlock Text="{Binding Range}" Style="{DynamicResource Hint}"/></StackPanel>
+            </StackPanel>
+          </DockPanel></Border>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+      </StackPanel>
       <WrapPanel Margin="0,12,0,0"><Button x:Name="DrivingSaveProfile" Style="{DynamicResource Link}" Content="Save as profile…" Margin="0,0,24,0" Click="SaveProfileClick"/><Button x:Name="DrivingLoadProfile" Style="{DynamicResource Link}" Content="Load profile…" Click="LoadProfileClick"/></WrapPanel>
 
       <TextBlock Style="{DynamicResource Section}" Text="Gears and steering" Margin="0,26,0,12"/>

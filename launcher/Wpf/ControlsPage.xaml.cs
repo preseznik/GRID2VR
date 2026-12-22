@@ -6,6 +6,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 /// <summary>Driving bindings, force feedback and rumble, chase camera and recentering. Simple view keeps the bindings.</summary>
 internal sealed partial class ControlsPage : SettingsPage
@@ -14,11 +16,18 @@ internal sealed partial class ControlsPage : SettingsPage
         mouseModes = [new("left", "Hold left"), new("right", "Hold right"), new("always", "Always on")],
         transmissions = [.. DrivingControls.Transmissions.Zip(DrivingControls.TransmissionLabels, (id, label) => new ContentItem(id, label))];
     private readonly ActionRow[] rows = [.. DrivingControls.WizardBatches.SelectMany(b => b.Actions.Select(a => new ActionRow(a, b.Name)))];
+    private readonly DispatcherTimer live = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly PressedBindings pressed = new();
+    private IDrivingInput? input;
+    private DeviceChanges? changes;
+    private Window? window;
+    private int opening;
     private string tab = "Driving";
 
     // Tests supply their own devices and files. saving, start name -> chosen file, or null.
     internal Func<nint, IDrivingInput> OpenInput { get; set; } = window => new DrivingInput(window);
     internal Func<bool, string?> ChooseFile { get; set; }
+    internal Func<int, bool> KeyIsDown { get; set; } = BindingRun.KeyDown;
 
     public ControlsPage(Shell owner)
     {
@@ -58,6 +67,7 @@ internal sealed partial class ControlsPage : SettingsPage
         Bind(KeepHorizonLevel, c => c.KeepHorizonLevel, (c, v) => c with { KeepHorizonLevel = v });
         // Another window, page or control now has the keyboard.
         RecenterKey.LostKeyboardFocus += (_, _) => owner.CaptureRecenter(false);
+        DrivingPart.IsVisibleChanged += (_, _) => Watch(); live.Tick += (_, _) => Poll(Environment.TickCount64);
     }
 
     // Classic, or a launch, may have changed the bindings.
@@ -77,10 +87,10 @@ internal sealed partial class ControlsPage : SettingsPage
         var devices = driving.LaunchDevices(driving.DirectLaunchDevice);
         DrivingDirectLaunchDevice.ItemsSource = DrivingDirectLaunchDevice.ItemsSource is List<ContentItem> old && old.SequenceEqual(devices) ? old : devices;
         DrivingDirectLaunchDevice.SelectedItem = devices.First(d => StringComparer.OrdinalIgnoreCase.Equals(d.Id, driving.DirectLaunchDevice));
-        foreach (var row in rows) row.Inputs = string.Join(", ", driving.For(row.Action).Select(BindingRow.Name));
-        foreach (var control in new System.Windows.Controls.Control[] { DrivingEnabled, DrivingWizard, DrivingXboxPreset, DrivingLiveInput, ChosenBindings, DrivingBindKeyboard, DrivingBindDevice, DrivingSaveProfile, DrivingLoadProfile, DrivingTransmission, DrivingDirectLaunchDevice, DrivingWarnMissing }) control.IsEnabled = can;
+        foreach (var row in rows) row.Show(driving.For(row.Action));
+        foreach (var control in new System.Windows.Controls.Control[] { DrivingEnabled, DrivingWizard, DrivingXboxPreset, DrivingLiveInput, ChosenBindings, DrivingBind, DrivingSaveProfile, DrivingLoadProfile, DrivingTransmission, DrivingDirectLaunchDevice, DrivingWarnMissing }) control.IsEnabled = can;
         SteeringLinearity.IsEnabled = can; ClutchShiftThreshold.IsEnabled = can && driving.Transmission == "hpattern_clutch";
-        ShowChosen(can);
+        ShowChosen(can); Watch();
 
         Mouse.Show(Value.ChaseMouseMode, ChaseMouseMode.IsEnabled);
         var label = RecenterShortcut.Label(Value.RecenterKey, Value.RecenterModifiers);
@@ -110,17 +120,21 @@ internal sealed partial class ControlsPage : SettingsPage
     }
     private void Change(Action<DrivingControls> change) { if (!Showing) Shell.EditDriving(change); }
 
-    private void WizardClick(object sender, RoutedEventArgs e) => Capture(null, false);
-    private void KeyClick(object sender, RoutedEventArgs e) => Capture(Action, true);
-    private void DeviceClick(object sender, RoutedEventArgs e) => Capture(Action, false);
-    private void Capture(string? action, bool keyboard)
+    private void WizardClick(object sender, RoutedEventArgs e) => Capture(null);
+    private void BindClick(object sender, RoutedEventArgs e) => Capture(Action);
+    private void ActionDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        var view = new BindingView(action, keyboard, OpenInput, listenAll: Shell.Draft.Driving.ListenAllDevices);
+        if (e.ChangedButton == MouseButton.Left && DrivingBind.IsEnabled && ItemsControl.ContainerFromElement(DrivingActions, (DependencyObject)e.OriginalSource) is ListBoxItem) Capture(Action);
+    }
+    private void Capture(string? action)
+    {
+        var view = new BindingView(action, OpenInput);
         Shell.Present(view);
+        // The key that was just bound is often tried next. It must not press Bind again.
+        (DrivingActions.ItemContainerGenerator.ContainerFromItem(DrivingActions.SelectedItem) as UIElement ?? DrivingActions).Focus();
         if (!view.Kept) return;
         Shell.EditDriving(d =>
         {
-            d.ListenAllDevices = view.ListenAllDevices;
             foreach (var binding in view.Bindings) d.Assign(binding);
             if (view.Bindings.Count > 0) d.Enabled = true;
         });
@@ -137,6 +151,56 @@ internal sealed partial class ControlsPage : SettingsPage
 
     private void TransmissionChosen(object sender, SelectionChangedEventArgs e) { if (DrivingTransmission.SelectedItem is ContentItem item) Change(d => d.Transmission = item.Id); }
     private void DeviceChosen(object sender, SelectionChangedEventArgs e) { if (DrivingDirectLaunchDevice.SelectedItem is ContentItem item) Change(d => d.DirectLaunchDevice = item.Id); }
+
+    // --- What is pressed now --------------------------------------------------------------
+
+    // Reads the devices only while the list is in front and no game runs. Opening them takes a
+    // moment, so that happens on the side.
+    private void Watch()
+    {
+        var shown = DrivingPart.IsVisible && Shell.Now.Idle;
+        if (shown && window is null && Window.GetWindow(this) is { } found)
+        {
+            window = found; window.Activated += WindowChanged; window.Deactivated += WindowChanged;
+            changes = new(Shell.Handle, OpenDevices); OpenDevices();
+        }
+        else if (!shown && window is not null)
+        {
+            window.Activated -= WindowChanged; window.Deactivated -= WindowChanged; window = null;
+            changes?.Dispose(); changes = null; ++opening; Use(null);
+        }
+        var reads = window is { IsActive: true }; if (reads == live.IsEnabled) return;
+        live.IsEnabled = reads; if (!reads) Darken();
+    }
+    private void WindowChanged(object? sender, EventArgs e) => Watch();
+    private async void OpenDevices()
+    {
+        var turn = ++opening; var handle = Shell.Handle; IDrivingInput? opened = null;
+        // Without device support the keys still light up; Bind and Live input say what is missing.
+        try { opened = await System.Threading.Tasks.Task.Run(() => OpenInput(handle)); } catch (Exception) { }
+        if (turn == opening) Use(opened); else opened?.Dispose();
+    }
+    internal void Use(IDrivingInput? devices) { input?.Dispose(); input = devices; pressed.Reset(); }
+    private void Darken() { foreach (var row in rows) row.Darken(); foreach (var row in ChosenBindings.ItemsSource as BindingRow[] ?? []) row.Press(0); }
+
+    internal void Poll(long now)
+    {
+        var levels = pressed.Read(input, Shell.Draft.Driving.Bindings, KeyIsDown); var lit = levels.Where(l => PressedBindings.Lit(l.Key, l.Value)).Select(l => l.Key).ToArray(); var before = rows.Where(r => r.Lit).ToHashSet();
+        foreach (var row in rows) row.Press(lit.Any(b => b.Action == row.Action), now);
+        foreach (var row in ChosenBindings.ItemsSource as BindingRow[] ?? []) row.Press(levels.GetValueOrDefault(row.Binding), input is not null);
+        // A button that belongs to a row out of sight brings it into view. Pedals and the wheel do
+        // not, because they are never quite still, nor do keys that already move in the list.
+        var found = rows.Where(r => r.Lit && !before.Contains(r) && lit.Any(b => b.Action == r.Action && !DrivingInput.IsAxis(b) && !(b.Keyboard && DrivingActions.IsKeyboardFocusWithin && DrivingInput.KeyOf(b) is >= 0x21 and <= 0x28))).ToArray();
+        if (found.Length > 0 && !rows.Any(r => r.Lit && InSight(r))) Reveal(found[0]);
+    }
+    private bool InSight(ActionRow row) => Place(row) is var (list, top, height) && top >= 0 && top + height <= list.ViewportHeight;
+    private void Reveal(ActionRow row) { if (Place(row) is var (list, top, height)) list.ScrollToVerticalOffset(list.VerticalOffset + top - (list.ViewportHeight - height) / 2); }
+    // Only the list moves: the page may show something else.
+    private (ScrollViewer List, double Top, double Height)? Place(ActionRow row)
+    {
+        if (DrivingActions.ItemContainerGenerator.ContainerFromItem(row) is not ListBoxItem item || VisualTreeHelper.GetChildrenCount(DrivingActions) == 0 || ((Border)VisualTreeHelper.GetChild(DrivingActions, 0)).Child is not ScrollViewer list || !item.IsDescendantOf(list)) return null;
+        return (list, item.TranslatePoint(new(), list).Y, item.ActualHeight);
+    }
 
     // --- Profiles -----------------------------------------------------------------------
 
@@ -170,40 +234,68 @@ internal sealed partial class ControlsPage : SettingsPage
     private void RecenterKeyClick(object sender, RoutedEventArgs e) { RecenterKey.Focus(); Shell.CaptureRecenter(true); }
     private void RecenterDeviceClick(object sender, RoutedEventArgs e)
     {
-        var view = new BindingView("Recenter", false, OpenInput, recenter: true); Shell.Present(view);
+        var view = new BindingView("Recenter", OpenInput, recenter: true); Shell.Present(view);
         if (!view.Kept || view.Bindings.FirstOrDefault() is not { } binding) return;
         DeviceRecenter.Validate(binding); Shell.Edit(c => c with { RecenterDevice = binding });
     }
     private void ClearRecenterClick(object sender, RoutedEventArgs e) => Shell.Edit(c => c with { RecenterDevice = null });
 }
 
-/// <summary>One action in the list, with everything it is bound to.</summary>
+/// <summary>One action in the list, with everything it is bound to and whether that is pressed now.</summary>
 internal sealed class ActionRow(string action, string group) : INotifyPropertyChanged
 {
-    private string inputs = "";
+    private DrivingBinding[] bindings = [];
+    private long until;
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Action { get; } = action;
     public string Group { get; } = group;
-    public string Inputs { get => inputs; set { if (inputs == value) return; inputs = value; PropertyChanged?.Invoke(this, new(nameof(Inputs))); PropertyChanged?.Invoke(this, new(nameof(InputsTip))); } }
-    // The list may be too narrow for them all.
-    public string? InputsTip => inputs.Length > 0 ? inputs : null;
-    public override string ToString() => Action + ": " + (Inputs.Length > 0 ? Inputs : "game binding");
+    public string Keys { get; private set; } = "";
+    public string Devices { get; private set; } = "";
+    // The columns may be too narrow for them all.
+    public string? KeysTip => Keys.Length > 0 ? Keys : null;
+    public string? DevicesTip => bindings.Any(b => !b.Keyboard) ? Devices : null;
+    public bool Bound => bindings.Length > 0;
+    public bool Lit { get; private set; }
+    public void Show(DrivingBinding[] value)
+    {
+        if (Devices.Length > 0 && bindings.SequenceEqual(value)) return;
+        bindings = value; Keys = string.Join(", ", value.Where(b => b.Keyboard).Select(BindingRow.Name));
+        Devices = value.Length == 0 ? "Game's own" : string.Join(", ", value.Where(b => !b.Keyboard).Select(BindingRow.Describe)); PropertyChanged?.Invoke(this, new(null));
+    }
+    // A short tap stays lit long enough to be seen.
+    public void Press(bool pressed, long now)
+    {
+        if (pressed) until = now + 200;
+        var lit = pressed || now < until; if (lit == Lit) return; Lit = lit; PropertyChanged?.Invoke(this, new(nameof(Lit)));
+    }
+    public void Darken() { until = 0; Press(false, 0); }
+    public override string ToString() => $"{Action}: {(Bound ? string.Join(", ", bindings.Select(BindingRow.Describe)) : "game's own binding")}";
 }
 
-/// <summary>One binding of the chosen action.</summary>
-internal sealed class BindingRow(DrivingBinding binding)
+/// <summary>One binding of the chosen action, and how far it is pressed now.</summary>
+internal sealed class BindingRow(DrivingBinding binding) : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
     public DrivingBinding Binding { get; } = binding;
     public string Input { get; } = Name(binding);
-    public string Device => Binding.Device;
     public string DeviceId => Binding.DeviceId;
+    public string Where { get; private set; } = Place(binding);
+    public double Level { get; private set; }
     public string Range => $"Deadzone {Binding.DeadZone:P0} · full at {Binding.Saturation:P0}";
     public Visibility Analogue => DrivePage.Shown(DrivingInput.IsAxis(Binding));
     // Any device input can be calibrated, as in Classic.
     public Visibility Calibrates => DrivePage.Shown(!Binding.Keyboard);
+    // level: null when the device is not connected. known: the devices could be read at all.
+    public void Press(double? level, bool known = false)
+    {
+        var where = Place(Binding) + (level is null && known ? " · not connected" : ""); if (where != Where) { Where = where; PropertyChanged?.Invoke(this, new(nameof(Where))); }
+        if (Level != (level ?? 0)) { Level = level ?? 0; PropertyChanged?.Invoke(this, new(nameof(Level))); }
+    }
+    private static string Place(DrivingBinding binding) => " · " + binding.Device;
+    public static string Describe(DrivingBinding binding) => binding.Keyboard ? Name(binding) : Name(binding) + Place(binding);
     public static string Name(DrivingBinding binding)
     {
-        if (binding.Keyboard) return KeyCodes.Name(Convert.ToInt32(binding.Input[10..], 16));
+        if (binding.Keyboard) return KeyCodes.Name(DrivingInput.KeyOf(binding));
         var text = DrivingInput.InputDescription(binding);
         if (binding.Input.StartsWith("xinput_button_", StringComparison.Ordinal)) text = text["button ".Length..] + " button"; else text = text.Replace("dpad", "D-pad");
         return char.ToUpperInvariant(text[0]) + text[1..];
@@ -244,10 +336,10 @@ public sealed class MouseButtons : Drawn
     private bool on;
     internal void Show(string value, bool enabled) { if ((mode, on) == (value, enabled)) return; (mode, on) = (value, enabled); InvalidateVisual(); }
     protected override Size MeasureOverride(Size s) => new(84, 100);
-    protected override void OnRender(System.Windows.Media.DrawingContext dc)
+    protected override void OnRender(DrawingContext dc)
     {
-        const double w = 58, h = 92, x = 13, y = 4; var line = new System.Windows.Media.Pen(Colour(on ? "Ink" : "Edge"), 1.5); var held = Colour(on ? "Accent" : "Edge");
-        var body = new System.Windows.Media.RectangleGeometry(new(x, y, w, h), w / 2, w / 2);
+        const double w = 58, h = 92, x = 13, y = 4; var line = new Pen(Colour(on ? "Ink" : "Edge"), 1.5); var held = Colour(on ? "Accent" : "Edge");
+        var body = new RectangleGeometry(new(x, y, w, h), w / 2, w / 2);
         dc.DrawGeometry(Colour("Cell"), null, body); dc.PushClip(body);
         if (mode is "left") dc.DrawRectangle(held, null, new(x, y, w / 2, 38)); if (mode is "right") dc.DrawRectangle(held, null, new(x + w / 2, y, w / 2, 38));
         dc.Pop(); dc.DrawGeometry(null, line, body);
@@ -255,7 +347,7 @@ public sealed class MouseButtons : Drawn
         dc.DrawRoundedRectangle(Colour("Cell"), line, new(x + w / 2 - 4, y + 11, 8, 16), 4, 4);
         if (mode != "always") return;
         // No button: the mouse only moves.
-        var move = new System.Windows.Media.Pen(held, 2.5);
+        var move = new Pen(held, 2.5);
         foreach (var side in new[] { -1, 1 }) { double tip = x + w / 2 + side * 17, back = tip - side * 7; dc.DrawLine(move, new(back, y + 54), new(tip, y + 61)); dc.DrawLine(move, new(tip, y + 61), new(back, y + 68)); }
     }
 }

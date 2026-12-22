@@ -293,7 +293,7 @@ internal static class ModernSettingsTests
                     {
                         "CockpitDriver" or "CockpitExposureLimit" => now.CanAdjustCockpit, "PerformanceFollowView" => now.CanPlacePerformance, "PageRuntime" => now.CanChangeSession, "PageRefreshHeadset" => now.CanRefreshHeadset,
                         "UndoGraphicsPreset" => now.CanUndoGraphics, "IntelAOIT" or "IntelAVSM" => false, "ProfileName" or "StartFrom" => now.Idle, "ResetSeat" => now.Editable && shell.Draft.Seats.For((Part<C.ComboBox>(shell, "SeatCar").SelectedItem as ContentItem)?.Id) != new SeatOffset(),
-                        "DrivingEnabled" or "DrivingWizard" or "DrivingXboxPreset" or "DrivingLiveInput" or "DrivingBindKeyboard" or "DrivingBindDevice" or "DrivingSaveProfile" or "DrivingLoadProfile" or "DrivingTransmission" or "DrivingDirectLaunchDevice" or "DrivingWarnMissing"
+                        "DrivingEnabled" or "DrivingWizard" or "DrivingXboxPreset" or "DrivingLiveInput" or "DrivingBind" or "DrivingSaveProfile" or "DrivingLoadProfile" or "DrivingTransmission" or "DrivingDirectLaunchDevice" or "DrivingWarnMissing"
                             or "SteeringLinearity" or "ChosenBindings" or "RecenterKey" => now.CanChangeControls,
                         "ClutchShiftThreshold" or "DrivingResetAction" => false, "ClearRecenterDevice" => now.Editable && choices.RecenterDevice is not null,
                         "ForceFeedbackOverride" or "ControllerRumble" or "RumbleEngine" or "RumbleBraking" or "ChaseFreeLook" => now.CanPrepareNext,

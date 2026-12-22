@@ -137,6 +137,27 @@ internal sealed class DrivingInput : IDrivingInput
     }
     internal static bool PovNeutral(uint value) => (value & 0xffff) == 0xffff;
     internal static bool IsAxis(DrivingBinding binding) => DrivingControls.DirectAxes.Contains(binding.Input) || DrivingControls.XboxAxes.Contains(binding.Input);
+    // The number of a binding's axis, or -1; and of its button.
+    internal static int AxisOf(DrivingBinding binding) => Array.IndexOf(binding.DeviceType == "xinput_pad" ? DrivingControls.XboxAxes : DrivingControls.DirectAxes, binding.Input);
+    internal static int ButtonOf(DrivingBinding binding) => binding.DeviceType == "xinput_pad" ? Array.IndexOf(DrivingControls.XboxButtons, binding.Input) : int.Parse(binding.Input[10..]);
+    internal static int KeyOf(DrivingBinding binding) => Convert.ToInt32(binding.Input[10..], 16);
+    // How far a device input is pressed, 0 to 1, after its direction, deadzone and sensitivity.
+    internal static double Level(DrivingBinding binding, Sample sample)
+    {
+        if (sample.Connected == 0) return 0;
+        if (AxisOf(binding) is var axis && axis < 0)
+        {
+            // A diagonal presses both of its neighbours.
+            if (IsHat(binding)) return sample.Pov[binding.Input[8] - '0'] is var hat && !PovNeutral(hat) && Math.Abs(((int)(hat % 36000) - Array.IndexOf(HatDirections, binding.Input[10..]) * 9000 + 54000) % 36000 - 18000) <= 4500 ? 1 : 0;
+            return ButtonOf(binding) is >= 0 and < 128 and var button && sample.Buttons[button] != 0 ? 1 : 0;
+        }
+        if ((sample.Axes & 1u << axis) == 0 || !float.IsFinite(sample.Values[axis])) return 0;
+        var value = Math.Clamp((double)sample.Values[axis], -1, 1); double dead = (double)binding.DeadZone, full = (double)binding.Saturation;
+        // An Xbox trigger starts at 0, any other pedal or lever at one end.
+        var travel = binding.Calibration switch { "biDirLower" => -value, "biDirUpper" => value, "uniDirNeg" => (1 - value) / 2, _ => binding.DeviceType == "xinput_pad" && axis >= 4 ? value : (1 + value) / 2 };
+        return Math.Clamp((travel - dead) / (full - dead), 0, 1);
+    }
+    private static readonly string[] HatDirections = ["up", "right", "down", "left"];
     internal static bool IsHat(DrivingBinding binding) => binding.Input.StartsWith("di_dpad_", StringComparison.Ordinal);
     public static DrivingBinding? Detect(string action, Device device, Sample baseline, Sample current, bool axesOnly = false, bool buttonsOnly = false)
     {
@@ -153,7 +174,7 @@ internal sealed class DrivingInput : IDrivingInput
                 {
                     var direction = PovDirection(current.Pov[i]);
                     if (PovNeutral(baseline.Pov[i]) && direction >= 0)
-                        return result with { Input = $"di_dpad_{i}_" + new[] { "up", "right", "down", "left" }[direction] };
+                        return result with { Input = $"di_dpad_{i}_" + HatDirections[direction] };
                 }
             for (var i = 0; i < 128; ++i)
             {
@@ -200,7 +221,7 @@ internal sealed class DrivingInput : IDrivingInput
     }
     public static string InputDescription(DrivingBinding binding)
     {
-        if (binding.Keyboard) return new KeysConverter().ConvertToString((Keys)Convert.ToInt32(binding.Input[10..], 16)) ?? binding.Input;
+        if (binding.Keyboard) return new KeysConverter().ConvertToString((Keys)KeyOf(binding)) ?? binding.Input;
         var direction = binding.Calibration switch { "biDirLower" => " (−)", "biDirUpper" => " (+)", "uniDirNeg" => " (inverted)", _ => "" };
         return binding.Input.Replace("xinput_", "").Replace("di_", "").Replace('_', ' ') + direction;
     }
@@ -281,13 +302,13 @@ internal sealed class DrivingCapture(DrivingInput.Device device, string action)
             if (analog && now - candidateSince < 100) return;
             WaitingForRelease = true;
         }
-        var axis = Array.IndexOf(device.Xbox ? DrivingControls.XboxAxes : DrivingControls.DirectAxes, candidate!.Input);
+        var axis = DrivingInput.AxisOf(candidate!);
         bool released;
         if (axis >= 0) released = Math.Abs(current.Values[axis] - baseline.Values[axis]) < .12f;
-        else if (DrivingInput.IsHat(candidate)) released = DrivingInput.PovNeutral(current.Pov[candidate.Input[8] - '0']);
+        else if (DrivingInput.IsHat(candidate!)) released = DrivingInput.PovNeutral(current.Pov[candidate!.Input[8] - '0']);
         else
         {
-            var button = device.Xbox ? Array.IndexOf(DrivingControls.XboxButtons, candidate.Input) : int.Parse(candidate.Input[10..]);
+            var button = DrivingInput.ButtonOf(candidate!);
             released = button >= 0 && current.Buttons[button] == 0;
         }
         if (!released) { releaseSince = -1; return; }

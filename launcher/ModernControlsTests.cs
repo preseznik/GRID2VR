@@ -52,8 +52,7 @@ internal static class ModernControlsTests
         For(800); var rest = inputs.Samples[device.Id]; var pressed = rest.Copy(); press(pressed); inputs.Samples[device.Id] = pressed; For(hold); inputs.Samples[device.Id] = rest; For(200);
     }
 
-    private static BindingView Listening(string? action, bool keyboard, IDrivingInput inputs, bool recenter = false, bool all = true)
-        => Opened(new BindingView(action, keyboard, _ => inputs, recenter, all));
+    private static BindingView Listening(string? action, IDrivingInput inputs, bool recenter = false) => Opened(new BindingView(action, _ => inputs, recenter));
     // On screen and in front, but only the test moves time.
     private static BindingView Opened(BindingView view) { view.Opened(); Stop(view); view.Resumed(); return view; }
     private static void Stop(DialogView view) => ((W.Threading.DispatcherTimer)view.GetType().GetField("timer", Flags)!.GetValue(view)!).Stop();
@@ -66,7 +65,10 @@ internal static class ModernControlsTests
         {
             SameFile(shell, client);
             Keys();
+            Anything();
             Devices();
+            Levels();
+            Lights(root, shell);
             Calibrating(root);
             Live(root);
             Saving(shell, client);
@@ -131,18 +133,18 @@ internal static class ModernControlsTests
             Wizard(now => run.Poll(inputs, now, none), run, inputs, () => run.Next(null), run.Skip, run.Accept, run.End); Check(form.DialogResult == DialogResult.OK); Call("Take", form); Call("RefreshRows");
         }
         Same("the wizard"); Check(shell.Draft.Driving is { Enabled: true, Bindings.Count: 8 } && Part<Option>(shell, "DrivingEnabled").IsChecked == true && shell.Draft.Unsaved && shell.Now.CanSave);
-        Check(((ActionRow)actions.Items[0]).Inputs == "X axis (−)" && actions.Items.Cast<ActionRow>().Single(r => r.Action == "Handbrake").Inputs == "A button");
+        Check(((ActionRow)actions.Items[0]).Devices == "X axis (−) · G29 Racing Wheel" && ((ActionRow)actions.Items[4]).Devices == "Game's own" && actions.Items.Cast<ActionRow>().Single(r => r.Action == "Handbrake") is { Devices: "A button · Xbox controller 1", Keys: "" });
 
         // One key and one button for an action that has others.
         foreach (var (action, key) in new[] { ("Handbrake", 0x20), ("Pause", 0x1B), ("Look Back", 0xA1), ("Look Back", 0xA3) })
         {
             Choose(action); shell.Present = view => { var binding = Opened((BindingView)view); Raise(binding, key); Release(binding); Check(binding.Kept); };
-            Click(Part<C.Button>(shell, "DrivingBindKeyboard"));
+            Click(Part<C.Button>(shell, "DrivingBind"));
             using var form = new DrivingBindingForm(action, true); Send(form, key); Run(form).Poll(null, time, none); Run(form).Poll(null, time + 200, none); Call("Take", form); Call("RefreshRows"); Same("key for " + action);
         }
-        Check(shell.Draft.Driving.For("Look Back").Single().Input == "vk_code_0xA3");
-        // Cancelling changes nothing, not even which devices are listened to.
-        var before = shell.Draft.Driving.Copy(); shell.Present = view => Click(Part<C.Button>(view, "BindingCancel")); Click(Part<C.Button>(shell, "DrivingBindDevice")); Check(shell.Draft.Driving.Same(before));
+        Check(shell.Draft.Driving.For("Look Back").Single().Input == "vk_code_0xA3" && actions.Items.Cast<ActionRow>().Single(r => r.Action == "Handbrake") is { Devices: "A button · Xbox controller 1", Keys: "Space" });
+        // Cancelling changes nothing.
+        var before = shell.Draft.Driving.Copy(); shell.Present = view => Click(Part<C.Button>(view, "BindingCancel")); Click(Part<C.Button>(shell, "DrivingBind")); Check(shell.Draft.Driving.Same(before));
 
         // Calibration, removing and resetting.
         var pedal = shell.Draft.Driving.For("Accelerate").Single(); Choose("Accelerate"); var calibrated = pedal;
@@ -210,16 +212,16 @@ internal static class ModernControlsTests
         if (lost.Length > 0) throw new Exception("Modern controls: WPF renumbers keys " + string.Join(", ", lost.Select(k => k.ToString("X2"))));
         foreach (var key in new[] { 0x1B, 0x0D, 0x20, 0x08, 0x70, 0x79, 0x22, 0x25, 0x60, 0x6B, 0x41, 0x31, 0xBC, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5 })
         {
-            var view = Listening("Horn", true, nothing); Check(Raise(view, key) && !view.Kept); view.Poll(time, k => k == key); view.Poll(time + 900, k => k == key); Check(!view.Kept); // Still held.
-            Check(Part<C.TextBlock>(view, "BindingStatus").Text == KeyCodes.Name(key) + " — release to continue."); Release(view);
+            var view = Listening("Horn", nothing); Check(Raise(view, key) && !view.Kept); view.Poll(time, k => k == key); view.Poll(time + 900, k => k == key); Check(!view.Kept); // Still held.
+            Check(Part<C.TextBlock>(view, "BindingStatus").Text == KeyCodes.Name(key) + " — let go to finish."); Release(view);
             using var form = new DrivingBindingForm("Horn", true); Check(Send(form, key)); Run(form).Poll(null, time, none); Run(form).Poll(null, time + 200, none);
             if (!view.Kept || view.Bindings.Single() != Key("Horn", key) || form.Bindings.Single() != view.Bindings.Single()) throw new Exception($"Modern controls: key {key:X2} is bound as {view.Bindings.FirstOrDefault()?.Input}, in Classic as {form.Bindings.FirstOrDefault()?.Input}.");
         }
         // AltGr arrives as Left Ctrl and Right Alt together, and is bound as the one key it is.
-        var both = Listening("Horn", true, nothing); Check(Raise(both, 0xA2) && Raise(both, 0xA5)); Release(both); using var classic = new DrivingBindingForm("Horn", true); Check(Send(classic, 0xA2) && Send(classic, 0xA5)); Run(classic).Poll(null, time, none); Run(classic).Poll(null, time + 200, none);
+        var both = Listening("Horn", nothing); Check(Raise(both, 0xA2) && Raise(both, 0xA5)); Release(both); using var classic = new DrivingBindingForm("Horn", true); Check(Send(classic, 0xA2) && Send(classic, 0xA5)); Run(classic).Poll(null, time, none); Run(classic).Poll(null, time + 200, none);
         Check(both.Bindings.Single() == Key("Horn", 0xA5) && classic.Bindings.Single() == both.Bindings.Single());
         // The first key counts, a held one does not repeat into the next step, and Tab reaches the buttons.
-        var steps = Listening(null, true, nothing); Check(Raise(steps, 0x41) && Raise(steps, 0x42)); Release(steps); Check(Run(steps).Wizard.Step == 1 && Raise(steps, 0x41, repeat: true)); Release(steps); Check(Run(steps).Wizard.Step == 1);
+        var steps = Listening(null, nothing); Check(Raise(steps, 0x41) && Raise(steps, 0x42)); Release(steps); Check(Run(steps).Wizard.Step == 1 && Raise(steps, 0x41, repeat: true)); Release(steps); Check(Run(steps).Wizard.Step == 1);
         Check(!Raise(steps, 0x09) && !Raise(steps, 0x09, repeat: true) && Raise(steps, 0x5B) && Part<C.TextBlock>(steps, "BindingStatus").Text == "That key is not supported. Try another.");
         // A key pressed for another window is forgotten. Escape is a key here, so no button takes it.
         Raise(steps, 0x43); steps.Paused(); Release(steps); steps.Resumed(); Release(steps); Check(Run(steps).Wizard.Step == 1 && !All(Laid(steps)).OfType<C.Button>().Any(b => b.IsCancel));
@@ -231,26 +233,111 @@ internal static class ModernControlsTests
 
     // --- Devices ------------------------------------------------------------------------
 
+    // Whatever is pressed or moved is bound, without choosing the keyboard or a device first.
+    private static void Anything()
+    {
+        string Status(BindingView view) => Part<C.TextBlock>(view, "BindingStatus").Text; var inputs = new Inputs(wheel, shifter, pad);
+        void Hold(DrivingInput.Device device, Action<DrivingInput.Sample> press) { var next = inputs.Samples[device.Id].Copy(); press(next); inputs.Samples[device.Id] = next; }
+        void Wait(BindingView view, int span, Func<int, bool>? down = null) { for (var end = time + span; time < end; time += 40) view.Poll(time, down ?? none); }
+        foreach (var (device, press, expected) in new (DrivingInput.Device, Action<DrivingInput.Sample>, DrivingBinding)[]
+        {
+            (wheel, s => s.Buttons[3] = 1, On(wheel, "Handbrake", "di_button_3")), (wheel, s => s.Pov[0] = 9000, On(wheel, "Handbrake", "di_dpad_0_right")), (wheel, s => s.Values[1] = -1, On(wheel, "Handbrake", "di_y_axis", "uniDirNeg")),
+            (shifter, s => s.Buttons[0] = 1, On(shifter, "Handbrake", "di_button_0")), (pad, s => s.Buttons[12] = 1, On(pad, "Handbrake", "xinput_button_a")), (pad, s => s.Values[5] = 1, On(pad, "Handbrake", "xinput_right_trigger")),
+        })
+        {
+            var view = Listening("Handbrake", inputs); Gesture(now => view.Poll(now, none), inputs, device, press);
+            if (!view.Kept || view.Bindings.Single() != expected) throw new Exception($"Modern controls: {expected.Input} is detected as {view.Bindings.FirstOrDefault()?.Input}.");
+        }
+        // The same window takes a key, right away and with devices connected. What it hears is shown until it is let go.
+        var keys = Listening("Handbrake", inputs); Wait(keys, 80); Check(Status(keys).StartsWith("Press a key or button.", StringComparison.Ordinal)); Wait(keys, 800); Check(Status(keys) == "Ready.");
+        var box = Part<C.Border>(keys, "BindingCapture"); W.Media.Brush quiet = box.Background; Check(Raise(keys, 0x20)); Wait(keys, 200, k => k == 0x20); Check(Status(keys) == "Space — let go to finish." && box.Background != quiet && !keys.Kept); Wait(keys, 240); Check(keys.Kept && keys.Bindings.Single() == Key("Handbrake", 0x20));
+        // Nothing has to be chosen first; the choices are one click away.
+        var plain = Laid(Listening("Handbrake", inputs)); bool Choices() => All(Laid(plain)).OfType<W.FrameworkElement>().Any(e => e is Segments or C.ComboBox && e.IsVisibleIn(plain)); Check(!Choices()); Click(Part<C.Button>(plain, "BindingNarrow")); Check(Choices());
+        // A pedal that moves along does not win from a key. A button does: some wheels send a key with it.
+        var rest = inputs.Samples[wheel.Id]; var view2 = Listening("Handbrake", inputs); Wait(view2, 800); Hold(wheel, s => s.Values[1] = -1); Wait(view2, 200); Check(Raise(view2, 0x20)); Wait(view2, 120, k => k == 0x20); Wait(view2, 240); Check(view2.Kept && view2.Bindings.Single() == Key("Handbrake", 0x20)); inputs.Samples[wheel.Id] = rest;
+        foreach (var first in new[] { true, false })
+        {
+            var both = Listening("Handbrake", inputs); Wait(both, 800); if (first) { Check(Raise(both, 0x20)); Wait(both, 40, _ => true); } Hold(wheel, s => s.Buttons[3] = 1); Wait(both, 120, _ => true); if (!first) { Check(Raise(both, 0x20)); Wait(both, 40, _ => true); }
+            Check(Status(both) == "Button 3 · G29 Racing Wheel — let go to finish."); inputs.Samples[wheel.Id] = rest; Wait(both, 240); Check(both.Kept && both.Bindings.Single() == On(wheel, "Handbrake", "di_button_3"));
+        }
+        // What was held before the window opened is not an answer.
+        Hold(wheel, s => s.Buttons[3] = 1); var held = Listening("Handbrake", inputs); Wait(held, 800); inputs.Samples[wheel.Id] = rest; Wait(held, 400); Check(!held.Kept && Status(held) == "Ready."); Gesture(now => held.Poll(now, none), inputs, wheel, s => s.Buttons[3] = 1); Check(held.Kept);
+        // Alt+F4 closes and Shift+Tab goes back; neither binds Alt or Shift.
+        foreach (var (hold, then) in new[] { (0xA4, 0x73), (0xA0, 0x09) }) { var leaves = Listening("Handbrake", inputs); Check(Raise(leaves, hold) && !Raise(leaves, then)); Wait(leaves, 400); Check(!leaves.Kept && Status(leaves) != ""); }
+        // The wizard goes on by itself, says what it heard, and can go back to correct it.
+        var wizard = Listening(null, inputs); var back = Part<C.Button>(wizard, "WizardBack"); string Last() => Part<C.TextBlock>(wizard, "BindingLast").Text; Check(!back.IsEnabled && Last() == "");
+        Check(Raise(wizard, 0x41)); Wait(wizard, 240); Check(Run(wizard).Wizard.Action == "Steer Right" && Last() == "Bound Steer Left to A." && back.IsEnabled); Click(back); Check(Run(wizard).Wizard.Action == "Steer Left" && Last() == "" && !back.IsEnabled);
+        Gesture(now => wizard.Poll(now, none), inputs, wheel, s => s.Values[0] = -.9f); Check(Last() == "Bound Steer Left to X axis (−) · G29 Racing Wheel."); Click(Part<C.Button>(wizard, "WizardSkip")); Check(Last() == ""); Click(back); Check(Raise(wizard, 0x27)); Wait(wizard, 240);
+        while (!Run(wizard).Wizard.Asking) Click(Part<C.Button>(wizard, "WizardSkip")); Check(wizard.Bindings.SequenceEqual([On(wheel, "Steer Left", "di_x_axis", "biDirLower"), Key("Steer Right", 0x27)]) && !back.IsEnabled);
+    }
+
     private static void Devices()
     {
         string Status(BindingView view) => Part<C.TextBlock>(view, "BindingStatus").Text;
-        // An axis only, a button only, and one device of several.
-        var inputs = new Inputs(wheel, shifter); var view = Listening("Handbrake", false, inputs); Pick(Part<Segments>(view, "BindingKind"), "Axis");
+        void Choose(BindingView view, string id) { Click(Part<C.Button>(view, "BindingNarrow")); var list = Part<C.ComboBox>(view, "BindingDevices"); Check(list.IsVisibleIn(Laid(view))); list.SelectedItem = list.Items.Cast<ContentItem>().Single(d => d.Id == id); }
+        // An axis only, a button only, one device of several, or only the keyboard.
+        var inputs = new Inputs(wheel, shifter); var view = Listening("Handbrake", inputs); Pick(Part<Segments>(view, "BindingKind"), "Axis"); Check(!Raise(view, 0x41));
         Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[3] = 1); Check(!view.Kept); Gesture(now => view.Poll(now, none), inputs, wheel, s => { s.Values[2] = 1; s.Buttons[3] = 1; }); Check(view.Kept && view.Bindings.Single().Input == "di_z_axis");
-        view = Listening("Gear 1", false, inputs); var devices = Part<C.ComboBox>(view, "BindingDevices"); Check(devices.Items.Count == 3 && devices.SelectedIndex == 0 && view.ListenAllDevices); devices.SelectedIndex = 2; Check(!view.ListenAllDevices);
+        view = Listening("Gear 1", inputs); Check(Part<C.ComboBox>(view, "BindingDevices") is { Items.Count: 4, SelectedIndex: 0 }); Choose(view, shifter.Id); Check(!Raise(view, 0x41));
         Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[3] = 1); Check(!view.Kept); Gesture(now => view.Poll(now, none), inputs, shifter, s => s.Buttons[0] = 1); Check(view.Kept && view.Bindings.Single() == On(shifter, "Gear 1", "di_button_0"));
-        view = Listening("Gear 1", false, inputs, all: false); Check(Part<C.ComboBox>(view, "BindingDevices").SelectedIndex == 1 && !view.ListenAllDevices);
-        // Recentering takes a button or hat, never an axis.
-        view = Listening("Recenter", false, inputs, recenter: true); Check(!Part<Segments>(view, "BindingKind").IsVisibleIn(view) && !Part<Segments>(view, "BindingSource").IsVisibleIn(view));
+        view = Listening("Gear 1", inputs); Choose(view, "Keyboard"); Check(!Part<Segments>(view, "BindingKind").IsEnabled); Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[3] = 1); Check(!view.Kept && Raise(view, 0x31)); Release(view); Check(view.Kept);
+        // Recentering takes a button or hat, never an axis or a key, so Escape cancels there.
+        view = Listening("Recenter", inputs, recenter: true); Click(Part<C.Button>(view, "BindingNarrow")); Check(!Part<Segments>(view, "BindingKind").IsVisibleIn(Laid(view)) && Part<C.ComboBox>(view, "BindingDevices").IsVisibleIn(view) && Part<C.ComboBox>(view, "BindingDevices").Items.Count == 3 && Part<C.Button>(view, "BindingCancel").IsCancel && !Raise(view, 0x1B));
         Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Values[2] = 1); Check(!view.Kept); Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[11] = 1); Check(view.Kept && view.Bindings.Single() == RecenterButton);
         // While another window is in front nothing is read. A device that goes away says so.
-        view = Listening("Horn", false, inputs); view.Paused(); Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[3] = 1); Check(!view.Kept); view.Resumed();
-        view.Poll(time, none); view.Poll(time += 40, none); var rest = inputs.Samples[wheel.Id]; var pressed = rest.Copy(); pressed.Buttons[3] = 1; inputs.Samples[wheel.Id] = pressed; view.Poll(time += 40, none); Check(Status(view) == "G29 Racing Wheel · button 3 — release / return to rest.");
-        pressed = pressed.Copy(); pressed.Connected = 0; inputs.Samples[wheel.Id] = pressed; view.Poll(time += 40, none); Check(Status(view) == "Device disconnected. Reconnect and Refresh." && !view.Kept);
-        // Without device support the keyboard still works, and Refresh tries again.
-        var tries = 0; view = new BindingView("Horn", false, _ => ++tries == 1 ? throw new IOException("Device input is missing.") : inputs); Opened(view); Check(Status(view) == "Device input is missing."); view.Poll(time, none); Check(Status(view) == "Device input is missing.");
-        Pick(Part<Segments>(view, "BindingSource"), "Keyboard"); Check(Raise(view, 0x48)); Release(view); Check(view.Kept);
-        tries = 0; view = Opened(new BindingView("Horn", false, _ => ++tries == 1 ? throw new IOException("Device input is missing.") : inputs)); Click(Part<C.Button>(view, "BindingRefresh")); view.Poll(time, none); Check(Part<C.ComboBox>(view, "BindingDevices").Items.Count == 3 && Status(view) != "Device input is missing.");
+        view = Listening("Horn", inputs); view.Paused(); Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[3] = 1); Check(!view.Kept); view.Resumed();
+        view.Poll(time, none); view.Poll(time += 40, none); var rest = inputs.Samples[wheel.Id]; var pressed = rest.Copy(); pressed.Buttons[3] = 1; inputs.Samples[wheel.Id] = pressed; view.Poll(time += 40, none); Check(Status(view) == "Button 3 · G29 Racing Wheel — let go to finish.");
+        pressed = pressed.Copy(); pressed.Connected = 0; inputs.Samples[wheel.Id] = pressed; view.Poll(time += 40, none); Check(Status(view) == "The device was disconnected." && !view.Kept); view.Poll(time += 2100, none); Check(Status(view) == "Press a key or button. Pedals, sticks and the wheel are ready in a moment…");
+        // Without device support keys can still be bound, and Refresh tries again. A chosen device that is gone gives way to all.
+        var tries = 0; view = Opened(new BindingView("Horn", _ => ++tries == 1 ? throw new IOException("Device input is missing.") : inputs)); view.Poll(time, none); Check(Status(view) == "Device input is missing. Keys can still be bound."); Check(Raise(view, 0x48)); Release(view); Check(view.Kept);
+        tries = 0; view = Opened(new BindingView("Horn", _ => ++tries == 1 ? throw new IOException("Device input is missing.") : tries == 2 ? inputs : new Inputs(shifter))); Click(Part<C.Button>(view, "BindingRefresh")); view.Poll(time, none); Check(Part<C.ComboBox>(view, "BindingDevices").Items.Count == 4 && !Status(view).Contains("missing", StringComparison.Ordinal));
+        Choose(view, wheel.Id); Click(Part<C.Button>(view, "BindingRefresh")); Check(Part<C.ComboBox>(view, "BindingDevices") is { Items.Count: 3, SelectedIndex: 0 } && Raise(view, 0x48));
+    }
+
+    // How far a binding is pressed, as the game reads it.
+    private static void Levels()
+    {
+        var sample = DrivingInput.Sample.Empty(); sample.Connected = 1; sample.Axes = 0xFF;
+        foreach (var (calibration, value, expected) in new[] { ("uniDirPos", -1f, 0d), ("uniDirPos", 0, .5), ("uniDirPos", 1, 1), ("uniDirNeg", 1, 0), ("uniDirNeg", -1, 1), ("biDirUpper", .4f, .4), ("biDirUpper", -.4f, 0), ("biDirLower", -.4f, .4), ("biDirLower", .4f, 0) })
+        {
+            sample.Values[2] = value; var level = DrivingInput.Level(On(wheel, "Brake", "di_z_axis", calibration), sample); if (Math.Abs(level - expected) > 1e-6) throw new Exception($"Modern controls: {calibration} at {value} is pressed {level}.");
+        }
+        sample.Values[2] = 0; var tuned = On(wheel, "Brake", "di_z_axis") with { DeadZone = .2m, Saturation = .8m }; Check(Math.Abs(DrivingInput.Level(tuned, sample) - .5) < 1e-6); sample.Values[2] = -.7f; Check(DrivingInput.Level(tuned, sample) == 0); sample.Values[2] = .7f; Check(DrivingInput.Level(tuned, sample) == 1);
+        sample.Values[5] = .3f; Check(Math.Abs(DrivingInput.Level(On(pad, "Accelerate", "xinput_right_trigger"), sample) - .3) < 1e-6); sample.Values[2] = float.NaN; Check(DrivingInput.Level(tuned, sample) == 0); sample.Axes = 0; Check(DrivingInput.Level(On(pad, "Accelerate", "xinput_right_trigger"), sample) == 0);
+        foreach (var (angle, on) in new (uint, string)[] { (0, "up"), (4500, "up right"), (9000, "right"), (13500, "right down"), (18000, "down"), (27000, "left"), (31500, "up left"), (35999, "up"), (uint.MaxValue, ""), (0xFFFF, "") })
+        {
+            sample.Pov[1] = angle; var lit = string.Join(' ', new[] { "up", "right", "down", "left" }.Where(d => DrivingInput.Level(On(wheel, "Horn", "di_dpad_1_" + d), sample) == 1)); if (lit != on) throw new Exception($"Modern controls: a hat at {angle} presses {lit}.");
+        }
+    }
+
+    // The list shows what is pressed right now, whichever device it is on.
+    private static void Lights(string root, Shell shell)
+    {
+        shell.Draft.LoadDriving(Example()); Go(shell, "Controls", "ControlsDriving"); Lay(shell, 1200, 900); var page = (ControlsPage)Part<C.ContentControl>(shell, "Page").Content; var list = Part<C.ListBox>(shell, "DrivingActions"); var inputs = new Inputs(wheel, pad);
+        var down = new HashSet<int>(); page.KeyIsDown = down.Contains; page.Use(inputs); long now = 5000; var scroll = All(list).OfType<C.ScrollViewer>().First();
+        string Lit(int wait = 400) { page.Poll(now += wait); Lay(shell, 1200, 900); return string.Join(", ", list.Items.Cast<ActionRow>().Where(r => r.Lit).Select(r => r.Action)); }
+        void Hold(DrivingInput.Device device, Action<DrivingInput.Sample>? press) { var next = DrivingInput.Sample.Empty(); next.Connected = 1; next.Axes = 0x47; if (device.Xbox) next.Axes = 0x3F; else next.Values[1] = 1; press?.Invoke(next); inputs.Samples[device.Id] = next; }
+        void Expect(string expected) { var lit = Lit(); if (lit != expected) throw new Exception($"Modern controls: lit are \"{lit}\" instead of \"{expected}\"."); }
+        void Top() { scroll.ScrollToTop(); Lay(shell, 1200, 900); }
+        Expect(""); down.Add(0xA1); Expect("Handbrake"); down.Clear(); Check(Lit(100) == "Handbrake"); Expect(""); // A short tap is still seen.
+        down.Add(0x25); Expect("Steer Left"); down.Clear(); Hold(wheel, s => s.Values[0] = .5f); Expect("Steer Right"); Hold(wheel, s => s.Values[0] = .05f); Expect(""); Hold(wheel, null); Expect("");
+        // A pedal that was never moved may report its middle; the clutch does here, and is not pressed.
+        Check(shell.Draft.Driving.For("Clutch").Single().Input == "di_slider_0" && inputs.Samples[wheel.Id].Values[6] == 0); Hold(wheel, s => s.Values[6] = -1); Expect(""); Hold(wheel, s => s.Values[6] = 1); Expect("Clutch"); Hold(wheel, null); Expect("Clutch"); Hold(wheel, s => s.Values[6] = -1); Expect("");
+        // One input can belong to several actions. The first is brought into view unless one is visible, and the page stays.
+        var outer = Part<C.ScrollViewer>(shell, "PageScroll"); var top = outer.VerticalOffset; Top(); Hold(pad, s => s.Buttons[12] = 1); Expect("Gear Down, Replay Pause, Menu Select"); Check(scroll.VerticalOffset == 0); Hold(pad, null); Expect("");
+        Hold(pad, s => s.Buttons[0] = 1); Expect("Menu Up"); Check(!scroll.CanContentScroll && scroll.VerticalOffset > 0 && outer.VerticalOffset == top && InView(list, scroll, "Menu Up")); Hold(pad, null); Expect("");
+        // Pedals and the wheel do not move the list, as they are never quite still.
+        var at = scroll.VerticalOffset; Hold(wheel, s => { s.Values[0] = -.8f; s.Values[6] = -1; }); Expect("Steer Left"); Check(scroll.VerticalOffset == at); Hold(wheel, s => s.Values[6] = -1); Expect(""); Top();
+        // The chosen action shows how far each of its bindings is pressed, and which device is missing.
+        list.SelectedItem = list.Items.Cast<ActionRow>().Single(r => r.Action == "Accelerate"); BindingRow Chosen(DrivingInput.Device device) => Part<C.ItemsControl>(shell, "ChosenBindings").Items.Cast<BindingRow>().Single(b => b.DeviceId == device.Id);
+        Hold(wheel, s => { s.Values[1] = .13f; s.Values[6] = -1; }); Expect("Accelerate"); Check(Math.Abs(Chosen(wheel).Level - (.435 - .03) / .87) < .001 && Chosen(pad).Where == " · Xbox controller"); Save(root, shell, 1200, 900, "controls-lit");
+        Hold(wheel, s => { s.Values[6] = -1; }); inputs.Samples.Remove(shifter.Id); list.SelectedItem = list.Items.Cast<ActionRow>().Single(r => r.Action == "Gear 1"); Expect(""); Check(Chosen(shifter).Where == " · USB shifter · not connected");
+        inputs.Samples[wheel.Id] = DrivingInput.Sample.Empty(); Hold(pad, s => s.Values[5] = .5f); Expect("Accelerate, Replay Fast Forward"); page.Use(null); Check(inputs.Closed == 1); down.Add(0x1B); Expect("Pause"); down.Clear(); Expect(""); Check(Chosen(shifter).Where == " · USB shifter");
+        page.KeyIsDown = none; shell.Draft.LoadDriving(new()); shell.Refresh(); list.SelectedIndex = 0;
+    }
+    private static bool InView(C.ListBox list, C.ScrollViewer scroll, string action)
+    {
+        var item = (C.ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(list.Items.Cast<ActionRow>().Single(r => r.Action == action)); var top = item.TranslatePoint(new(), scroll).Y; return top >= 0 && top + item.ActualHeight <= scroll.ViewportHeight;
     }
 
     // --- Calibration --------------------------------------------------------------------
@@ -354,10 +441,11 @@ internal static class ModernControlsTests
     }
     private static void Views(string root)
     {
-        var inputs = new Inputs(wheel, shifter, pad); var run = Listening(null, false, inputs); void poll(long now) => run.Poll(now, none);
+        var inputs = new Inputs(wheel, shifter, pad); var run = Listening(null, inputs); void poll(long now) => run.Poll(now, none);
         for (var end = time + 800; time < end; time += 40) poll(time); Picture(root, run, "binding");
         while (!Run(run).Wizard.Asking) Click(Part<C.Button>(run, "WizardSkip")); Picture(root, run, "binding-batch");
-        Picture(root, Listening("Handbrake", true, inputs), "binding-key"); Picture(root, Listening("Recenter", false, inputs, recenter: true), "binding-recenter");
+        var key = Listening("Handbrake", inputs); Picture(root, key, "binding-one"); Raise(key, 0x20); Picture(root, key, "binding-key"); Click(Part<C.Button>(key, "BindingNarrow")); Picture(root, key, "binding-narrow"); Picture(root, Listening("Recenter", inputs, recenter: true), "binding-recenter");
+        var back = Listening(null, inputs); Raise(back, 0x41); Release(back); Picture(root, back, "binding-wizard");
         Picture(root, new QuestionView("Chase camera", "Chase camera", ChaseCameraPanel.Instructions, []), "chase");
     }
 }

@@ -305,6 +305,12 @@ internal sealed class DrivingWizard
         if (++Step < Batch.Actions.Length) return;
         kept.AddRange(pending); pending.Clear(); ++FinishedBatches; Advance();
     }
+    public bool CanGoBack => !Asking && !Done && Step > 0;
+    public void Back()
+    {
+        if (!CanGoBack) throw new InvalidOperationException("The binding wizard is at the start of a batch.");
+        --Step; pending.RemoveAll(b => b.Action == Action);
+    }
     public void Accept()
     {
         if (!Asking) throw new InvalidOperationException("The binding wizard is not asking.");

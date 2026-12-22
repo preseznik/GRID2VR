@@ -87,6 +87,7 @@ internal static class LauncherTips
         ["DrivingWizard"] = "Asks for one input after another: first the essentials, then shifter, replay, menu and look controls if you want them.",
         ["DrivingXboxPreset"] = "Binds an Xbox controller the way GRID 2 does. Your other devices keep their bindings.",
         ["DrivingLiveInput"] = "Shows what Windows reads from every wheel, pedal set, shifter and controller, and tests force feedback.",
+        ["DrivingBind"] = "Press a key or button, or move an axis: the launcher notices which. Double-clicking an action does the same.\nEach device can have its own binding for the same action.",
         ["DrivingBindKeyboard"] = "One key for this action, beside its other devices.",
         ["DrivingBindDevice"] = "One button, hat or axis per device. Several devices can share an action.",
         ["DrivingResetAction"] = "Removes every launcher binding of this action.",
