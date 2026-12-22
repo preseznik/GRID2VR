@@ -1,0 +1,355 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Windows.Media.Imaging;
+using GRID2VR.Wpf;
+using W = System.Windows;
+using C = System.Windows.Controls;
+using M = System.Windows.Media;
+
+namespace GRID2VR;
+
+// The WPF window: unsaved changes, that every control follows the shared rules, and how it looks.
+// Nothing is shown: pages are drawn into images in build/launcher-modern-*.png.
+internal static class ModernLauncherTests
+{
+    private static void Check(bool value, [CallerArgumentExpression(nameof(value))] string? expression = null)
+    { if (!value) throw new Exception("Modern launcher regression failed: " + expression); }
+
+    internal static readonly ContentItem[] Cars =
+    [
+        new("bac", "BAC Mono", "tier4", "Tier 4", false, true), new("s1m", "BMW 1 Series M Coupé", "tier1", "Tier 1"), new("z28", "Chevrolet Camaro Z28", "muscle", "Muscle"),
+        new("gtr", "Nissan GT-R SpecV (R35)", "tier3", "Tier 3"), new("s15", "Nissan Silvia Spec-R Aero (S15)", "drift", "Drift"), new("z34", "Nissan 370Z Roadster", "tier1", "Tier 1"),
+        new("pag", "Pagani Huayra", "tier4", "Tier 4"), new("s20", "Honda S2000", "tier1", "Tier 1"), new("zon", "Zenvo ST1", "tier4", "Tier 4"),
+    ];
+    internal static readonly ContentItem[] Tracks = [.. new[] { "circuits/brands_hatch/route_0", "circuits/brands_hatch/route_2", "circuits/indianapolis/route_0", "cities/chicago/route_0", "p2p/okutama/route_1", "p2p/cote_d_azur/route_5" }
+        .Select(id => new ContentItem(id, SessionClient.TrackLabel(id)))];
+
+    internal static void Run(string root, SessionClient client)
+    {
+        Draft();
+        // Without this WPF draws nothing while Windows is locked. It must be set before WPF loads.
+        AppContext.SetSwitch("Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable", true);
+        Window(root, client);
+    }
+
+    private static void Draft()
+    {
+        var draft = new LauncherDraft(); draft.SetContent(Cars, Tracks);
+        var saved = new Choices("s15", "circuits/brands_hatch/route_2", Laps: 3); draft.Load(saved);
+        Check(!draft.Unsaved && draft.Selected && draft.Current == saved && draft.Event!.Id == "circuits/brands_hatch" && draft.Tracks.Length == 2);
+        // Every single setting, also those without a control in this window, counts as a change and is kept.
+        var changes = 0;
+        foreach (var property in typeof(Choices).GetProperties().Where(p => p is { CanWrite: true }))
+        {
+            object? other = property.Name switch
+            {
+                nameof(Choices.Car) => "zon", nameof(Choices.Track) => "circuits/brands_hatch/route_0", nameof(Choices.Conditions) => null,
+                nameof(Choices.Graphics) => saved.Graphics with { VrRenderScale = 85 }, nameof(Choices.RecenterDevice) => new DrivingBinding { Input = "button_1" },
+                _ => property.GetValue(saved) switch { bool value => !value, int value => value + 1, string value => value + "x", var value => throw new Exception("Untested setting type: " + property.Name + " " + value) },
+            };
+            if (other is null) continue;
+            var changed = (Choices)typeof(Choices).GetMethod("<Clone>$")!.Invoke(saved, null)!; property.SetValue(changed, other);
+            draft.Load(saved); draft.Edit(_ => changed);
+            Check(draft.Unsaved && Equals(property.GetValue(draft.Current), other)); changes++;
+            draft.MarkSaved(draft.Current); Check(!draft.Unsaved);
+            draft.Edit(_ => saved); Check(draft.Unsaved); draft.Load(saved); Check(!draft.Unsaved);
+        }
+        Check(changes > 40);
+        // Content decides what can be chosen: a missing car or track is replaced, and shows as a change.
+        draft.Load(saved with { Car = "removed_car" }); Check(draft.Car == Cars[0] && draft.Unsaved);
+        draft.Load(saved with { Conditions = TrackNames.Night }); Check(draft.Conditions.Any(c => c.Id == draft.Current.Conditions));
+        draft.Load(saved); draft.SelectEvent("p2p/okutama"); Check(draft.Current.Track == "p2p/okutama/route_1" && draft.Event!.Id == "p2p/okutama");
+        draft.SelectEvent("p2p/okutama"); var raised = 0; draft.Changed += () => raised++; draft.Edit(c => c with { Laps = c.Laps }); Check(raised == 0);
+    }
+
+    internal static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
+    internal static object Measured => new
+    {
+        schema = 1, targetFps = 90, limit = "gpu", fps = new { p50 = 81.0, p5 = 68.0, windows = 240 }, gpuPercent = new { p50 = 97.0 },
+        headset = new { width = 2880, height = 2984, scale = 100 }, adapter = new { name = "Test" }, dips = new { share = .2, limit = "gpu" },
+    };
+    internal static readonly (string Name, object Status)[] Statuses =
+    [
+        ("idle", new { performance = Measured }),
+        ("failed", new { last = new { state = "failed", message = "Launch failed." } }),
+        ("starting", new { last = new { state = "starting", workerAlive = true, mode = "VR", runtime = "VDXR" } }),
+        ("vr", new { pending = true, session = new { workerAlive = true, mode = "Headset", runtime = "VDXR" }, status = new { state = 0 }, performance = Measured }),
+        ("vr-stopped", new { pending = true, stopped = true, session = new { workerAlive = true, mode = "Headset", runtime = "VDXR" }, status = new { state = 1 } }),
+        ("desktop", new { pending = true, session = new { workerAlive = true, mode = "Desktop" }, status = new { state = 1 } }),
+        ("recovery", new { pending = true, session = new { workerAlive = false, mode = "Desktop" } }),
+    ];
+
+    private static void Window(string root, SessionClient client)
+    {
+        var app = W.Application.Current ?? new W.Application { ShutdownMode = W.ShutdownMode.OnExplicitShutdown };
+        Theme.Apply(app.Resources, dark: true, contrast: false);
+        Contrast();
+        var saved = new Choices("s15", "circuits/brands_hatch/route_2", Laps: 3) { LaunchMode = "Race", Opponents = 5, OpponentCars = "class" };
+        var approvals = 0;
+        var shell = new Shell(client, (_, _) => Task.FromResult<AppRelease?>(null), () => { approvals++; return false; });
+        var host = new W.Window { Content = shell }; // Never shown. Theme changes reach the content through it.
+        M.VisualTreeHelper.SetRootDpi(shell, new(Scale, Scale));
+        try
+        {
+            var logo = (BitmapSource)Part<C.Image>(shell, "Logo").Source; Check(logo.PixelWidth >= 128); // A missing WPF image fails silently.
+            shell.SetContent(Cars, Tracks, saved);
+            Rules(shell, saved);
+            Names(shell);
+            Editing(shell, client, saved);
+            Check(!shell.Advanced && approvals == 0);
+            var view = Part<C.CheckBox>(shell, "LauncherView"); view.IsChecked = true; Click(view);
+            Check(approvals == 1 && !shell.Advanced && view.IsChecked == false); // Cancelled approval keeps Simple.
+            Pictures(root, shell, saved, app);
+            CustomTrackStates(root, client, shell, saved);
+        }
+        finally { host.Content = null; host.Close(); shell.Close(); }
+    }
+
+    // The colours keep text readable in both themes: 4.5 for text, 3 for control edges.
+    private static void Contrast()
+    {
+        static double Light(M.Color c) { static double L(byte v) { var s = v / 255d; return s <= .04045 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4); } return .2126 * L(c.R) + .7152 * L(c.G) + .0722 * L(c.B); }
+        static double Ratio(M.Color a, M.Color b) { double x = Light(a), y = Light(b); return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05); }
+        foreach (var dark in new[] { false, true })
+        {
+            var c = Theme.Colours(dark, contrast: false);
+            foreach (var back in new[] { "Surface", "Cell", "Side", "Tint" }) foreach (var text in new[] { "Ink", "Muted", "Accent" }) Check(Ratio(c[text], c[back]) >= 4.5);
+            Check(Ratio(c["OnAccent"], c["Accent"]) >= 4.5 && Ratio(c["OnGo"], c["Go"]) >= 4.5 && Ratio(c["OnGo"], c["GoHover"]) >= 4.5);
+            foreach (var back in new[] { "Surface", "Cell" }) Check(Ratio(c["Edge"], c[back]) >= 3);
+        }
+        Check(Theme.Colours(true, contrast: true).Keys.Order().SequenceEqual(Theme.Colours(true, contrast: false).Keys.Order()));
+    }
+
+    // Every action and editor is allowed exactly when LauncherState says so, as in Classic.
+    private static void Rules(Shell shell, Choices saved)
+    {
+        foreach (var (name, status) in Statuses)
+            foreach (var mode in new[] { "Normal", "Online", "Practice", "Race" })
+                foreach (var track in new[] { saved.Track, "p2p/okutama/route_1" })
+                    foreach (var custom in new[] { false, true })
+                        foreach (var advanced in new[] { false, true })
+                        {
+                            shell.Draft.Load(saved with { LaunchMode = mode, Track = track, CustomTracks = custom });
+                            shell.SetAdvanced(advanced); shell.SetStatus(Json(status));
+                            Lay(shell, 1200, 860);
+                            var now = shell.Now;
+                            void Is(string control, bool enabled)
+                            {
+                                var part = Part<W.FrameworkElement>(shell, control);
+                                if (part.IsEnabled != enabled) throw new Exception($"Modern launcher: {control} enabled={part.IsEnabled} for {name}, {mode}, {track}, custom={custom}, advanced={advanced}.");
+                            }
+                            Is("LaunchDesktop", now.CanLaunch); Is("LaunchVR", now.CanLaunchVr); Is("BarLaunchDesktop", now.CanLaunch); Is("BarLaunchVR", now.CanLaunchVr);
+                            Is("StopVR", now.CanStopVr); Is("BarStopVR", now.CanStopVr); Is("EndSession", now.CanEndSession); Is("BarEndSession", now.CanEndSession);
+                            Is("RestoreOriginalFiles", now.CanRecover); Is("BarRestoreOriginalFiles", now.CanRecover); Is("RefreshHeadset", now.CanRefreshHeadset);
+                            Is("SaveSettings", now.CanSave && shell.Draft.Unsaved); Is("OpenLogs", true); Is("HelpAbout", true);
+                            Is("LaunchMode", now.CanChangeSession); Is("Runtime", now.CanChangeSession);
+                            foreach (var control in new[] { "PracticeEvent", "PracticeTrack", "PracticeCar", "CarSearch" }) Is(control, now.CanChangeEvent);
+                            Is("Conditions", now.CanChangeConditions); Is("Laps", now.CanChangeLaps); Is("Opponents", now.CanChangeOpponents); Is("OpponentCars", now.CanChangeOpponents);
+                            Is("CustomTracks", now.Editable);
+                            // What cannot be used now is replaced by what can: launch, stop and end, or recovery.
+                            bool shown(string control) => Part<W.FrameworkElement>(shell, control).IsVisibleIn(shell);
+                            Check(shown("LaunchVR") == (!now.Active && !now.Pending) && shown("EndSession") == now.Active && shown("RestoreOriginalFiles") == (now.Pending && !now.Active));
+                            now = now with { Advanced = false }; // The Drive page leaves out what the launch mode does not use.
+                            Check(shown("StockTracks") == now.ShowStockTracks && shown("Opponents") == now.ShowOpponents && shown("PracticeCar") == now.ShowEvent);
+                            Check(shown("CustomTrackList") == (custom && now.ShowEvent));
+                        }
+        shell.SetAdvanced(false); shell.Draft.Load(saved); shell.SetStatus(Json(Statuses[0].Status));
+    }
+
+    // The controls keep Classic's names, so instructions, tooltips and marks fit both windows.
+    private static void Names(Shell shell)
+    {
+        string[] names = ["LaunchMode", "PracticeEvent", "PracticeTrack", "Conditions", "CarSearch", "PracticeCar", "Opponents", "OpponentCars", "Laps", "Runtime", "CustomTracks", "CustomTrackList",
+            "CustomTrackLayout", "CustomTrackConditions", "CustomTrackHighQuality", "BuildCustomTrack", "InstallAllLayouts", "ChooseCustomTrackSource", "ManageCustomTrack", "RebuildCustomTrack",
+            "ManageCustomTrackSource", "UninstallCustomTrack", "StopCustomTrack", "LaunchDesktop", "LaunchVR", "SaveSettings", "RestoreOriginalFiles", "StopVR", "EndSession", "OpenLogs",
+            "HelpAbout", "UpdateAvailable", "SessionStatus", "SessionNotice", "RefreshHeadset", "VrResolutionSummary", "LastVrPerformance", "LauncherView"];
+        foreach (var name in names)
+        {
+            var part = Part<W.FrameworkElement>(shell, name);
+            if (LauncherTips.Text.TryGetValue(name, out var tip)) Check(Equals(part.ToolTip, tip) && W.Automation.AutomationProperties.GetHelpText(part) == tip);
+        }
+        foreach (var control in All(shell).OfType<C.Control>().Where(c => c is C.Primitives.Selector or C.Slider or C.TextBox && c.TemplatedParent is null))
+            if (W.Automation.AutomationProperties.GetName(control).Length == 0) throw new Exception("Modern launcher: no accessible name for " + control.Name);
+    }
+
+    // The controls edit the draft, and nothing is written until Save settings.
+    private static void Editing(Shell shell, SessionClient client, Choices saved)
+    {
+        client.Save(saved); shell.Draft.Load(client.Load()); Lay(shell, 1200, 860);
+        Check(!shell.Draft.Unsaved);
+        Part<C.RadioButton>(shell, "ModePractice").IsChecked = true; Check(shell.Draft.Current.LaunchMode == "Practice" && shell.Draft.Unsaved);
+        Part<C.RadioButton>(shell, "ModeRace").IsChecked = true; Check(!shell.Draft.Unsaved);
+        Part<C.ComboBox>(shell, "PracticeEvent").SelectedItem = shell.Draft.Events.Single(e => e.Id == "cities/chicago"); Check(shell.Draft.Current.Track == "cities/chicago/route_0");
+        Part<C.Slider>(shell, "Laps").Value = 7; Part<C.Slider>(shell, "Opponents").Value = 2; Check(shell.Draft.Current is { Laps: 7, Opponents: 2 });
+        Part<C.ComboBox>(shell, "OpponentCars").SelectedIndex = 1; Check(shell.Draft.Current.OpponentCars == "mixed");
+        // Searching never changes the car; a list without it shows no selection.
+        var search = Part<C.TextBox>(shell, "CarSearch"); var list = Part<C.ListBox>(shell, "PracticeCar");
+        search.Text = "zenvo"; Check(shell.Draft.Current.Car == "s15" && list.Items.Count == 1 && list.SelectedItem is null);
+        list.SelectedIndex = 0; Check(shell.Draft.Current.Car == "zon");
+        search.Text = ""; Check(list.Items.Count == Cars.Length && ((ContentItem)list.SelectedItem!).Id == "zon");
+        Check(client.Load() == saved);
+        Click(Part<C.Button>(shell, "SaveSettings"));
+        Check(!shell.Draft.Unsaved && client.Load() == shell.Draft.Current && client.Load() is { Car: "zon", Laps: 7, Track: "cities/chicago/route_0" } && shell.NoticeText.StartsWith("Settings saved.", StringComparison.Ordinal));
+        // A refresh while a list is open must not replace it.
+        var tracks = Part<C.ComboBox>(shell, "PracticeTrack"); var source = tracks.ItemsSource; shell.SetStatus(Json(Statuses[0].Status)); Check(ReferenceEquals(source, tracks.ItemsSource));
+        // A saved custom track that is not listed is never replaced silently.
+        shell.Draft.Load(saved with { CustomTracks = true, CustomTrack = "circuits/g2vr_unknown/route_0" }); shell.Refresh();
+        Check(shell.CustomTrack is null && shell.CustomTrackBlock.StartsWith("Choose a custom track", StringComparison.Ordinal) && !shell.Now.CanLaunch && !shell.Draft.Unsaved);
+        shell.Draft.Load(saved);
+    }
+
+    private static void Pictures(string root, Shell shell, Choices saved, W.Application app)
+    {
+        shell.Draft.Load(saved); shell.Act(() => { });
+        foreach (var dark in new[] { true, false })
+        {
+            Theme.Apply(app.Resources, dark, contrast: false); var theme = dark ? "dark" : "light";
+            foreach (var (width, height) in new[] { (1180, 1010), (900, 720), (560, 720) }) Save(root, shell, width, height, $"drive-{theme}-{width}");
+        }
+        Theme.Apply(app.Resources, dark: true, contrast: true); Save(root, shell, 1180, 1010, "contrast"); // The colours chosen in Windows.
+        Theme.Apply(app.Resources, dark: true, contrast: false);
+        Save(root, shell, 460, 560, "smallest"); Save(root, shell, 1900, 1010, "wide");
+        ILaunchWindow launching = shell;
+        launching.OpenProgress(true);
+        foreach (var step in new[] { "Checking the VR headset…", "Starting the launch worker…", "Preparing session…", "Waiting for the game engine…", "Waiting for the headset and tracking. Put on your headset…" }) launching.ShowProgress(new(step));
+        Check(shell.Progress!.Done.Count() == 5 && shell.Progress.Current.StartsWith("Waiting for the headset", StringComparison.Ordinal));
+        Save(root, shell, 1180, 820, "starting"); Save(root, shell, 560, 720, "starting-narrow");
+        launching.ShowProgress(new("Preparing session…")); Check(shell.Progress.Current == "Preparing session…" && shell.Progress.Done.Count() == 5); // An earlier state again: no repeated row.
+        launching.ShowProgress(new("Tracking was lost.", Failed: true)); launching.SetNotice("Tracking was lost."); Check(shell.Progress is null);
+        foreach (var (name, status) in Statuses.Where(s => s.Name is "vr" or "recovery")) { shell.SetStatus(Json(status)); Save(root, shell, 1180, 820, name); Save(root, shell, 560, 720, name + "-narrow"); }
+        shell.SetStatus(Json(Statuses[0].Status)); shell.Act(() => { });
+        shell.Draft.Edit(c => c with { LaunchMode = "Normal" }); Save(root, shell, 1180, 820, "normal");
+        shell.Draft.Load(saved);
+        Part<C.Primitives.ToggleButton>(shell, "SessionToggle").IsChecked = true; Click(Part<C.Primitives.ToggleButton>(shell, "SessionToggle")); Save(root, shell, 560, 720, "session-narrow");
+        shell.Open("Graphics"); Save(root, shell, 1180, 820, "graphics"); shell.Open("Drive");
+    }
+
+    // Every custom track in every state shows the same words, choices and actions as in Classic.
+    private static void CustomTrackStates(string root, SessionClient client, Shell shell, Choices saved)
+    {
+        var built = new DateTime(2026, 11, 5, 14, 30, 0); var folder = Path.Combine(client.Root, "custom-pack");
+        CustomTrackPack Pack(CustomTrackSource source, bool all, bool high)
+        {
+            var pack = Path.Combine(folder, $"{source.Pack}-{all}");
+            foreach (var condition in all ? source.Conditions : [])
+            {
+                var set = Path.Combine([pack, "presets", condition.Lighting, "tracks", "locations", .. source.Id.Split('/')[..2]]);
+                Directory.CreateDirectory(set); File.WriteAllText(Path.Combine(set, "lighting_day.xml"), "");
+            }
+            return new(pack, 512L << 20, built, high, new string('a', 64));
+        }
+        shell.Draft.Load(saved with { CustomTracks = true }); shell.SetStatus(Json(Statuses[0].Status));
+        using var host = new Form(); var compared = 0;
+        // Control.Visible also asks the parents, and this form is never shown.
+        var state = typeof(Control).GetMethod("GetState", BindingFlags.Instance | BindingFlags.NonPublic)!; var flag = Enum.ToObject(state.GetParameters()[0].ParameterType, 2);
+        bool Visible(Control control) => (bool)state.Invoke(control, [flag])!;
+        foreach (var source in CustomTracks.Supported)
+            foreach (var installed in new[] { null, Pack(source, false, false), Pack(source, true, true) })
+                foreach (var from in new[] { null, "D:\\games\\source" })
+                    foreach (var download in new[] { null, CustomTracks.Downloads.GetValueOrDefault(source.Pack) })
+                        foreach (var update in new[] { false, true })
+                        {
+                            var status = new CustomTrackStatus(source, from, installed, update, download);
+                            if (!CustomTracks.Listed(source, status)) continue;
+                            using var classic = new CustomTrackPanel(client.Root); host.Controls.Add(classic);
+                            foreach (var other in CustomTracks.Supported.Where(s => s != source && shell.Library.Status(s) is not null)) classic.ApplyPreview(shell.Library.Status(other)!, true, null, null);
+                            classic.ApplyPreview(status, true, null, null);
+                            // Coming from another track, as when a player picks this one.
+                            var before = CustomTracks.Supported[source == CustomTracks.Supported[0] ? 1 : 0]; shell.Library.Preview(new(before, null, null)); shell.SelectCustomTrack(before);
+                            shell.Library.Preview(status); shell.SelectCustomTrack(source); shell.Refresh();
+                            foreach (var condition in source.Conditions)
+                            {
+                                shell.Edit(c => c with { CustomConditions = condition.Id }); classic.Load(true, source.Id, condition.Id); classic.SetIdle(true);
+                                Check(shell.CustomTrack == classic.Selected && shell.CustomCondition == classic.SelectedCondition && shell.CustomTrackBlock == classic.LaunchBlockReason());
+                                foreach (var name in new[] { "CustomTrackTitle", "CustomTrackDescription", "CustomTrackStatus", "CustomTrackHint", "BuildCustomTrack", "InstallAllLayouts", "ChooseCustomTrackSource", "ManageCustomTrack", "StopCustomTrack", "CustomTrackHighQuality" })
+                                {
+                                    var old = classic.Controls.Find(name, true).Single(); var part = Part<W.FrameworkElement>(shell, name);
+                                    var text = part is C.TextBlock block ? block.Text : (string)((C.ContentControl)part).Content; var shown = VerticalStack.IsShown(old) && Visible(old);
+                                    if (part.Visibility == W.Visibility.Visible != shown || shown && (old.Text != text || old.Enabled != part.IsEnabled)) throw new Exception($"Modern launcher: {name} differs from Classic for {status}: '{text}' {part.Visibility} {part.IsEnabled}, '{old.Text}' {shown} {old.Enabled}.");
+                                    compared++;
+                                }
+                            }
+                            host.Controls.Remove(classic);
+                        }
+        Check(compared > 2000);
+        // Commit keeps only conditions the installed track has, as Classic does.
+        var misty = CustomTracks.PackSource("misty_loch")!; shell.Library.Preview(new(misty, "D:\\games\\assettocorsa", Pack(misty, true, false))); shell.SelectCustomTrack(misty);
+        shell.Edit(c => c with { CustomConditions = "evening" }); Check(((ILaunchWindow)shell).Commit().CustomConditions == "evening");
+        shell.Library.Preview(new(misty, "D:\\games\\assettocorsa", Pack(misty, false, false))); Check(((ILaunchWindow)shell).Commit().CustomConditions == "day");
+        shell.Library.Preview(new(misty, "D:\\games\\assettocorsa", Pack(misty, true, false))); shell.Edit(c => c with { CustomConditions = "evening" });
+        // Laps follow the custom track, whatever stock track is kept behind it.
+        shell.Draft.Load(shell.Draft.Current with { Track = "p2p/okutama/route_1" }); Check(!shell.Now.PointToPoint && shell.Now.CanChangeLaps && shell.Now.CanLaunchVr);
+        shell.Draft.Load(shell.Draft.Current with { Track = saved.Track }); shell.Refresh();
+        Save(root, shell, 1180, 1240, "custom"); Save(root, shell, 560, 1240, "custom-narrow");
+        var spillway = CustomTracks.PackSource("spillway_nine")!; shell.Library.Preview(new(spillway, null, null, Download: CustomTracks.Downloads["spillway_nine"])); shell.SelectCustomTrack(spillway); Save(root, shell, 1180, 1240, "custom-download");
+        shell.Library.Preview(new(spillway, null, null, Download: CustomTracks.Downloads["spillway_nine"]), working: true); shell.Refresh();
+        Part<CustomTracksView>(shell, "Custom").ShowProgress(62, "Installed 30/91: overlay/tracks/locations/circuits/g2vr_spillway_nine/route_0/track.jpk");
+        Check(!shell.Now.CanLaunch && shell.CustomTrackBlock.StartsWith("Wait for the custom track", StringComparison.Ordinal) && Part<C.Button>(shell, "StopCustomTrack") is { Visibility: W.Visibility.Visible, IsEnabled: true });
+        Save(root, shell, 1180, 1240, "custom-installing");
+    }
+
+    private const double Scale = 1.5; // As on a display set to 150%.
+
+    internal static void Lay(W.FrameworkElement view, double width, double height)
+    {
+        view.UpdateLayout(); // Finishes earlier changes first, as WPF does in a window.
+        view.Measure(new(width, height)); view.Arrange(new(0, 0, width, height)); view.UpdateLayout();
+        view.Dispatcher.Invoke(() => { }, W.Threading.DispatcherPriority.ContextIdle); view.UpdateLayout();
+    }
+
+    internal static void Save(string root, W.FrameworkElement view, int width, int height, string name)
+    {
+        Lay(view, width, height); Lay(view, width, height);
+        Fits(view, name);
+        var image = new RenderTargetBitmap((int)(width * Scale), (int)(height * Scale), 96 * Scale, 96 * Scale, M.PixelFormats.Pbgra32); image.Render(view);
+        var pixels = new byte[image.PixelWidth * image.PixelHeight * 4]; image.CopyPixels(pixels, image.PixelWidth * 4, 0);
+        Check(pixels.Chunk(4).Select(p => BitConverter.ToInt32(p)).Distinct().Take(200).Count() == 200); // Not blank.
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(Path.Combine(root, "build", $"launcher-modern-{name}.png")); encoder.Save(file);
+    }
+
+    // Nothing sticks out sideways, and no button cuts its caption off.
+    private static void Fits(W.FrameworkElement view, string name)
+    {
+        foreach (var part in All(view).OfType<W.FrameworkElement>().Where(p => p.IsVisibleIn(view) && p.ActualWidth > 0 && p is C.TextBlock or C.Control))
+        {
+            var area = part.TransformToAncestor(view).TransformBounds(new(0, 0, part.ActualWidth, part.ActualHeight));
+            if (area.Left < -.6 || area.Right > view.ActualWidth + .6) throw new Exception($"Modern launcher {name}: {part.GetType().Name} {part.Name} is outside the window at {area}.");
+            if (part is C.TextBlock { TextTrimming: W.TextTrimming.None, TextWrapping: W.TextWrapping.NoWrap } text && part.ActualWidth + .6 < text.DesiredSize.Width - text.Margin.Left - text.Margin.Right) throw new Exception($"Modern launcher {name}: text is cut off: {text.Text}");
+            // Wrapped text gets the height its lines need.
+            if (part is C.TextBlock { TextWrapping: W.TextWrapping.Wrap, Text.Length: > 0 } lines && double.IsInfinity(lines.MaxHeight))
+            {
+                var copy = new C.TextBlock { Text = lines.Text, TextWrapping = lines.TextWrapping, FontFamily = lines.FontFamily, FontSize = lines.FontSize, FontWeight = lines.FontWeight, LineHeight = lines.LineHeight, UseLayoutRounding = lines.UseLayoutRounding };
+                copy.Measure(new(lines.ActualWidth + 1, double.PositiveInfinity)); // Rounded widths are up to a pixel short.
+                if (lines.ActualHeight + 1.1 < copy.DesiredSize.Height) throw new Exception($"Modern launcher {name}: only {lines.ActualHeight} of {copy.DesiredSize.Height} high at width {lines.ActualWidth}: {lines.Text}");
+            }
+        }
+    }
+
+    internal static IEnumerable<W.DependencyObject> All(W.DependencyObject root)
+    {
+        for (var i = 0; i < M.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = M.VisualTreeHelper.GetChild(root, i); yield return child;
+            foreach (var inner in All(child)) yield return inner;
+        }
+    }
+    private static bool IsVisibleIn(this W.FrameworkElement part, W.DependencyObject root)
+    {
+        for (W.DependencyObject? item = part; item is not null; item = M.VisualTreeHelper.GetParent(item)) { if (item is W.UIElement { Visibility: not W.Visibility.Visible }) return false; if (item == root) return true; }
+        return false;
+    }
+    // By name anywhere in the window, also while hidden.
+    internal static T Part<T>(W.DependencyObject root, string name) where T : class
+    {
+        static W.DependencyObject? Find(W.DependencyObject at, string name)
+        {
+            if (at is W.FrameworkElement { Name: var found } && found == name) return at;
+            foreach (var child in W.LogicalTreeHelper.GetChildren(at).OfType<W.DependencyObject>().Concat(at is W.FrameworkElement { ContextMenu: { } menu } ? [menu] : [])) if (Find(child, name) is { } hit) return hit;
+            return null;
+        }
+        return Find(root, name) as T ?? throw new Exception("Modern launcher control missing: " + name);
+    }
+    internal static void Click(C.Primitives.ButtonBase button) => button.RaiseEvent(new W.RoutedEventArgs(C.Primitives.ButtonBase.ClickEvent));
+}

@@ -36,9 +36,10 @@ internal static class LauncherPresentation
 
     public static string LayerBypasses(int count) => count switch { 0 => "No remembered OpenXR layer bypasses.", 1 => "1 remembered OpenXR layer bypass.", _ => $"{count} remembered OpenXR layer bypasses." };
 
-    public static string LaunchNotice(bool vr, int key, int modifiers, string layerWarning) =>
+    // progressWindow: the launch shows its progress in a window of its own.
+    public static string LaunchNotice(bool vr, int key, int modifiers, string layerWarning, bool progressWindow = true) =>
         (vr ? $"Select GRID 2 while it loads. VR starts once the game and tracking are ready. Press {RecenterShortcut.Label(key, modifiers)} in the game to recenter."
-            : "GRID 2 is starting. The progress window will close when the game window opens.") + (layerWarning.Length > 0 ? " " + layerWarning : "");
+            : progressWindow ? "GRID 2 is starting. The progress window will close when the game window opens." : "") + (layerWarning.Length > 0 ? " " + layerWarning : "");
 
     public static string OpponentSelection(ContentItem? car, string selection) => selection switch
     {
@@ -58,6 +59,17 @@ internal static class LauncherPresentation
             ? "Vehicle category; no tier restriction." : "No other installed models in this class; opponents use your car.");
     }
 
+    public static string CockpitNote(ContentItem car) => car.CockpitAvailable ? ""
+        : $"{(car.Dlc ? "DLC car" : "This car")} uses original cameras; custom VR cockpit and seat alignment are unavailable.";
+
+    public static string ModeHint(string mode) => mode switch
+    {
+        "Normal" => "Opens GRID 2's own menus. Choose your event in the game.",
+        "Online" => "Opens the game menus for online races. Newer wheels drive through the launcher bindings, without the game's force feedback.",
+        "Race" => "Goes straight to the track with computer-controlled opponents.",
+        _ => "Goes straight to the track on your own.",
+    };
+
     public static string RequestedSession(ContentItem? car, ContentItem? track, string? runtime, int key, int modifiers, int laps = 1, string mode = "Practice", int opponents = 7, string opponentCars = "same")
     {
         var vr = $"VR: {runtime} · Recenter: {RecenterShortcut.Label(key, modifiers)}";
@@ -66,8 +78,7 @@ internal static class LauncherPresentation
         if (car == null || track == null || runtime == null) return "Select a car, track and runtime.";
         var length = SessionClient.IsPointToPoint(track.Id) ? "point-to-point" : $"{laps} {(laps == 1 ? "lap" : "laps")}";
         var eventMode = mode == "Race" ? $"race · {opponents} AI {(opponents == 1 ? "opponent" : "opponents")} · {OpponentSelection(car, opponentCars)}" : "solo practice";
-        var cockpit = car.CockpitAvailable ? "" : $"\n{(car.Dlc ? "DLC car" : "This car")} uses original cameras; custom VR cockpit and seat alignment are unavailable.";
-        return $"{car.Label}\n{track.Label}\n{vr}\nDay / dry · {eventMode} · {length}{cockpit}";
+        return $"{car.Label}\n{track.Label}\n{vr}\nDay / dry · {eventMode} · {length}" + (CockpitNote(car) is { Length: > 0 } note ? "\n" + note : "");
     }
 
     public static string MeasuredScene(JsonElement receipt, bool current)

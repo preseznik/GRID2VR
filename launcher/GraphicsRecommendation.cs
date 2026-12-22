@@ -57,6 +57,12 @@ internal sealed record MeasuredPerformance(double TargetFps, double FpsMedian, d
     internal string Describe()
     {
         if (!Usable) return "Too short to measure. At least 10 seconds of uninterrupted driving in VR are needed.";
+        return $"{FpsMedian:0} FPS median, {FpsLow:0} low (headset {TargetFps:0}) · {Limits()}";
+    }
+
+    // What held the frame rate back, and the render scale it was measured at.
+    internal string Limits()
+    {
         var gpu = GpuPercent is { } percent ? $"GPU {percent:0}%" : "GPU usage unavailable";
         var limit = Limit switch
         {
@@ -71,7 +77,7 @@ internal sealed record MeasuredPerformance(double TargetFps, double FpsMedian, d
             "cpu" => "limited by the CPU",
             _ => "below the headset rate",
         };
-        return $"{FpsMedian:0} FPS median, {FpsLow:0} low (headset {TargetFps:0}) · {gpu} · {limit} · {Scale}% render scale.";
+        return $"{gpu} · {limit} · {Scale}% render scale.";
     }
 }
 

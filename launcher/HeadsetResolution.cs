@@ -25,9 +25,15 @@ internal sealed record HeadsetResolution(string Runtime, string Headset, int Wid
         var output = $"{Headset} · {provider}\nOutput: {Width} × {Height} per eye (100% baseline).";
         var crop = fovX == fovY ? $"{fovY}% field of view" : fovX == 100 ? $"{fovY}% field of view, top and bottom" : $"{fovX}% × {fovY}% field of view";
         var render = $"Render: {width} × {height} per eye at {scale}%" + (fovY < 100 || fovX < 100 ? $", {crop}." : ".");
-        return output + "\n" + render + $"\nMaximum supported at this headset resolution: {MaximumRenderScaleAt(fovX, fovY)}%." +
-            (SceneSupported(width, height) && width >= 320 && height >= 180 ? "" : width < 320 || height < 180
-                ? "\nBelow the renderer minimum. Raise VR render scale or field of view before launching."
-                : "\nExceeds renderer limits. Lower VR render scale before launching.");
+        var problem = SceneProblem(scale, fovX, fovY);
+        return output + "\n" + render + $"\nMaximum supported at this headset resolution: {MaximumRenderScaleAt(fovX, fovY)}%." + (problem is null ? "" : "\n" + problem);
+    }
+    internal string SceneLabel(int scale, int fovX, int fovY) => $"{Scene(Width, scale, fovX)} × {Scene(Height, scale, fovY)} at {scale}%";
+    // Why VR cannot start with these settings, or null.
+    internal string? SceneProblem(int scale, int fovX, int fovY)
+    {
+        var width = Scene(Width, scale, fovX); var height = Scene(Height, scale, fovY);
+        return width < 320 || height < 180 ? "Below the renderer minimum. Raise VR render scale or field of view before launching."
+            : SceneSupported(width, height) ? null : "Exceeds renderer limits. Lower VR render scale before launching.";
     }
 }

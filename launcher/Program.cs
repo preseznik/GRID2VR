@@ -36,7 +36,7 @@ internal static class Program
             try { return DeviceRecenter.Watch(SessionClient.FindRoot(AppContext.BaseDirectory), run, binding, int.Parse(pid), long.Parse(ticks)); }
             catch { return 1; } // Hidden helper must never interrupt the game with a dialog.
         }
-        if (args.Length != 0 && args is not ["--preview-custom-tracks"]) return 1;
+        if (args.Length != 0 && args is not ["--preview-custom-tracks" or "--modern" or "--classic"]) return 1;
         // Set before SetColorMode creates a WinForms handle. Unattended previews must never wait in a dialog.
         if (args is ["--preview-custom-tracks"]) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         ApplicationConfiguration.Initialize();
@@ -51,7 +51,14 @@ internal static class Program
                 Application.Run(preparing);
                 if (preparing.Failure is not null) throw preparing.Failure;
             }
-            Application.Run(new MainForm(new SessionClient(root)));
+            var client = new SessionClient(root);
+            string? failure = null;
+            if (args is ["--modern"])
+            {
+                failure = ModernLauncher.Run(client);
+                if (failure is null) return 0;
+            }
+            Application.Run(new MainForm(client) { StartNotice = failure });
             return 0;
         }
         catch (Exception error)

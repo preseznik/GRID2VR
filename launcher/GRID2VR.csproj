@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -14,6 +15,11 @@
     <BuildRevision Condition="'$(BuildRevision)' == ''">local</BuildRevision>
     <ApplicationIcon>assets\GRID2VR.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- UseWPF drops these two from the implicit usings. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
   <ItemGroup>
     <!-- Track converters ship inside the launcher (as in DiRT2VR) and run in a child
          process of it (GRID2VR.exe convert-track mode). The alias keeps the converter's

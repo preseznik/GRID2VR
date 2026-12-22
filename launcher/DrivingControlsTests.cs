@@ -48,7 +48,7 @@ internal static class DrivingControlsTests
         preset.Save(root); Check(DrivingControls.Load(root).WarnMissingDevices);
         foreach (string[] names in new[] { new[] { "G29" }, new[] { "G29", "Pedals" } })
         {
-            var page = MainForm.MissingDevicesPage(names);
+            var page = LaunchDialogs.MissingDevicesPage(names);
             Check(page.Verification is { Text: "Don't ask again", Checked: false } && page.Buttons.Count == 2 &&
                 page.Buttons[0].Text == "Launch anyway" && page.Buttons[1].Text == "Cancel launch" && page.DefaultButton == page.Buttons[1]);
             Check(page.Heading!.StartsWith(names.Length == 1 ? "A controller " : "Controllers ", StringComparison.Ordinal) &&

@@ -44,6 +44,8 @@ internal sealed class UpdatesPanel : UserControl
     public event Action<AppRelease?>? UpdateAvailable;
     public AppRelease? AvailableUpdate => returningStable ? null : release;
     private bool returningStable;
+    // Closes the launcher for the installer. The WPF window, which Application.Exit does not reach, sets its own.
+    internal static Action ExitLauncher = Application.Exit;
     public UpdatesPanel(string path, bool about = false, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null)
     {
         checkForRelease = releaseCheck ?? ((preview, token) => new Updates(http).Check(preview, token));
@@ -178,7 +180,7 @@ internal sealed class UpdatesPanel : UserControl
             try { Updates.Install(root, file, asset); }
             catch { if(returningStable)previous.Save(root);throw; }
             // Installer owns replacement/restart; closing the launcher releases its files.
-            Application.Exit();
+            ExitLauncher();
         }
         catch (OperationCanceledException) { if (!IsDisposed) status.Text = "Download cancelled."; }
         catch (Exception ex) { if (!IsDisposed) status.Text = ex.Message; }

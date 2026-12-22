@@ -21,11 +21,7 @@ internal sealed partial class MainForm
     private void InitializeGraphicsPresets(Control parent)
     {
         Section(parent, "Graphics preset");
-        graphicsPreset.Items.Add(new ContentItem("working", "Working VR defaults (Custom)"));
-        graphicsPreset.Items.Add(new ContentItem(GraphicsRecommendation.Preset, "VR Balanced"));
-        graphicsPreset.Items.Add(new ContentItem("potato", "Potato / Low-End"));
-        graphicsPreset.Items.AddRange(GraphicsCatalog.Presets.Select(p => new ContentItem(p.Id, p.Label)).ToArray());
-        graphicsPreset.Items.Add(new ContentItem("custom", "Custom"));
+        graphicsPreset.Items.AddRange(LauncherModel.QualityPresets);
         graphicsPreset.SelectedIndex = 0;
         Field(parent, "Quality preset", graphicsPreset);
         presetActions.Controls.AddRange([recommendPreset, potatoPreset, undoPreset]); parent.Controls.Add(presetActions);
@@ -42,10 +38,6 @@ internal sealed partial class MainForm
             presetUndo = null; ApplyGraphics(previous); undoPreset.Enabled = false;
             notice.Text = "Previous graphics restored. Save settings or launch to keep them.";
         };
-        tips.SetToolTip(potatoPreset, "One click: Ultra Low quality, VR MSAA Off and 70% VR render scale. Headset output, desktop resolution, bindings, careers and seat positions are unchanged. Save or launch to keep it. Performance depends on your PC and headset.");
-        tips.SetToolTip(recommendPreset, "Suggest a VR render scale, and VR Balanced or Potato when needed. Uses your last measured VR session when it used the same quality and VR anti-aliasing as now; otherwise estimates from this PC's graphics card and the headset resolution. Nothing is saved until you Save or launch; Undo preset restores your previous choices.");
-        tips.SetToolTip(lastPerformance, "Measured by the renderer while driving in VR: frame rate in one-second windows, GPU usage, and whether the GPU or the CPU limited the frame rate. Menus and the flat screen are excluded.");
-        tips.SetToolTip(graphicsPreset, "Quality presets mirror the game's DX11 settings, without its first-boot resolution or physics changes. MSAA and render scale stay independent except for Potato. In-game edits last only for that session.");
     }
 
     private void InitializeQualityEditors(Control parent)

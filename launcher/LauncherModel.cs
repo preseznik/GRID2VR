@@ -20,12 +20,21 @@ internal static class LauncherModel
     // A refreshed list keeps its selection while that is still offered, else takes the first item.
     public static ContentItem? Keep(IReadOnlyCollection<ContentItem> items, string? id) => items.FirstOrDefault(i => i.Id == id) ?? items.FirstOrDefault();
 
+    public static readonly ContentItem[] LaunchModes = [new("Normal", "Normal"), new("Online", "Online"), new("Practice", "Practice"), new("Race", "Race")];
+    public static readonly ContentItem[] OpponentCars = [new("same", "Same car"), new("mixed", "Mixed"), new("class", "Same class")];
+    public static readonly string[] Runtimes = ["VDXR", "SteamVR", "Default"];
+    public static ContentItem[] QualityPresets =>
+    [
+        new("working", "Working VR defaults (Custom)"), new(GraphicsRecommendation.Preset, "VR Balanced"), new("potato", "Potato / Low-End"),
+        .. GraphicsCatalog.Presets.Select(p => new ContentItem(p.Id, p.Label)), new("custom", "Custom"),
+    ];
+
     // Settings from before the separate desktop scale store none; keep it that way until it is changed.
     public static int? DesktopRenderScale(int value, GraphicsOptions saved) => value == saved.RenderScale && saved.DesktopRenderScale is null ? null : value;
     // A resolution read for one runtime says nothing about another.
     public static HeadsetResolution? HeadsetFor(HeadsetResolution? headset, string? runtime) => headset is not null && headset.Runtime == runtime ? headset : null;
     public static string? HeadsetSummary(HeadsetResolution? headset, string? runtime, GraphicsOptions value) =>
-        HeadsetFor(headset, runtime)?.Summary(value.VrRenderScale, value.VrFieldOfViewCrop == "vertical" ? 100 : value.VrFieldOfView, value.VrFieldOfView);
+        HeadsetFor(headset, runtime)?.Summary(value.VrRenderScale, value.VrFieldOfViewX, value.VrFieldOfViewY);
 }
 
 // Bound wheels must be the connected ones: a wheel Windows re-registered moves its

@@ -379,6 +379,7 @@ internal static class SelfTests
             CustomTracksTests.Run(root, fixture, client);
             TrackPackTests.Run(fixture);
             SaveLauncherPreviews(root, client);
+            ModernLauncherTests.Run(root, client);
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }

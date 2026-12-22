@@ -1,0 +1,150 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+namespace GRID2VR;
+
+// What a launcher window supplies to the launch it starts.
+internal interface ILaunchWindow : IWin32Window
+{
+    bool Closed { get; }
+    string CockpitTextures { get; }
+    void UseOriginalCockpitTextures();
+    // Saves what the window keeps outside Choices, then returns the settings to launch with.
+    Choices Commit();
+    bool HasProgressWindow { get; }
+    void OpenProgress(bool vr);
+    void ShowProgress(LaunchProgress update);
+    void CloseProgress();
+    void SetState(string text);
+    void SetNotice(string text);
+    void LayersRemembered();
+}
+
+// From pressing Launch until the session worker reports: the checks and their questions, the
+// worker, and its progress. Every launcher window runs this one sequence.
+internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window) : IDisposable
+{
+    private Process? worker;
+    private DateTime grace;
+    private bool workerVr;
+
+    // A launch requested moments ago may not be in the session status yet.
+    public bool JustRequested => DateTime.UtcNow < grace;
+    public bool Starting => worker is not null || JustRequested;
+
+    public async Task Launch(bool vr)
+    {
+        DownloadCleanup.PauseForLaunch();
+        if (!LaunchDialogs.EnsureCockpitTextures(window, client) || !LaunchDialogs.CheckDrivingDevices(window, client)) return;
+        window.OpenProgress(vr);
+        await Task.Yield();
+        if (window.Closed) return;
+        try
+        {
+            var choices = window.Commit();
+            IReadOnlyList<VrLayerBypass> layers = [];
+            var layerWarning = "";
+            if (vr)
+            {
+                window.ShowProgress(new("Checking the VR headset…"));
+                if (await CheckVrLayers(choices.Runtime) is not { } checkedLayers)
+                {
+                    if (!window.Closed) { window.CloseProgress(); window.SetNotice("VR launch cancelled. No OpenXR layer was disabled."); }
+                    return;
+                }
+                (layers, layerWarning) = checkedLayers;
+                if (window.Closed) return;
+            }
+            worker = client.Launch(choices, vr, layers); workerVr = vr;
+            grace = DateTime.UtcNow.AddSeconds(10);
+            window.ShowProgress(new("Starting the launch worker…"));
+            window.SetState("Starting session…");
+            window.SetNotice(LauncherPresentation.LaunchNotice(vr, choices.RecenterKey, choices.RecenterModifiers, layerWarning, window.HasProgressWindow));
+        }
+        catch (Exception error) { window.ShowProgress(new(error.Message, Failed: true)); throw; }
+    }
+
+    private Task<(IReadOnlyList<VrLayerBypass> Layers, string Warning)?> CheckVrLayers(string runtime) => VrLayerRecoveryFlow.Check(
+        VrApiLayers.Remembered(client.Artifacts), layers => client.HeadsetPreflight(runtime, layers),
+        request => window.Closed ? null : VrLayerRecoveryForm.Confirm(window, request),
+        layers => { VrApiLayers.Remember(client.Artifacts, layers); window.LayersRemembered(); },
+        message => window.ShowProgress(new(message)));
+
+    // One status reading, which also moves the launch progress on. Null once the window has closed.
+    public async Task<JsonElement?> ReadStatus()
+    {
+        var polled = worker;
+        var data = await client.Control("Status");
+        if (window.Closed) return null;
+        if (ReferenceEquals(polled, worker)) Report(data);
+        return data;
+    }
+
+    public void StatusUnavailable()
+    {
+        if (worker is null) return;
+        if (worker.HasExited) Report(default);
+        else window.ShowProgress(new("Waiting for launch status. Loading continues…"));
+    }
+
+    private void Report(JsonElement data)
+    {
+        if (worker is null) return;
+        var update = LaunchProgress.Read(data, worker.Id, worker.StartTime.ToUniversalTime().Ticks, workerVr, worker.HasExited);
+        window.ShowProgress(update);
+        if (!update.Finished && !update.Failed) return;
+        if (update.Failed) window.SetNotice(update.Message);
+        Dispose(); grace = default;
+    }
+
+    // Lets go of the worker; the session it runs continues.
+    public void Dispose() { worker?.Dispose(); worker = null; }
+}
+
+// The questions a launch may ask before it starts.
+internal static class LaunchDialogs
+{
+    // False when the new textures are chosen but could not be prepared.
+    public static bool EnsureCockpitTextures(ILaunchWindow window, SessionClient client)
+    {
+        if (window.CockpitTextures != "Replace") return true;
+        using var dialog = new CockpitTextureForm(client);
+        LauncherAppearance.Apply(dialog);
+        if (dialog.ShowDialog(window) == DialogResult.OK) return true;
+        window.UseOriginalCockpitTextures();
+        window.SetNotice("Cockpit texture setup did not finish. Original textures selected; choose New cockpit textures to retry.");
+        if (dialog.Failure is not null) MessageBox.Show(window, dialog.Failure.Message, "Cockpit textures", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        return false;
+    }
+
+    // False when the player cancelled the launch to connect a controller.
+    public static bool CheckDrivingDevices(ILaunchWindow window, SessionClient client) => DrivingDeviceCheck.Run(client.Root, () =>
+    {
+        try { using var input = new DrivingInput(window.Handle); return input.Devices.Select(d => (d.Id, d.Product, d.Name)).ToList(); }
+        catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return null; }
+    }, names =>
+    {
+        var page = MissingDevicesPage(names);
+        return (TaskDialog.ShowDialog(window, page) == page.Buttons[0], page.Verification!.Checked);
+    }, window.SetNotice);
+
+    // Named buttons: the choice is launching without the controller or stopping to connect it.
+    // Don't ask again is kept only with Launch anyway; a cancelled launch asks again next time.
+    internal static TaskDialogPage MissingDevicesPage(IReadOnlyList<string> names)
+    {
+        var one = names.Count == 1;
+        var cancel = new TaskDialogButton("Cancel launch");
+        return new TaskDialogPage
+        {
+            Caption = "Driving controls",
+            Heading = one ? "A controller from Driving controls is not connected" : "Controllers from Driving controls are not connected",
+            Text = "Not connected: " + string.Join(", ", names) + "." + Environment.NewLine + Environment.NewLine +
+                (one ? "If you launch anyway, its bindings and force feedback will not work in this session. To use it, cancel, connect it, then launch again."
+                     : "If you launch anyway, their bindings and force feedback will not work in this session. To use them, cancel, connect them, then launch again."),
+            Icon = TaskDialogIcon.Warning,
+            Buttons = { new TaskDialogButton("Launch anyway"), cancel },
+            DefaultButton = cancel,
+            Verification = new TaskDialogVerificationCheckBox("Don't ask again"),
+        };
+    }
+}

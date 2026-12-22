@@ -5,7 +5,7 @@ using static GRID2VR.StatusJson;
 namespace GRID2VR;
 
 // Keep the native tab/field/footer vocabulary aligned with DiRT2VR's MainForm.
-internal sealed partial class MainForm : LauncherForm
+internal sealed partial class MainForm : LauncherForm, ILaunchWindow
 {
     private readonly SessionClient client;
     private readonly ProfilePanel profiles;
@@ -87,10 +87,8 @@ internal sealed partial class MainForm : LauncherForm
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 2000 };
     private readonly CancellationTokenSource cleanupLifetime = new();
     private bool loaded, busy, polling, pending, active, headset, stopped, known;
-    private DateTime launchGrace;
-    private Process? launchWorker;
+    private readonly LaunchSequence launch;
     private LaunchProgressForm? launchProgress;
-    private bool launchingVr;
     private LauncherWindow window = new();
     private readonly List<SectionHeader> sectionHeaders = [];
     private bool windowLoaded;
@@ -98,7 +96,7 @@ internal sealed partial class MainForm : LauncherForm
     public MainForm(SessionClient value, ProfileStore? profileStore = null, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null,
         Func<bool>? approveAdvancedView = null)
     {
-        client = value;
+        client = value; launch = new LaunchSequence(client, this);
         confirmAdvancedView = approveAdvancedView ?? ConfirmAdvancedView;
         updates = new UpdatesPanel(client.Root, releaseCheck: releaseCheck);
         updates.UpdateAvailable += ShowUpdateNotice;
@@ -127,7 +125,7 @@ internal sealed partial class MainForm : LauncherForm
         launcherPage.Controls.Add(customTracks);
         var selectionColumns = Columns(launcherPage); var selection = selectionColumns.First;
         Section(selection, "Event selection");
-        launchMode.Items.AddRange(new ContentItem[] { new("Normal", "Normal"), new("Online", "Online"), new("Practice", "Practice"), new("Race", "Race") });
+        launchMode.Items.AddRange(LauncherModel.LaunchModes);
         launchMode.SelectedIndex = 2;
         Field(selection, "Launch mode", launchMode);
         Field(selection, "Event", eventChoice); Field(selection, "Track", track); Field(selection, "Conditions", conditions);
@@ -135,7 +133,7 @@ internal sealed partial class MainForm : LauncherForm
         selection = selectionColumns.Second;
         Section(selection, "Race options");
         Field(selection, "Opponents", opponents);
-        opponentCars.Items.AddRange(new ContentItem[] { new("same", "Same car"), new("mixed", "Mixed"), new("class", "Same class") });
+        opponentCars.Items.AddRange(LauncherModel.OpponentCars);
         opponentCars.SelectedIndex = 0;
         Field(selection, "Opponent cars", opponentCars);
         opponentHint.Name = "OpponentHint"; selection.Controls.Add(opponentHint);
@@ -200,7 +198,7 @@ internal sealed partial class MainForm : LauncherForm
         graphics.Controls.Add(TextLabel("Choose New cockpit textures to download and install the optional pack automatically (123 MB, once). Applies to the next desktop or VR launch. Old cockpit textures restores the original artwork."));
         cockpitTextures.SelectionChangeCommitted += async (_, _) => await Act(() =>
         {
-            if (EnsureCockpitTextures()) notice.Text = ChoiceId(cockpitTextures) == "Replace"
+            if (LaunchDialogs.EnsureCockpitTextures(this, client)) notice.Text = ChoiceId(cockpitTextures) == "Replace"
                 ? "New cockpit textures are ready. Save settings or launch to use them."
                 : "Original cockpit textures selected. Save settings or launch to use them.";
             return Task.CompletedTask;
@@ -266,7 +264,7 @@ internal sealed partial class MainForm : LauncherForm
         var settingColumns = Columns(Page(tabs, "Settings")); var settings = settingColumns.First;
         Section(settings, "Paths and runtime");
         Field(settings, "Game folder", new TextBox { Text = AppPaths.Game(client.Root), ReadOnly = true, Dock = DockStyle.Fill });
-        runtime.Items.AddRange(["VDXR", "SteamVR", "Default"]); runtime.SelectedIndex = 0;
+        runtime.Items.AddRange(LauncherModel.Runtimes); runtime.SelectedIndex = 0;
         runtime.FormattingEnabled = true;
         runtime.Format += (_, e) => { if (e.ListItem is "Default") e.Value = "OpenXR (system Default)"; };
         Field(settings, "OpenXR runtime", runtime);
@@ -358,9 +356,9 @@ internal sealed partial class MainForm : LauncherForm
         opponentCars.SelectedIndexChanged += (_, _) => UpdateRequestedSession();
         launchMode.SelectedIndexChanged += (_, _) => { ApplyCustomTrackVisibility(); UpdateRequestedSession(); EnableActions(); };
 
-        desktop.Click += async (_, _) => await Act(() => Launch(false));
-        vr.Click += async (_, _) => await Act(() => Launch(true));
-        save.Click += async (_, _) => await Act(() => { if (EnsureCockpitTextures()) { seatAlignment.Save(client.Root); client.Save(Current()); notice.Text = "Settings saved. Changes apply to the next session."; } return Task.CompletedTask; });
+        desktop.Click += async (_, _) => await Act(() => launch.Launch(false));
+        vr.Click += async (_, _) => await Act(() => launch.Launch(true));
+        save.Click += async (_, _) => await Act(() => { if (LaunchDialogs.EnsureCockpitTextures(this, client)) { client.Save(Commit()); notice.Text = "Settings saved. Changes apply to the next session."; } return Task.CompletedTask; });
         drivingControls.Click += async (_, _) => await Act(() => { using var dialog = new DrivingControlsForm(client.Root); dialog.ShowDialog(this); return Task.CompletedTask; });
         manageLayers.Click += async (_, _) => await Act(() => { using var dialog = new VrCompatibilityForm(client.Artifacts); dialog.ShowDialog(this); UpdateLayerBypassSummary(); return Task.CompletedTask; });
         Activated += (_, _) => UpdateLayerBypassSummary();
@@ -384,7 +382,7 @@ internal sealed partial class MainForm : LauncherForm
         history.Click += async (_, _) => await Act(() => { Process.Start(new ProcessStartInfo(client.LogHistoryFolder()) { UseShellExecute = true }); return Task.CompletedTask; });
         customTracks.Changed += (_, _) => { ApplyCustomTrackVisibility(); UpdateRequestedSession(); EnableActions(); };
         timer.Tick += async (_, _) => await RefreshStatus();
-        FormClosed += (_, _) => { cleanupLifetime.Cancel(); cleanupLifetime.Dispose(); timer.Stop(); timer.Dispose(); tips.Dispose(); launchProgress?.Dispose(); launchWorker?.Dispose(); launchWorker = null; };
+        FormClosed += (_, _) => { cleanupLifetime.Cancel(); cleanupLifetime.Dispose(); timer.Stop(); timer.Dispose(); tips.Dispose(); launchProgress?.Dispose(); launch.Dispose(); };
         SizeChanged += (_, _) =>
         {
             if (!windowLoaded || WindowState == FormWindowState.Minimized) return;
@@ -403,6 +401,8 @@ internal sealed partial class MainForm : LauncherForm
             var updateCheck = updates.Start();
             _ = DownloadCleanup.WhileOpen(client.Root, updateCheck, cleanupLifetime.Token);
             RestoreWindow();
+            if (StartNotice is not null) notice.Text = StartNotice;
+            if (StartTab is not null && viewPicker.Advanced) SelectPreviewTab(StartTab);
             profiles.Reload();
             await Act(async () =>
             {
@@ -419,7 +419,7 @@ internal sealed partial class MainForm : LauncherForm
             await RefreshHeadsetResolution();
             await updateCheck;
         };
-        ConfigureTooltips(help, logs);
+        ConfigureTooltips();
         UpdateRequestedSession();
         EnableActions();
     }
@@ -440,6 +440,13 @@ internal sealed partial class MainForm : LauncherForm
         var stockShown = CurrentState().ShowStockTracks;
         foreach (var editor in new Control[] { eventChoice, track, conditions }) if (editor.Parent is { } row) VerticalStack.SetShown(row, stockShown);
     }
+
+    // Opened from the WPF window: the page to start on, for settings that are not in it yet.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string? StartTab { get; init; }
+    // Why the WPF window did not open, when this one is its fallback.
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string? StartNotice { get; init; }
 
     // Passive previews (--preview-custom-tracks): real custom-track status and catalog
     // content, optionally a build in progress. Nothing is launched or written.
@@ -656,99 +663,27 @@ internal sealed partial class MainForm : LauncherForm
         if (capturingRecenter) { capturingRecenter = false; UpdateRecenterLabel(); EnableActions(); }
         base.OnDeactivate(e);
     }
-    private bool EnsureCockpitTextures()
+    // The launch sequence runs in LaunchSequence; these are this window's parts of it.
+    bool ILaunchWindow.Closed => IsDisposed;
+    string ILaunchWindow.CockpitTextures => ChoiceId(cockpitTextures);
+    void ILaunchWindow.UseOriginalCockpitTextures() => SelectChoice(cockpitTextures, "Off");
+    private Choices Commit() { seatAlignment.Save(client.Root); return Current(); }
+    Choices ILaunchWindow.Commit() => Commit();
+    void ILaunchWindow.OpenProgress(bool vr)
     {
-        if (ChoiceId(cockpitTextures) != "Replace") return true;
-        using var dialog = new CockpitTextureForm(client);
-        LauncherAppearance.Apply(dialog);
-        if (dialog.ShowDialog(this) == DialogResult.OK) return true;
-        SelectChoice(cockpitTextures, "Off");
-        notice.Text = "Cockpit texture setup did not finish. Original textures selected; choose New cockpit textures to retry.";
-        if (dialog.Failure is not null) MessageBox.Show(this, dialog.Failure.Message, "Cockpit textures", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        return false;
-    }
-
-    private bool CheckDrivingDevices() => DrivingDeviceCheck.Run(client.Root, () =>
-    {
-        try { using var input = new DrivingInput(Handle); return input.Devices.Select(d => (d.Id, d.Product, d.Name)).ToList(); }
-        catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return null; }
-    }, names =>
-    {
-        var page = MissingDevicesPage(names);
-        return (TaskDialog.ShowDialog(this, page) == page.Buttons[0], page.Verification!.Checked);
-    }, text => notice.Text = text);
-    // Named buttons: the choice is launching without the controller or stopping to connect it.
-    // Don't ask again is kept only with Launch anyway; a cancelled launch asks again next time.
-    internal static TaskDialogPage MissingDevicesPage(IReadOnlyList<string> names)
-    {
-        var one = names.Count == 1;
-        var cancel = new TaskDialogButton("Cancel launch");
-        return new TaskDialogPage
-        {
-            Caption = "Driving controls",
-            Heading = one ? "A controller from Driving controls is not connected" : "Controllers from Driving controls are not connected",
-            Text = "Not connected: " + string.Join(", ", names) + "." + Environment.NewLine + Environment.NewLine +
-                (one ? "If you launch anyway, its bindings and force feedback will not work in this session. To use it, cancel, connect it, then launch again."
-                     : "If you launch anyway, their bindings and force feedback will not work in this session. To use them, cancel, connect them, then launch again."),
-            Icon = TaskDialogIcon.Warning,
-            Buttons = { new TaskDialogButton("Launch anyway"), cancel },
-            DefaultButton = cancel,
-            Verification = new TaskDialogVerificationCheckBox("Don't ask again"),
-        };
-    }
-
-    private async Task Launch(bool inVr)
-    {
-        DownloadCleanup.PauseForLaunch();
-        if (!EnsureCockpitTextures() || !CheckDrivingDevices()) return;
         launchProgress?.Dispose();
-        launchProgress = new LaunchProgressForm(inVr);
+        launchProgress = new LaunchProgressForm(vr);
         launchProgress.Show(this);
-        await Task.Yield();
-        if (IsDisposed) return;
-        try
-        {
-            seatAlignment.Save(client.Root);
-            var choices = Current();
-            IReadOnlyList<VrLayerBypass> layers = [];
-            var layerWarning = "";
-            if (inVr)
-            {
-                launchProgress.DisplayProgress(new("Checking the VR headset…"));
-                if (await CheckVrLayers(choices.Runtime) is not { } checkedLayers)
-                {
-                    if (!IsDisposed) { launchProgress?.Close(); notice.Text = "VR launch cancelled. No OpenXR layer was disabled."; }
-                    return;
-                }
-                (layers, layerWarning) = checkedLayers;
-                if (IsDisposed) return;
-            }
-            launchWorker = client.Launch(choices, inVr, layers); launchingVr = inVr;
-            launchGrace = DateTime.UtcNow.AddSeconds(10);
-            launchProgress.DisplayProgress(new("Starting the launch worker…"));
-            state.Text = "Starting session…";
-            notice.Text = LauncherPresentation.LaunchNotice(inVr, recenterKey, recenterModifiers, layerWarning);
-        }
-        catch (Exception error) { launchProgress.DisplayProgress(new(error.Message, Failed: true)); throw; }
     }
-
-    private Task<(IReadOnlyList<VrLayerBypass> Layers, string Warning)?> CheckVrLayers(string selectedRuntime) => VrLayerRecoveryFlow.Check(
-        VrApiLayers.Remembered(client.Artifacts), layers => client.HeadsetPreflight(selectedRuntime, layers),
-        request => IsDisposed ? null : VrLayerRecoveryForm.Confirm(this, request),
-        layers => { VrApiLayers.Remember(client.Artifacts, layers); UpdateLayerBypassSummary(); },
-        message => launchProgress?.DisplayProgress(new(message)));
+    void ILaunchWindow.ShowProgress(LaunchProgress update) => launchProgress?.DisplayProgress(update);
+    void ILaunchWindow.CloseProgress() => launchProgress?.Close();
+    void ILaunchWindow.SetState(string text) => state.Text = text;
+    void ILaunchWindow.SetNotice(string text) => notice.Text = text;
+    bool ILaunchWindow.HasProgressWindow => true;
+    void ILaunchWindow.LayersRemembered() => UpdateLayerBypassSummary();
 
     private void UpdateLayerBypassSummary() => layerBypassSummary.Text = LauncherPresentation.LayerBypasses(VrApiLayers.Remembered(client.Artifacts).Count);
 
-    private void UpdateLaunchProgress(JsonElement data)
-    {
-        if (launchWorker is null) return;
-        var update = LaunchProgress.Read(data, launchWorker.Id, launchWorker.StartTime.ToUniversalTime().Ticks, launchingVr, launchWorker.HasExited);
-        launchProgress?.DisplayProgress(update);
-        if (!update.Finished && !update.Failed) return;
-        if (update.Failed) notice.Text = update.Message;
-        launchWorker.Dispose(); launchWorker = null; launchGrace = default;
-    }
     private Task Send(string action, string message) => Act(async () => { await client.Control(action); if (!IsDisposed) notice.Text = message; });
     private async Task Act(Func<Task> action)
     {
@@ -762,12 +697,9 @@ internal sealed partial class MainForm : LauncherForm
     {
         if (polling || busy || IsDisposed) return;
         polling = true;
-        var polledWorker = launchWorker;
         try
         {
-            var data = await client.Control("Status");
-            if (IsDisposed) return;
-            if (ReferenceEquals(polledWorker, launchWorker)) UpdateLaunchProgress(data);
+            if (await launch.ReadStatus() is not { } data) return;
             var session = new SessionStatus(data); var last = session.Last;
             var wasActive = active;
             pending = session.Pending; active = session.Active;
@@ -779,7 +711,7 @@ internal sealed partial class MainForm : LauncherForm
             measuredScene.Text = LauncherPresentation.MeasuredScene(Child(data, "resolution"), pending || active);
             UpdateMeasuredPerformance(Child(data, "performance"), Child(last, "graphics"), pending || active);
             headset = session.Headset; stopped = session.Stopped;
-            var text = session.Describe(DateTime.UtcNow < launchGrace, AppPaths.Packaged(client.Root));
+            var text = session.Describe(launch.JustRequested, AppPaths.Packaged(client.Root));
             known = true; state.Text = text;
             details.Text = JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true });
         }
@@ -789,11 +721,7 @@ internal sealed partial class MainForm : LauncherForm
             {
                 known = false; state.Text = "Session status unavailable: " + error.Message;
                 measuredScene.Text = "Measurement unavailable: session status could not be read.";
-                if (launchWorker is not null)
-                {
-                    if (launchWorker.HasExited) UpdateLaunchProgress(default);
-                    else launchProgress?.DisplayProgress(new("Waiting for launch status. Loading continues…"));
-                }
+                launch.StatusUnavailable();
             }
         }
         finally { polling = false; if (!IsDisposed) EnableActions(); }
@@ -801,7 +729,7 @@ internal sealed partial class MainForm : LauncherForm
     private LauncherState CurrentState() => new()
     {
         Known = known, Pending = pending, Active = active, Headset = headset, Stopped = stopped,
-        Starting = launchWorker is not null || DateTime.UtcNow < launchGrace,
+        Starting = launch.Starting,
         Loaded = loaded, Selected = car.SelectedItem != null && track.SelectedItem != null && runtime.SelectedItem != null,
         Busy = busy, CapturingRecenter = capturingRecenter, QueryingHeadset = queryingHeadset, Advanced = viewPicker.Advanced,
         Mode = ChoiceId(launchMode), PointToPoint = track.SelectedItem is ContentItem route && SessionClient.IsPointToPoint(route.Id), ConditionCount = conditions.Items.Count,
@@ -862,56 +790,18 @@ internal sealed partial class MainForm : LauncherForm
         link.LinkClicked += (_, _) => ShowAbout(topic);
         return link;
     }
-    private void ConfigureTooltips(Control help, Control logs)
+    private void ConfigureTooltips()
     {
-        tips.SetToolTip(help, "Help / About and instructions. You can also press F1.");
-        tips.SetToolTip(launchMode, "Normal opens the game menus. Online opens them for online races, without GRID2VR's wheel preset. Practice starts a selected solo event. Race adds computer-controlled opponents.");
-        tips.SetToolTip(opponents, "Race mode: 1–7 computer-controlled opponents. Practice stays solo.");
-        tips.SetToolTip(opponentCars, "Same car matches your car. Mixed uses any installed selectable model. Same class uses your car's vehicle category, without tier restrictions. Race mode only.");
-        tips.SetToolTip(replay3d, "Keep recorded replays in tracked 3D when supported. Off shows them on the existing VR screen. Driving stays in 3D; apply on the next VR launch.");
-        tips.SetToolTip(garage3d, "Show the garage menus in tracked 3D. Off uses the stationary VR screen. Loading and ordinary flat menus stay on that screen. Applies on the next VR launch.");
-        tips.SetToolTip(drivingControls, DrivingControls.RuntimeNotice);
-        tips.SetToolTip(eventChoice, "Filter the installed tracks by location.");
-        tips.SetToolTip(track, "The course for Practice or Race. Normal uses the in-game selection.");
-        tips.SetToolTip(car, "Your car for Practice or Race. Normal uses the in-game selection.");
-        tips.SetToolTip(carSearch, "Filter by car name, manufacturer or game code. Clear the search to show all installed cars.");
-        tips.SetToolTip(laps, "Requested lap count for circuit and city routes. Point-to-point routes always use one run.");
-        tips.SetToolTip(renderScale, "100% uses the connected headset’s recommended per-eye resolution. Each percentage scales width and height: 200% is four times the pixels. Output stays at the recommended size. Arrow keys adjust by 1%.");
-        tips.SetToolTip(vrFieldOfView, "Experimental. Lower values trim the edges of your VR view and render a proportionally smaller scene, saving GPU work. 100% keeps the full view; objects keep their normal size. Goes down to 10%; below the suggested 50% the view gets very narrow, and the launcher warns if the scene falls below the renderer minimum.");
-        tips.SetToolTip(vrFieldOfViewCrop, "All edges trims the view evenly. Top and bottom keeps the full width, like looking out of a helmet visor. Applies when Field of view is below 100%.");
-        tips.SetToolTip(desktopRenderScale, "Desktop scene rendering from 50–300% of 1280 × 720. Applies on the next desktop Launch only; VR resolution is independent.");
-        tips.SetToolTip(measuredScene, "Actual native scene dimensions from the current or last session, compared with that session's request. A requested size alone does not prove the game rendered it. No measurement means the scene has not been observed or the build did not report it.");
-        tips.SetToolTip(modernInterface, "Preview Modern with red accents, or restore Classic. Save settings keeps the appearance; game and VR settings are unchanged.");
-        tips.SetToolTip(previewVrFixes, "Use the latest VR fixes with your selected car, track and settings. Off retains the previous VR build. This option does not change your settings.");
-        tips.SetToolTip(skipIntro, "Skip startup logos and the pre-race flythrough in Practice and Race. Normal keeps the original startup sequence for career saving; this preference is retained.");
-        tips.SetToolTip(diagnosticLogging, "Save extra diagnostic details for troubleshooting the next launch. Leave off for normal play to reduce disk usage. Essential status and recovery receipts are always kept.");
-        tips.SetToolTip(nativeLeftEye, "Experimental. The game renders the left eye itself and only the right eye is replayed, saving one full scene render per frame. On by default; Off uses the original three-render path. Applies on the next VR launch; Desktop Launch ignores it.");
-        tips.SetToolTip(sponsorDepthBias, "Experimental. Reduce flicker where stock sponsor boards overlap their backing in the distance. Cockpit clipping stays unchanged. On by default. Applies on the next VR launch; Desktop Launch ignores it.");
-        tips.SetToolTip(cockpitDepthPrecision, "Experimental. In the VR cockpit while driving, the camera's near plane moves from 2 cm to 10 cm for five times finer depth, so close trackside layers (graffiti on walls, double panels) stop flickering; anything nearer than 10 cm (roof, pillars) is still drawn. Intro and replay cameras are unchanged. On by default. Applies on the next VR launch; Desktop Launch ignores it.");
-        tips.SetToolTip(performanceDisplay, "Show app FPS and GPU usage in the headset on the next VR launch. FPS counts submitted app frames, not headset refresh or reprojection. GPU usage is the busiest engine on the game's adapter, including other applications; N/A means unavailable. Desktop Launch ignores this option.");
-        tips.SetToolTip(hudDistance, "HUD and results text stereo depth from 1–20 metres in 0.5 m steps. Apparent text size stays the same. Default: 1 m. Applies to the next VR launch.");
-        tips.SetToolTip(hudFollow, "Off keeps HUD and results text relative to the seated reference; On follows your head. Recenter resets the seated reference.");
-        tips.SetToolTip(treeDetail, "Tree draw distance and detail. Ultra matches the working profile.");
-        tips.SetToolTip(objectDetail, "Track-object draw distance and detail. Ultra matches the working profile.");
-        tips.SetToolTip(crowdDetail, "Spectator detail. Ultra matches the working profile.");
-        tips.SetToolTip(textureFiltering, "Texture sharpness at oblique angles. 16× matches the working profile.");
-        tips.SetToolTip(desktopVSync, "Desktop Launch only. Launch VR always turns VSync off so the headset sets the frame rate.");
-        tips.SetToolTip(desktopBorderless, "Fill the game window's monitor without borders on the next Desktop launch. Turn off to keep a bordered window at the requested resolution. Windows display settings and VR are unchanged.");
-        tips.SetToolTip(desktopMsaa, "Desktop Launch only. Launch VR uses the separate Anti-aliasing (VR) choice.");
-        tips.SetToolTip(vrMsaa, "Smooth jagged geometry edges in VR. Off preserves the working default. 2×, 4× and 8× increase GPU time and memory use. Applies to the next VR launch; desktop MSAA is independent.");
-        tips.SetToolTip(graphicsDefaults, "Restore only graphics choices to the working profile, then Save or Launch to keep them.");
-        tips.SetToolTip(vrMirrorBorderless, "Fill the VR mirror's current monitor without borders on the next VR launch. VR resolution is unchanged.");
-        tips.SetToolTip(requestedSession, "Requested choices for the next launch. Check the actual car and track in GRID 2.");
-        tips.SetToolTip(runtime, "VDXR connects directly through Virtual Desktop. SteamVR uses SteamVR's OpenXR runtime. Default follows the configured 32-bit runtime. Applies to the next session only; the system default is unchanged.");
-        tips.SetToolTip(recenter, "Choose the in-game recenter shortcut. Sit comfortably and face forward before pressing it in GRID 2.");
-        tips.SetToolTip(desktop, "Save your choices and start the selected launch mode on desktop.");
-        tips.SetToolTip(vr, "Save your choices and start the selected launch mode in VR using the selected runtime.");
-        tips.SetToolTip(save, "Keep your choices and shortcut for the next launch. A running session is unchanged.");
-        tips.SetToolTip(defaults, "Reset this launcher's choices, then save or launch to keep them. Installed game settings are unchanged.");
-        tips.SetToolTip(stop, "Release the headset while leaving GRID 2 open. Quit and launch again to return to VR.");
-        tips.SetToolTip(end, "Stop VR, close this session's game process and restore original files.");
-        tips.SetToolTip(recover, "Restore original game files after an interrupted session. Close GRID 2 first; save progress is retained.");
-        tips.SetToolTip(logs, "Open the active or latest session. From a dated folder, go up one level for older logs and archives.");
+        void Apply(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                if (LauncherTips.Text.TryGetValue(child.Name, out var text)) tips.SetToolTip(child, text);
+                Apply(child);
+            }
+        }
+        Apply(this);
+        tips.SetToolTip(measuredScene, LauncherTips.Text["MeasuredScene"]);
     }
     private static ComboBox Choice(string name) => new() { Name = name, AccessibleName = name, DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, DropDownWidth = 600 };
     private static Button Button(string text, string name) => new() { Text = text, Name = name, AutoSize = true, Padding = new Padding(5, 2, 5, 2) };

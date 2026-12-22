@@ -64,7 +64,6 @@ internal sealed partial class MainForm
             try { client.SaveWindow(window); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice.Text = "View preference could not be saved: " + error.Message; }
         };
-        tips.SetToolTip(viewPicker, "Simple shows essential setup. Advanced shows all options. Switching views never changes or saves gameplay settings.");
         Disposed += (_, _) =>
         {
             foreach (var page in fullPages.Append(quickPage!)) if (page.Parent is null) page.Dispose();

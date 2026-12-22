@@ -10,11 +10,15 @@ internal static class LauncherAppearance
 {
     public static bool Modern { get; set; }
     public static bool Dark => Application.IsDarkModeEnabled;
-    public static Color Surface => Dark ? Color.FromArgb(27, 26, 29) : Color.FromArgb(249, 247, 247);
-    public static Color Cell => Dark ? Color.FromArgb(40, 38, 42) : Color.White;
-    public static Color Ink => Dark ? Color.FromArgb(242, 238, 239) : Color.FromArgb(36, 30, 32);
-    public static Color Line => Dark ? Color.FromArgb(79, 71, 76) : Color.FromArgb(198, 184, 188);
+    public static Color Surface => SurfaceFor(Dark);
+    public static Color Cell => CellFor(Dark);
+    public static Color Ink => InkFor(Dark);
+    public static Color Line => LineFor(Dark);
     public static Color Accent => AccentFor(Dark);
+    internal static Color SurfaceFor(bool dark) => dark ? Color.FromArgb(27, 26, 29) : Color.FromArgb(249, 247, 247);
+    internal static Color CellFor(bool dark) => dark ? Color.FromArgb(40, 38, 42) : Color.White;
+    internal static Color InkFor(bool dark) => dark ? Color.FromArgb(242, 238, 239) : Color.FromArgb(36, 30, 32);
+    internal static Color LineFor(bool dark) => dark ? Color.FromArgb(79, 71, 76) : Color.FromArgb(198, 184, 188);
     internal static Color AccentFor(bool dark) => dark ? Color.FromArgb(255, 119, 115) : Color.FromArgb(179, 34, 34);
     public static int Px(Control control, int value) => (int)Math.Round(value * control.DeviceDpi / 96.0);
 
