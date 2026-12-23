@@ -7,7 +7,6 @@ namespace GRID2VR;
 internal sealed record Choices(string Car = "pag", string Track = "p2p/okutama/route_1", string Runtime = "VDXR", int RecenterKey = 121, int RecenterModifiers = 0, int Laps = 1)
 {
     public GraphicsOptions Graphics { get; init; } = GraphicsOptions.Defaults;
-    public bool ModernInterface { get; init; } = true;
     public bool PreviewVrFixes { get; init; }
     public bool SkipIntro { get; init; }
     public bool DiagnosticLogging { get; init; }
@@ -145,9 +144,6 @@ internal sealed class SessionClient(string root)
     {
         var value = JsonSerializer.Deserialize<Choices>(text, Json) ?? throw new IOException("Invalid launcher settings.");
         using var document = JsonDocument.Parse(text);
-        // Match DiRT2VR: existing installations keep Classic; fresh settings use Modern.
-        if (!document.RootElement.EnumerateObject().Any(p => p.Name.Equals("ModernInterface", StringComparison.OrdinalIgnoreCase)))
-            value = value with { ModernInterface = false };
         // Retain the accepted Focus preview choice when upgrading old settings.
         if (!document.RootElement.EnumerateObject().Any(p => p.Name.Equals("CockpitTextures", StringComparison.OrdinalIgnoreCase)))
         {

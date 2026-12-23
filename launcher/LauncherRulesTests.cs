@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace GRID2VR;
 
-// The rules every launcher window shares, checked without a window: status text, allowed
+// The rules of the launcher window, checked without one: status text, allowed
 // actions, selection, driving-device check and key presses.
 internal static class LauncherRulesTests
 {
@@ -13,7 +13,7 @@ internal static class LauncherRulesTests
 
     internal static void Run(string fixture)
     {
-        StatusText(); EveryCombination(); EachReason(); Buttons(Path.Combine(fixture, "launcher-rules")); Selection(); Devices(Path.Combine(fixture, "launcher-rules-devices")); KeyPresses();
+        StatusText(); EveryCombination(); EachReason(); Selection(); Devices(Path.Combine(fixture, "launcher-rules-devices")); KeyPresses();
     }
 
     private static SessionStatus Status(object value) => new(JsonSerializer.SerializeToElement(value));
@@ -139,28 +139,6 @@ internal static class LauncherRulesTests
         Check((ready with { CustomTrackWorking = true }).UpdateBlock == "Wait for the track installation to finish.");
         Check((ready with { Mode = "Online", PointToPoint = true }).LapsHint == "Online uses the event options you choose in the game.");
         Check((ready with { PointToPoint = true }).LapsHint.StartsWith("Point-to-point route: one run.", StringComparison.Ordinal) && ready.LapsHint.StartsWith("Choose 1–20 laps", StringComparison.Ordinal));
-    }
-
-    // The window applies the rules to the matching buttons.
-    private static void Buttons(string root)
-    {
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        using var form = new MainForm(new SessionClient(root));
-        void Set(string name, object value) => typeof(MainForm).GetField(name, flags)!.SetValue(form, value);
-        bool Enabled(string name) => form.Controls.Find(name, true).Single().Enabled;
-        Set("cars", new ContentItem[] { new("foc", "Ford Focus ST") }); typeof(MainForm).GetMethod("FilterCars", flags)!.Invoke(form, []);
-        typeof(MainForm).GetMethod("ApplyRoutes", flags)!.Invoke(form, [new ContentItem[] { new("circuits/brands_hatch/route_0", "Brands Hatch") }, null]);
-        string[] names = ["known", "pending", "active", "headset", "stopped", "busy"];
-        for (var bits = 0; bits < 1 << names.Length; bits++)
-        {
-            bool Bit(int n) => (bits & 1 << n) != 0;
-            for (var n = 0; n < names.Length; n++) Set(names[n], Bit(n));
-            typeof(MainForm).GetMethod("EnableActions", flags)!.Invoke(form, []);
-            bool known = Bit(0), pending = Bit(1), active = Bit(2), headset = Bit(3), stopped = Bit(4), busy = Bit(5), idle = known && !pending && !active && !busy;
-            Check(Enabled("LaunchDesktop") == idle && Enabled("LaunchVR") == idle && Enabled("LauncherDefaults") == idle && Enabled("DrivingControls") == idle && Enabled("SaveSettings") == !busy);
-            Check(Enabled("RestoreOriginalFiles") == (known && pending && !active && !busy) && Enabled("EndSession") == (known && pending && active && !busy));
-            Check(Enabled("StopVR") == (known && active && headset && !stopped && !busy) && Enabled("LaunchMode") == (!pending && !active && !busy));
-        }
     }
 
     private static void Selection()

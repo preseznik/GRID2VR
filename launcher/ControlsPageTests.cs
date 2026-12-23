@@ -1,21 +1,21 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using GRID2VR.Wpf;
-using static GRID2VR.ModernLauncherTests;
-using static GRID2VR.ModernSettingsTests;
+using static GRID2VR.ShellTests;
+using static GRID2VR.PageTests;
 using W = System.Windows;
 using C = System.Windows.Controls;
 using I = System.Windows.Input;
 
 namespace GRID2VR;
 
-// Driving bindings and the recenter shortcut: what is bound here and in Classic ends up the same in the
-// file, every key can be captured, and nothing is saved behind the player's or the running game's back.
-internal static class ModernControlsTests
+// Driving bindings and the recenter shortcut: what is bound here is what ends up in the file, every key
+// can be captured, and nothing is saved behind the player's or the running game's back.
+internal static class ControlsPageTests
 {
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static void Check(bool value, [CallerArgumentExpression(nameof(value))] string? expression = null)
-    { if (!value) throw new Exception("Modern controls regression failed: " + expression); }
+    { if (!value) throw new Exception("Controls page regression failed: " + expression); }
 
     private static readonly DrivingInput.Device wheel = new(0, "{01234567-0000-0000-0000-504944564944}", "G29 Racing Wheel", "{C24F046D-0000-0000-0000-504944564944}"),
         shifter = new(1, "{01234568-0000-0000-0000-504944564944}", "USB shifter", "{00200EB7-0000-0000-0000-504944564944}"), pad = new(2, "xinput:0", "Xbox controller 1", "xinput_pad");
@@ -56,14 +56,14 @@ internal static class ModernControlsTests
     // On screen and in front, but only the test moves time.
     private static BindingView Opened(BindingView view) { view.Opened(); Stop(view); view.Resumed(); return view; }
     private static void Stop(DialogView view) => ((W.Threading.DispatcherTimer)view.GetType().GetField("timer", Flags)!.GetValue(view)!).Stop();
-    private static BindingRun Run(object form) => (BindingRun)form.GetType().GetField("run", Flags)!.GetValue(form)!;
+    private static BindingRun Run(BindingView view) => (BindingRun)view.GetType().GetField("run", Flags)!.GetValue(view)!;
 
     internal static void Run(string root, Shell shell, SessionClient client)
     {
-        var present = shell.Present; shell.GameRuns = () => false; shell.SetAdvanced(true); shell.SetStatus(Json(Statuses[0].Status));
+        var present = shell.Present; shell.GameRuns = () => false; shell.HeldModifiers = () => I.ModifierKeys.None; shell.SetAdvanced(true); shell.SetStatus(Json(Statuses[0].Status));
         try
         {
-            SameFile(shell, client);
+            Editing(shell, client);
             Keys();
             Anything();
             Devices();
@@ -78,113 +78,84 @@ internal static class ModernControlsTests
         finally { shell.Present = present; }
     }
 
-    // The same choices in both windows give the same file, byte for byte.
-    private static void SameFile(Shell shell, SessionClient client)
+    // Every choice on the page changes the bindings as asked, and nothing else.
+    private static void Editing(Shell shell, SessionClient client)
     {
-        var path = Path.Combine(client.Root, "classic"); Directory.CreateDirectory(path); var mine = Path.Combine(client.Root, "mine.json"); var theirs = Path.Combine(client.Root, "theirs.json");
         Go(shell, "Controls", "ControlsDriving"); Lay(shell, 1200, 900); var page = (ControlsPage)Part<C.ContentControl>(shell, "Page").Content; var actions = Part<C.ListBox>(shell, "DrivingActions");
-        using var classic = new DrivingControlsForm(path); var rows = (ListView)classic.GetType().GetField("rows", Flags)!.GetValue(classic)!;
-        DrivingControls Settings() => (DrivingControls)classic.GetType().GetField("settings", Flags)!.GetValue(classic)!;
-        T Old<T>(string name) where T : Control => (T)classic.Controls.Find(name, true).Single();
-        void Call(string name, params object[] args) => classic.GetType().GetMethod(name, Flags)!.Invoke(classic, args);
-        void Press(string name) => typeof(Button).GetMethod("OnClick", Flags)!.Invoke(Old<Button>(name), [EventArgs.Empty]);
-        void Same(string step)
+        var expected = new DrivingControls(); var steps = 0;
+        // Compared as files: that is what the game's bindings are made from. Each step has its own, as a virus scanner may still read the last one.
+        void Is(string step)
         {
-            Call("ReadOptions"); shell.Draft.Driving.SaveFile(mine); Settings().SaveFile(theirs);
-            if (!File.ReadAllBytes(mine).SequenceEqual(File.ReadAllBytes(theirs))) throw new Exception($"Modern controls: {step} is saved differently.\n{File.ReadAllText(mine)}\n{File.ReadAllText(theirs)}");
+            var mine = Path.Combine(client.Root, $"bindings-{++steps}.json"); var theirs = Path.Combine(client.Root, $"bindings-{steps}-expected.json"); shell.Draft.Driving.SaveFile(mine); expected.SaveFile(theirs);
+            if (!File.ReadAllBytes(mine).SequenceEqual(File.ReadAllBytes(theirs))) throw new Exception($"Controls page: {step} is saved differently.\n{File.ReadAllText(mine)}\n{File.ReadAllText(theirs)}");
         }
         void Choose(string action) => actions.SelectedItem = actions.Items.Cast<ActionRow>().Single(r => r.Action == action);
-        // Classic answers a missing selection with a message box, so the selection is checked before its button is used.
-        _ = rows.Handle;
-        void Row(string action, DrivingBinding binding)
-        {
-            foreach (ListViewItem row in rows.Items) row.Selected = row.Text == action && binding.Equals(row.Tag);
-            Check(classic.GetType().GetMethod("SelectedBinding", Flags)!.Invoke(classic, []) is DrivingBinding found && found == binding);
-        }
         C.Button Of(string text, DrivingBinding binding) { Lay(shell, 1200, 900); return All(shell).OfType<C.Button>().Single(b => b.Content is string label && label == text && b.Tag is BindingRow row && row.Binding == binding); }
-        Same("a new file"); Check(actions.Items.Cast<ActionRow>().Select(r => r.Action).SequenceEqual(DrivingControls.WizardBatches.SelectMany(b => b.Actions)) && actions.Items.Count == DrivingControls.Actions.Length);
+        Is("a new file"); Check(actions.Items.Cast<ActionRow>().Select(r => r.Action).SequenceEqual(DrivingControls.WizardBatches.SelectMany(b => b.Actions)) && actions.Items.Count == DrivingControls.Actions.Length);
 
-        // The wizard: the essentials with a wheel, no shifter, some replay controls, and then Cancel.
-        var gestures = new (string Action, DrivingInput.Device Device, Action<DrivingInput.Sample> Press)[]
+        // The wizard: the essentials with a wheel, no shifter, one replay control, and then Cancel, which drops that unfinished batch.
+        var gestures = new (DrivingBinding Binding, DrivingInput.Device Device, Action<DrivingInput.Sample> Press)[]
         {
-            ("Steer Left", wheel, s => s.Values[0] = -.9f), ("Steer Right", wheel, s => s.Values[0] = .9f), ("Accelerate", wheel, s => s.Values[1] = -1), ("Brake", wheel, s => s.Values[2] = 1),
-            ("Handbrake", pad, s => s.Buttons[Array.IndexOf(DrivingControls.XboxButtons, "xinput_button_a")] = 1), ("Gear Up", wheel, s => s.Buttons[4] = 1), ("Gear Down", wheel, s => s.Buttons[5] = 1), ("Change View", wheel, s => s.Pov[0] = 0),
+            (On(wheel, "Steer Left", "di_x_axis", "biDirLower"), wheel, s => s.Values[0] = -.9f), (On(wheel, "Steer Right", "di_x_axis", "biDirUpper"), wheel, s => s.Values[0] = .9f),
+            (On(wheel, "Accelerate", "di_y_axis", "uniDirNeg"), wheel, s => s.Values[1] = -1), (On(wheel, "Brake", "di_z_axis", "biDirUpper"), wheel, s => s.Values[2] = 1),
+            (On(pad, "Handbrake", "xinput_button_a"), pad, s => s.Buttons[Array.IndexOf(DrivingControls.XboxButtons, "xinput_button_a")] = 1),
+            (On(wheel, "Gear Up", "di_button_4"), wheel, s => s.Buttons[4] = 1), (On(wheel, "Gear Down", "di_button_5"), wheel, s => s.Buttons[5] = 1), (On(wheel, "Change View", "di_dpad_0_up"), wheel, s => s.Pov[0] = 0),
         };
-        void Wizard(Action<long> poll, BindingRun run, Inputs inputs, Action skip, Action skipBatch, Action accept, Action cancel)
-        {
-            while (!run.Wizard.Asking)
-            {
-                var action = run.Wizard.Action!; var gesture = gestures.FirstOrDefault(g => g.Action == action);
-                if (gesture.Press is null) skip(); else Gesture(poll, inputs, gesture.Device, gesture.Press);
-                Check(run.Wizard.Asking || run.Wizard.Action != action);
-            }
-            skipBatch(); accept(); Gesture(poll, inputs, pad, s => s.Buttons[0] = 1); Check(run.Wizard.Step == 1); cancel();
-        }
         var fake = new Inputs(wheel, shifter, pad); page.OpenInput = _ => fake;
         shell.Present = view =>
         {
-            var binding = Opened((BindingView)view); void press(string name) => Click(Part<C.Button>(binding, name));
-            Wizard(now => binding.Poll(now, none), Run(binding), fake, () => press("WizardSkip"), () => press("WizardSkipBatch"), () => press("WizardBindBatch"), () => press("BindingCancel")); binding.Closed(); Check(fake.Closed == 1);
+            var binding = Opened((BindingView)view); var run = Run(binding); void press(string name) => Click(Part<C.Button>(binding, name)); void poll(long now) => binding.Poll(now, none);
+            while (!run.Wizard.Asking)
+            {
+                var action = run.Wizard.Action!; var gesture = gestures.FirstOrDefault(g => g.Binding.Action == action);
+                if (gesture.Press is null) press("WizardSkip"); else Gesture(poll, fake, gesture.Device, gesture.Press);
+                Check(run.Wizard.Asking || run.Wizard.Action != action);
+            }
+            press("WizardSkipBatch"); press("WizardBindBatch"); Gesture(poll, fake, pad, s => s.Buttons[0] = 1); Check(run.Wizard.Step == 1);
+            press("BindingCancel"); binding.Closed(); Check(fake.Closed == 1);
         };
-        Click(Part<C.Button>(shell, "DrivingWizard"));
-        using (var form = new DrivingBindingForm(null, false))
-        {
-            var inputs = new Inputs(wheel, shifter, pad); var run = Run(form);
-            Wizard(now => run.Poll(inputs, now, none), run, inputs, () => run.Next(null), run.Skip, run.Accept, run.End); Check(form.DialogResult == DialogResult.OK); Call("Take", form); Call("RefreshRows");
-        }
-        Same("the wizard"); Check(shell.Draft.Driving is { Enabled: true, Bindings.Count: 8 } && Part<Option>(shell, "DrivingEnabled").IsChecked == true && shell.Draft.Unsaved && shell.Now.CanSave);
+        Click(Part<C.Button>(shell, "DrivingWizard")); expected.Enabled = true; expected.Bindings = [.. gestures.Select(g => g.Binding)];
+        Is("the wizard"); Check(Part<Option>(shell, "DrivingEnabled").IsChecked == true && shell.Draft.Unsaved && shell.Now.CanSave);
         Check(((ActionRow)actions.Items[0]).Devices == "X axis (−) · G29 Racing Wheel" && ((ActionRow)actions.Items[4]).Devices == "Game's own" && actions.Items.Cast<ActionRow>().Single(r => r.Action == "Handbrake") is { Devices: "A button · Xbox controller 1", Keys: "" });
 
         // One key and one button for an action that has others.
         foreach (var (action, key) in new[] { ("Handbrake", 0x20), ("Pause", 0x1B), ("Look Back", 0xA1), ("Look Back", 0xA3) })
         {
             Choose(action); shell.Present = view => { var binding = Opened((BindingView)view); Raise(binding, key); Release(binding); Check(binding.Kept); };
-            Click(Part<C.Button>(shell, "DrivingBind"));
-            using var form = new DrivingBindingForm(action, true); Send(form, key); Run(form).Poll(null, time, none); Run(form).Poll(null, time + 200, none); Call("Take", form); Call("RefreshRows"); Same("key for " + action);
+            Click(Part<C.Button>(shell, "DrivingBind")); expected.Bindings.RemoveAll(b => b.Action == action && b.Keyboard); expected.Bindings.Add(Key(action, key)); Is("key for " + action);
         }
         Check(shell.Draft.Driving.For("Look Back").Single().Input == "vk_code_0xA3" && actions.Items.Cast<ActionRow>().Single(r => r.Action == "Handbrake") is { Devices: "A button · Xbox controller 1", Keys: "Space" });
         // Cancelling changes nothing.
-        var before = shell.Draft.Driving.Copy(); shell.Present = view => Click(Part<C.Button>(view, "BindingCancel")); Click(Part<C.Button>(shell, "DrivingBind")); Check(shell.Draft.Driving.Same(before));
+        shell.Present = view => Click(Part<C.Button>(view, "BindingCancel")); Click(Part<C.Button>(shell, "DrivingBind")); Is("cancelling");
 
         // Calibration, removing and resetting.
-        var pedal = shell.Draft.Driving.For("Accelerate").Single(); Choose("Accelerate"); var calibrated = pedal;
-        shell.Present = view => { var c = (CalibrationView)view; Part<C.Slider>(c, "DeadzoneSlider").Value = 7.4; Part<Input>(c, "SaturationPercent").Text = "82.5"; Click(Part<C.Button>(c, "CalibrationApply")); calibrated = c.Binding; };
-        Click(Of("Calibrate…", pedal));
-        using (var form = new DrivingCalibrationForm(pedal))
-        {
-            ((NumericUpDown)form.Controls.Find("DeadzonePercent", true).Single()).Value = 7; ((NumericUpDown)form.Controls.Find("SaturationPercent", true).Single()).Value = 82.5m; Check(form.Binding == calibrated);
-            Settings().Assign(form.Binding); Call("RefreshRows");
-        }
-        Same("calibration"); Check(shell.Draft.Driving.For("Accelerate").Single() is { DeadZone: .07m, Saturation: .825m });
-        Row("Handbrake", shell.Draft.Driving.For("Handbrake")[0]); Press("DrivingRemoveBinding"); Choose("Handbrake"); Click(Of("Remove", shell.Draft.Driving.For("Handbrake")[0])); Same("removing a key"); Check(shell.Draft.Driving.For("Handbrake").Length == 1);
-        Row("Pause", shell.Draft.Driving.For("Pause")[0]); Press("DrivingResetAction"); Choose("Pause"); Click(Part<C.Button>(shell, "DrivingResetAction")); Same("resetting an action"); Check(!Part<C.Button>(shell, "DrivingResetAction").IsEnabled);
-        Press("DrivingXboxPreset"); Click(Part<C.Button>(shell, "DrivingXboxPreset")); Same("the Xbox preset");
+        var pedal = shell.Draft.Driving.For("Accelerate").Single(); Choose("Accelerate");
+        shell.Present = view => { var c = (CalibrationView)view; Part<C.Slider>(c, "DeadzoneSlider").Value = 7.4; Part<Input>(c, "SaturationPercent").Text = "82.5"; Click(Part<C.Button>(c, "CalibrationApply")); };
+        Click(Of("Calibrate…", pedal)); expected.Bindings.Remove(pedal); expected.Bindings.Add(pedal with { DeadZone = .07m, Saturation = .825m }); Is("calibration");
+        Choose("Handbrake"); Click(Of("Remove", shell.Draft.Driving.For("Handbrake")[0])); expected.Bindings.Remove(Key("Handbrake", 0x20)); Is("removing a key"); Check(shell.Draft.Driving.For("Handbrake").Length == 1);
+        Choose("Pause"); Click(Part<C.Button>(shell, "DrivingResetAction")); expected.Bindings.RemoveAll(b => b.Action == "Pause"); Is("resetting an action"); Check(!Part<C.Button>(shell, "DrivingResetAction").IsEnabled);
+        Click(Part<C.Button>(shell, "DrivingXboxPreset")); expected.ApplyXboxPreset(); Is("the Xbox preset"); Check(shell.Draft.Driving.For("Accelerate").Length == 2 && shell.Draft.Driving.For("Look Back").Length == 2);
 
         // Options.
-        foreach (var (item, i) in ((IEnumerable<ContentItem>)Part<C.ComboBox>(shell, "DrivingTransmission").ItemsSource).Select((item, i) => (item, i)).ToArray())
-        {
-            Part<C.ComboBox>(shell, "DrivingTransmission").SelectedItem = item; Old<ComboBox>("DrivingTransmission").SelectedIndex = i; Same(item.ToString()); Check(Old<ComboBox>("DrivingTransmission").Text == item.ToString() && Part<SliderField>(shell, "ClutchShiftThreshold").IsEnabled == (item.Id == "hpattern_clutch"));
-        }
-        var launch = Part<C.ComboBox>(shell, "DrivingDirectLaunchDevice"); var old = Old<ComboBox>("DrivingDirectLaunchDevice"); Check(launch.Items.Cast<ContentItem>().SequenceEqual(old.Items.Cast<ContentItem>()) && launch.Items.Count == 4);
-        for (var i = launch.Items.Count - 1; i >= 0; i--) { launch.SelectedItem = launch.Items[i]; old.SelectedIndex = i; Same("driving device " + i); }
-        foreach (var value in new[] { -10, 10, 3 }) { Part<SliderField>(shell, "SteeringLinearity").Slider.Value = value; ((TrackBar)classic.GetType().GetField("steeringLinearity", Flags)!.GetValue(classic)!).Value = value; Same("linearity"); }
-        foreach (var value in new[] { 10, 100, 65 }) { Part<SliderField>(shell, "ClutchShiftThreshold").Slider.Value = value; ((TrackBar)classic.GetType().GetField("clutchShiftThreshold", Flags)!.GetValue(classic)!).Value = value; Same("clutch threshold"); }
-        foreach (var (name, field) in new[] { ("DrivingWarnMissing", "warnMissing"), ("DrivingEnabled", "enabled") }) foreach (var _ in new[] { 1, 2, 3 })
-        {
-            var box = Part<Option>(shell, name); Toggle(box); ((CheckBox)classic.GetType().GetField(field, Flags)!.GetValue(classic)!).Checked = box.IsChecked == true; Same(name);
-        }
+        var transmission = Part<C.ComboBox>(shell, "DrivingTransmission"); Check(transmission.Items.Cast<ContentItem>().Select(i => (i.Id, i.Label)).SequenceEqual(DrivingControls.Transmissions.Zip(DrivingControls.TransmissionLabels)));
+        foreach (var item in transmission.Items.Cast<ContentItem>().ToArray()) { transmission.SelectedItem = item; expected.Transmission = item.Id; Is(item.Label); Check(Part<SliderField>(shell, "ClutchShiftThreshold").IsEnabled == (item.Id == "hpattern_clutch")); }
+        var launch = Part<C.ComboBox>(shell, "DrivingDirectLaunchDevice"); Check(launch.Items.Cast<ContentItem>().Select(i => i.Id).SequenceEqual(["auto", "keyboard", "xinput_pad", wheel.Product]));
+        for (var i = launch.Items.Count - 1; i >= 0; i--) { expected.DirectLaunchDevice = ((ContentItem)launch.Items[i]).Id; launch.SelectedItem = launch.Items[i]; Is("driving device " + i); }
+        foreach (var value in new[] { -10, 10, 3 }) { Part<SliderField>(shell, "SteeringLinearity").Slider.Value = expected.SteeringLinearity = value; Is("linearity"); }
+        foreach (var value in new[] { 10, 100, 65 }) { Part<SliderField>(shell, "ClutchShiftThreshold").Slider.Value = expected.ClutchShiftThreshold = value; Is("clutch threshold"); }
+        foreach (var on in new[] { false, true, false }) { Toggle(Part<Option>(shell, "DrivingWarnMissing")); expected.WarnMissingDevices = on; Is("DrivingWarnMissing"); }
+        foreach (var on in new[] { false, true, false }) { Toggle(Part<Option>(shell, "DrivingEnabled")); expected.Enabled = on; Is("DrivingEnabled"); }
 
         // A profile keeps this PC's choice about the warning, and says when a file cannot be used.
         var profile = Path.Combine(client.Root, "Race wheel.json"); Example().SaveFile(profile); var files = new List<bool>(); page.ChooseFile = saving => { files.Add(saving); return profile; };
-        Click(Part<C.Button>(shell, "DrivingLoadProfile")); Call("Use", profile); Same("a profile"); Check(shell.Draft.Driving.Same(new DrivingControls { WarnMissingDevices = false }) == false && !shell.Draft.Driving.WarnMissingDevices && shell.NoticeText.StartsWith("Profile Race wheel loaded.", StringComparison.Ordinal));
+        Click(Part<C.Button>(shell, "DrivingLoadProfile")); expected = Example(); expected.WarnMissingDevices = false; Is("a profile"); Check(shell.NoticeText.StartsWith("Profile Race wheel loaded.", StringComparison.Ordinal));
         shell.EditDriving(d => d.SteeringLinearity = -4); Click(Part<C.Button>(shell, "DrivingSaveProfile")); Check(DrivingControls.LoadFile(profile).Same(shell.Draft.Driving) && files.SequenceEqual([false, true]) && shell.NoticeText == "Profile Race wheel saved.");
-        before = shell.Draft.Driving.Copy(); File.WriteAllText(profile, "{"); Click(Part<C.Button>(shell, "DrivingLoadProfile")); Check(shell.Draft.Driving.Same(before) && shell.NoticeText.Length > 0 && !shell.NoticeText.Contains("loaded", StringComparison.Ordinal));
+        var before = shell.Draft.Driving.Copy(); File.WriteAllText(profile, "{"); Click(Part<C.Button>(shell, "DrivingLoadProfile")); Check(shell.Draft.Driving.Same(before) && shell.NoticeText.Length > 0 && !shell.NoticeText.Contains("loaded", StringComparison.Ordinal));
         page.ChooseFile = _ => null; Click(Part<C.Button>(shell, "DrivingLoadProfile")); Check(shell.Draft.Driving.Same(before));
     }
 
     // --- Keys ---------------------------------------------------------------------------
 
-    private static readonly (int Key, int Reported, int Scan, bool Extended)[] sided = [(0xA0, 0x10, 0x2A, false), (0xA1, 0x10, 0x36, false), (0xA2, 0x11, 0x1D, false), (0xA3, 0x11, 0x1D, true), (0xA4, 0x12, 0x38, false), (0xA5, 0x12, 0x38, true)];
     // As WPF reports a key to the box that has the keyboard.
     private static bool Raise(W.UIElement at, int key, bool repeat = false)
     {
@@ -196,37 +167,27 @@ internal static class ModernControlsTests
     }
     private static bool Raise(BindingView view, int key, bool repeat = false) => Raise(Part<C.Border>(view, "BindingCapture"), key, repeat);
     private static void Release(BindingView view) { view.Poll(time, none); view.Poll(time + 200, none); }
-    // As Windows reports a key to Classic: Shift, Ctrl and Alt without their side.
-    private static bool Send(DrivingBindingForm form, int key)
-    {
-        var (reported, scan, extended) = sided.Where(s => s.Key == key).Select(s => (s.Reported, s.Scan, s.Extended)).FirstOrDefault((key, 0, false));
-        var message = Message.Create(0, 0x100, reported, (nint)(1 | scan << 16 | (extended ? 1 << 24 : 0)));
-        return (bool)typeof(DrivingBindingForm).GetMethod("ProcessCmdKey", Flags)!.Invoke(form, [message, (Keys)reported])!;
-    }
-
     private static void Keys()
     {
         var nothing = new Inputs();
-        // Every key Classic can bind has the same number here.
+        // Every key that can be bound keeps its Windows number, which is what the game reads.
         var lost = Enumerable.Range(0, 256).Where(k => DrivingControls.KeyInput(k) is not null && I.KeyInterop.KeyFromVirtualKey(k) != I.Key.None && I.KeyInterop.VirtualKeyFromKey(I.KeyInterop.KeyFromVirtualKey(k)) is var back && back != k && !(k is 0x10 or 0x11 or 0x12)).ToArray();
-        if (lost.Length > 0) throw new Exception("Modern controls: WPF renumbers keys " + string.Join(", ", lost.Select(k => k.ToString("X2"))));
+        if (lost.Length > 0) throw new Exception("Controls page: WPF renumbers keys " + string.Join(", ", lost.Select(k => k.ToString("X2"))));
         foreach (var key in new[] { 0x1B, 0x0D, 0x20, 0x08, 0x70, 0x79, 0x22, 0x25, 0x60, 0x6B, 0x41, 0x31, 0xBC, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5 })
         {
             var view = Listening("Horn", nothing); Check(Raise(view, key) && !view.Kept); view.Poll(time, k => k == key); view.Poll(time + 900, k => k == key); Check(!view.Kept); // Still held.
             Check(Part<C.TextBlock>(view, "BindingStatus").Text == KeyCodes.Name(key) + " — let go to finish."); Release(view);
-            using var form = new DrivingBindingForm("Horn", true); Check(Send(form, key)); Run(form).Poll(null, time, none); Run(form).Poll(null, time + 200, none);
-            if (!view.Kept || view.Bindings.Single() != Key("Horn", key) || form.Bindings.Single() != view.Bindings.Single()) throw new Exception($"Modern controls: key {key:X2} is bound as {view.Bindings.FirstOrDefault()?.Input}, in Classic as {form.Bindings.FirstOrDefault()?.Input}.");
+            if (!view.Kept || view.Bindings.Single() != Key("Horn", key)) throw new Exception($"Controls page: key {key:X2} is bound as {view.Bindings.FirstOrDefault()?.Input}.");
         }
         // AltGr arrives as Left Ctrl and Right Alt together, and is bound as the one key it is.
-        var both = Listening("Horn", nothing); Check(Raise(both, 0xA2) && Raise(both, 0xA5)); Release(both); using var classic = new DrivingBindingForm("Horn", true); Check(Send(classic, 0xA2) && Send(classic, 0xA5)); Run(classic).Poll(null, time, none); Run(classic).Poll(null, time + 200, none);
-        Check(both.Bindings.Single() == Key("Horn", 0xA5) && classic.Bindings.Single() == both.Bindings.Single());
+        var both = Listening("Horn", nothing); Check(Raise(both, 0xA2) && Raise(both, 0xA5)); Release(both); Check(both.Bindings.Single() == Key("Horn", 0xA5));
         // The first key counts, a held one does not repeat into the next step, and Tab reaches the buttons.
         var steps = Listening(null, nothing); Check(Raise(steps, 0x41) && Raise(steps, 0x42)); Release(steps); Check(Run(steps).Wizard.Step == 1 && Raise(steps, 0x41, repeat: true)); Release(steps); Check(Run(steps).Wizard.Step == 1);
         Check(!Raise(steps, 0x09) && !Raise(steps, 0x09, repeat: true) && Raise(steps, 0x5B) && Part<C.TextBlock>(steps, "BindingStatus").Text == "That key is not supported. Try another.");
         // A key pressed for another window is forgotten. Escape is a key here, so no button takes it.
         Raise(steps, 0x43); steps.Paused(); Release(steps); steps.Resumed(); Release(steps); Check(Run(steps).Wizard.Step == 1 && !All(Laid(steps)).OfType<C.Button>().Any(b => b.IsCancel));
         foreach (var (key, name) in new[] { (0xA0, "Left Shift"), (0xA3, "Right Ctrl"), (0xA5, "Right Alt"), (0x22, "Page Down"), (0x1B, "Escape"), (0x26, "Up arrow"), (0x31, "1"), (0x67, "Num 7"), (0x41, "A"), (0x74, "F5"), (0x14, "Caps Lock") })
-            if (KeyCodes.Name(key) != name) throw new Exception($"Modern controls: key {key:X2} is called {KeyCodes.Name(key)}.");
+            if (KeyCodes.Name(key) != name) throw new Exception($"Controls page: key {key:X2} is called {KeyCodes.Name(key)}.");
         Check(Enumerable.Range(8, 247).Where(k => DrivingControls.KeyInput(k) is not null).All(k => KeyCodes.Name(k).Length > 0));
     }
     private static T Laid<T>(T view) where T : DialogView { Lay(view, view.MaxWidth, 900); return view; }
@@ -246,7 +207,7 @@ internal static class ModernControlsTests
         })
         {
             var view = Listening("Handbrake", inputs); Gesture(now => view.Poll(now, none), inputs, device, press);
-            if (!view.Kept || view.Bindings.Single() != expected) throw new Exception($"Modern controls: {expected.Input} is detected as {view.Bindings.FirstOrDefault()?.Input}.");
+            if (!view.Kept || view.Bindings.Single() != expected) throw new Exception($"Controls page: {expected.Input} is detected as {view.Bindings.FirstOrDefault()?.Input}.");
         }
         // The same window takes a key, right away and with devices connected. What it hears is shown until it is let go.
         var keys = Listening("Handbrake", inputs); Wait(keys, 80); Check(Status(keys).StartsWith("Press a key or button.", StringComparison.Ordinal)); Wait(keys, 800); Check(Status(keys) == "Ready.");
@@ -300,13 +261,13 @@ internal static class ModernControlsTests
         var sample = DrivingInput.Sample.Empty(); sample.Connected = 1; sample.Axes = 0xFF;
         foreach (var (calibration, value, expected) in new[] { ("uniDirPos", -1f, 0d), ("uniDirPos", 0, .5), ("uniDirPos", 1, 1), ("uniDirNeg", 1, 0), ("uniDirNeg", -1, 1), ("biDirUpper", .4f, .4), ("biDirUpper", -.4f, 0), ("biDirLower", -.4f, .4), ("biDirLower", .4f, 0) })
         {
-            sample.Values[2] = value; var level = DrivingInput.Level(On(wheel, "Brake", "di_z_axis", calibration), sample); if (Math.Abs(level - expected) > 1e-6) throw new Exception($"Modern controls: {calibration} at {value} is pressed {level}.");
+            sample.Values[2] = value; var level = DrivingInput.Level(On(wheel, "Brake", "di_z_axis", calibration), sample); if (Math.Abs(level - expected) > 1e-6) throw new Exception($"Controls page: {calibration} at {value} is pressed {level}.");
         }
         sample.Values[2] = 0; var tuned = On(wheel, "Brake", "di_z_axis") with { DeadZone = .2m, Saturation = .8m }; Check(Math.Abs(DrivingInput.Level(tuned, sample) - .5) < 1e-6); sample.Values[2] = -.7f; Check(DrivingInput.Level(tuned, sample) == 0); sample.Values[2] = .7f; Check(DrivingInput.Level(tuned, sample) == 1);
         sample.Values[5] = .3f; Check(Math.Abs(DrivingInput.Level(On(pad, "Accelerate", "xinput_right_trigger"), sample) - .3) < 1e-6); sample.Values[2] = float.NaN; Check(DrivingInput.Level(tuned, sample) == 0); sample.Axes = 0; Check(DrivingInput.Level(On(pad, "Accelerate", "xinput_right_trigger"), sample) == 0);
         foreach (var (angle, on) in new (uint, string)[] { (0, "up"), (4500, "up right"), (9000, "right"), (13500, "right down"), (18000, "down"), (27000, "left"), (31500, "up left"), (35999, "up"), (uint.MaxValue, ""), (0xFFFF, "") })
         {
-            sample.Pov[1] = angle; var lit = string.Join(' ', new[] { "up", "right", "down", "left" }.Where(d => DrivingInput.Level(On(wheel, "Horn", "di_dpad_1_" + d), sample) == 1)); if (lit != on) throw new Exception($"Modern controls: a hat at {angle} presses {lit}.");
+            sample.Pov[1] = angle; var lit = string.Join(' ', new[] { "up", "right", "down", "left" }.Where(d => DrivingInput.Level(On(wheel, "Horn", "di_dpad_1_" + d), sample) == 1)); if (lit != on) throw new Exception($"Controls page: a hat at {angle} presses {lit}.");
         }
     }
 
@@ -317,7 +278,7 @@ internal static class ModernControlsTests
         var down = new HashSet<int>(); page.KeyIsDown = down.Contains; page.Use(inputs); long now = 5000; var scroll = All(list).OfType<C.ScrollViewer>().First();
         string Lit(int wait = 400) { page.Poll(now += wait); Lay(shell, 1200, 900); return string.Join(", ", list.Items.Cast<ActionRow>().Where(r => r.Lit).Select(r => r.Action)); }
         void Hold(DrivingInput.Device device, Action<DrivingInput.Sample>? press) { var next = DrivingInput.Sample.Empty(); next.Connected = 1; next.Axes = 0x47; if (device.Xbox) next.Axes = 0x3F; else next.Values[1] = 1; press?.Invoke(next); inputs.Samples[device.Id] = next; }
-        void Expect(string expected) { var lit = Lit(); if (lit != expected) throw new Exception($"Modern controls: lit are \"{lit}\" instead of \"{expected}\"."); }
+        void Expect(string expected) { var lit = Lit(); if (lit != expected) throw new Exception($"Controls page: lit are \"{lit}\" instead of \"{expected}\"."); }
         void Top() { scroll.ScrollToTop(); Lay(shell, 1200, 900); }
         Expect(""); down.Add(0xA1); Expect("Handbrake"); down.Clear(); Check(Lit(100) == "Handbrake"); Expect(""); // A short tap is still seen.
         down.Add(0x25); Expect("Steer Left"); down.Clear(); Hold(wheel, s => s.Values[0] = .5f); Expect("Steer Right"); Hold(wheel, s => s.Values[0] = .05f); Expect(""); Hold(wheel, null); Expect("");
@@ -347,7 +308,7 @@ internal static class ModernControlsTests
         var exact = On(wheel, "Brake", "di_z_axis") with { DeadZone = .0512m, Saturation = .98765m }; var view = Laid(new CalibrationView(exact)); Check(view.Binding == exact && !view.Applied);
         var apply = Part<C.Button>(view, "CalibrationApply"); var dead = Part<Input>(view, "DeadzonePercent"); var full = Part<Input>(view, "SaturationPercent"); string Problem() => Part<C.TextBlock>(view, "CalibrationProblem").Text;
         Check(apply.IsEnabled && Problem() == "" && dead.Text == 5.12m.ToString("0.##"));
-        foreach (var bad in new[] { "", "x", "91", "-1", "1e1" }) { dead.Text = bad; if (apply.IsEnabled || Problem() != "Enter 0 to 90 percent.") throw new Exception("Modern controls: deadzone " + bad); }
+        foreach (var bad in new[] { "", "x", "91", "-1", "1e1" }) { dead.Text = bad; if (apply.IsEnabled || Problem() != "Enter 0 to 90 percent.") throw new Exception("Controls page: deadzone " + bad); }
         dead.Text = "12,5"; Check(apply.IsEnabled && view.Binding.DeadZone == .125m && view.Binding.Saturation == .98765m && Math.Abs(Part<C.Slider>(view, "DeadzoneSlider").Value - 12.5) < .01);
         full.Text = "10"; Check(!apply.IsEnabled && Problem() == "Deadzone must be below saturation."); Picture(root, view, "calibration-problem");
         Part<C.Slider>(view, "SaturationSlider").Value = 80.4; Check(apply.IsEnabled && full.Text == "80" && view.Binding.Saturation == .8m); Picture(root, view, "calibration");
@@ -387,7 +348,7 @@ internal static class ModernControlsTests
         string Problem() => Part<C.TextBlock>(shell, "DrivingProblem").Text; var save = Part<C.Button>(shell, "SaveSettings"); var example = Example();
         // Bindings count as unsaved changes, and are written with the other settings.
         shell.Act(() => shell.Draft.UseProfile(Example())); Check(shell.Draft.Unsaved && save.IsEnabled && !File.Exists(path)); Click(save);
-        if (shell.Draft.Unsaved || !DrivingControls.Load(client.Root).Same(example) || !shell.NoticeText.StartsWith("Settings saved.", StringComparison.Ordinal)) throw new Exception($"Modern controls: bindings are not saved: {shell.NoticeText} {shell.Draft.DrivingUnsaved} {shell.Draft.Current == shell.Draft.Saved}");
+        if (shell.Draft.Unsaved || !DrivingControls.Load(client.Root).Same(example) || !shell.NoticeText.StartsWith("Settings saved.", StringComparison.Ordinal)) throw new Exception($"Controls page: bindings are not saved: {shell.NoticeText} {shell.Draft.DrivingUnsaved} {shell.Draft.Current == shell.Draft.Saved}");
         // Not while the game runs: neither by saving nor by a launch. Other settings can still be saved then.
         var bytes = File.ReadAllBytes(path); shell.GameRuns = () => true; shell.EditDriving(d => d.SteeringLinearity = 5); Click(save); Check(shell.Draft.DrivingUnsaved && shell.NoticeText == DrivingControls.CloseGame);
         shell.Say(""); shell.Launch(false); Check(shell.Draft.DrivingUnsaved && shell.NoticeText == DrivingControls.CloseGame && shell.Progress is null && File.ReadAllBytes(path).SequenceEqual(bytes));
@@ -395,7 +356,7 @@ internal static class ModernControlsTests
         // Bindings the game cannot use are explained while they are edited, and are not saved.
         shell.EditDriving(d => d.Assign(On(wheel, "Steer Right", "di_x_axis", "biDirLower"))); var problems = shell.Draft.Driving.Problems(); Check(problems.Count > 0 && Problem() == string.Join("\n", problems)); Click(save); Check(shell.Draft.DrivingUnsaved && File.ReadAllBytes(path).SequenceEqual(bytes) && shell.NoticeText.Contains(problems[0], StringComparison.Ordinal));
         Toggle(Part<Option>(shell, "DrivingEnabled")); Check(Problem() == ""); // Unused bindings may be incomplete.
-        // What Classic or a launch wrote meanwhile appears when the page opens, but never over edits.
+        // What a launch wrote meanwhile appears when the page opens, but never over edits.
         example.SteeringLinearity = -6; example.Save(client.Root); shell.Open("Drive"); shell.Open("Controls"); Check(shell.Draft.DrivingUnsaved && shell.Draft.Driving.SteeringLinearity != -6);
         shell.Draft.LoadDriving(DrivingControls.Load(client.Root)); example.SteeringLinearity = -7; example.Save(client.Root); shell.Open("Drive"); shell.Open("Controls"); Check(Part<SliderField>(shell, "SteeringLinearity").Slider.Value == -7 && !shell.Draft.Unsaved);
         // A damaged file is reported and left alone; the other settings still work.
@@ -446,6 +407,6 @@ internal static class ModernControlsTests
         while (!Run(run).Wizard.Asking) Click(Part<C.Button>(run, "WizardSkip")); Picture(root, run, "binding-batch");
         var key = Listening("Handbrake", inputs); Picture(root, key, "binding-one"); Raise(key, 0x20); Picture(root, key, "binding-key"); Click(Part<C.Button>(key, "BindingNarrow")); Picture(root, key, "binding-narrow"); Picture(root, Listening("Recenter", inputs, recenter: true), "binding-recenter");
         var back = Listening(null, inputs); Raise(back, 0x41); Release(back); Picture(root, back, "binding-wizard");
-        Picture(root, new QuestionView("Chase camera", "Chase camera", ChaseCameraPanel.Instructions, []), "chase");
+        Picture(root, new QuestionView("Chase camera", "Chase camera", LauncherPresentation.ChaseCamera, []), "chase");
     }
 }

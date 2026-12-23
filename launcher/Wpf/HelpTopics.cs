@@ -3,9 +3,8 @@ namespace GRID2VR.Wpf;
 internal sealed record HelpSection(string Title, string Text);
 internal sealed record HelpTopic(string Id, string Title, HelpSection[] Sections);
 
-/// <summary>The instructions of this window, one topic per page and named after it. A setting is
-/// referred to as Page › Tab; the tests check that each of these places exists. Classic keeps its
-/// own text in LauncherPresentation.Instructions.</summary>
+/// <summary>The instructions, one topic per page and named after it. A setting is referred to as
+/// Page › Tab; the tests check that each of these places exists.</summary>
 internal static class HelpTopics
 {
     // shortcut: the recenter key as the player set it.
@@ -92,7 +91,6 @@ internal static class HelpTopics
                 "Turn on Diagnostic logging only while you look for a problem."),
             new("Your files", "Settings, new careers, logs and backups are kept in the GRID2VR folder under Local AppData, separately for each game installation. Updating or uninstalling the launcher keeps them.\n" +
                 "Downloaded installers, and track packs once their track is installed, are removed after a day. Turn Remove installed track ZIPs off to keep the track packs."),
-            new("The Classic launcher", "The earlier launcher window is still here. Turn Modern interface off under System › Launcher, save, and start GRID2VR again. Both windows use the same settings. If the new window ever fails to open, Classic opens instead."),
         ]),
     ];
 }

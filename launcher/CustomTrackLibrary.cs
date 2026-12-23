@@ -1,6 +1,6 @@
 namespace GRID2VR;
 
-// The custom tracks a launcher window offers: their statuses, and the one build or
+// The custom tracks the launcher window offers: their statuses, and the one build or
 // installation that may run at a time. A window keeps its own selection and controls.
 internal sealed class CustomTrackLibrary(string root) : IDisposable
 {
@@ -105,7 +105,7 @@ internal sealed class CustomTrackLibrary(string root) : IDisposable
     public void Dispose() { closed = true; cancellation?.Cancel(); }
 }
 
-// The words for one custom track in one state, the same in every launcher window.
+// The words for one custom track in one state.
 internal sealed record CustomTrackText(CustomTrackSource Source, CustomTrackStatus? Value)
 {
     private bool Pack => Source.Kind == CustomTrackKind.Pack;
@@ -205,18 +205,9 @@ internal sealed record CustomTrackText(CustomTrackSource Source, CustomTrackStat
 // careful: the question starts on Cancel.
 internal delegate bool CustomTrackQuestion(string title, string text, string answer, bool careful);
 
-// The file and confirmation dialogs of a custom track, shared by both launcher windows.
-// ask and tell show them in the window's own look; without them they are message boxes.
-internal sealed class CustomTrackActions(string root, CustomTrackLibrary library, IWin32Window owner, CustomTrackQuestion? ask = null, Action<string, string>? tell = null)
+// What the player can do with a custom track. ask and tell show the window's own dialogs.
+internal sealed class CustomTrackActions(string root, CustomTrackLibrary library, IWin32Window owner, CustomTrackQuestion ask, Action<string, string> tell)
 {
-    private bool Ask(string title, string text, string answer, bool careful = false) => ask?.Invoke(title, text, answer, careful) ??
-        MessageBox.Show(owner, text, title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, careful ? MessageBoxDefaultButton.Button2 : MessageBoxDefaultButton.Button1) == DialogResult.OK;
-    private void Tell(string title, string text)
-    {
-        if (tell is not null) tell(title, text);
-        else MessageBox.Show(owner, text, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    }
-
     public async Task Install(CustomTrackSource source, bool highQuality, Action started)
     {
         if (library.IsWorking) return;
@@ -228,7 +219,7 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
         var value = library.Status(source)!;
         var text = new CustomTrackText(source, value);
         highQuality &= source.Kind != CustomTrackKind.Pack;
-        if (!Ask(text.InstallCaption, text.InstallQuestion(highQuality), text.InstallAnswer)) return;
+        if (!ask(text.InstallCaption, text.InstallQuestion(highQuality), text.InstallAnswer, false)) return;
         await Run([value], text.InstallStarting, highQuality, started);
     }
 
@@ -237,7 +228,7 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
         if (library.IsWorking) return;
         var pending = library.PendingLayouts(source);
         if (pending.Length == 0) return;
-        if (!Ask(new CustomTrackText(source, null).InstallAllCaption, CustomTrackText.InstallAllQuestion(pending), "Install")) return;
+        if (!ask(new CustomTrackText(source, null).InstallAllCaption, CustomTrackText.InstallAllQuestion(pending), "Install", false)) return;
         await Run(pending, "Checking track packs…", false, started);
     }
 
@@ -246,7 +237,7 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
         var failure = await library.Install(pending, message, highQuality, started);
         if (library.Closed) return;
         await library.Refresh();
-        if (failure is { } wrong) Tell(wrong.Source.Label, wrong.Message);
+        if (failure is { } wrong) tell(wrong.Source.Label, wrong.Message);
     }
 
     public async Task ChooseSource(CustomTrackSource source)
@@ -268,16 +259,16 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
                 await Task.Run(() => CustomTracks.ChooseFolder(root, source, dialog.SelectedPath));
             }
         }
-        catch (IOException error) { Tell(source.Label, error.Message); return; }
+        catch (IOException error) { tell(source.Label, error.Message); return; }
         await library.Refresh();
     }
 
     public async Task Uninstall(CustomTrackSource source)
     {
         if (library.IsWorking) return;
-        if (!Ask("Uninstall " + source.RouteLabel, new CustomTrackText(source, library.Status(source)).UninstallQuestion, "Uninstall", careful: true)) return;
+        if (!ask("Uninstall " + source.RouteLabel, new CustomTrackText(source, library.Status(source)).UninstallQuestion, "Uninstall", true)) return;
         try { await Task.Run(() => CustomTracks.Remove(root, source)); }
-        catch (IOException error) { Tell(source.Label, error.Message); }
+        catch (IOException error) { tell(source.Label, error.Message); }
         await library.Refresh();
     }
 }

@@ -27,14 +27,16 @@ internal sealed class ShellWindow : Window
         SetResourceReference(BackgroundProperty, "Surface");
         Content = Shell;
         saved = client.LoadWindow();
-        // The size Classic starts with is too narrow for the panel beside the page.
-        var size = saved with { Maximized = false, AdvancedView = null, CollapsedSections = null } == new LauncherWindow() ? new Size(1180, 820) : new Size(saved.Width, saved.Height);
+        // The default size, from before the panel beside the page, is too narrow for it.
+        var size = saved with { Maximized = false, AdvancedView = null } == new LauncherWindow() ? new Size(1180, 820) : new Size(saved.Width, saved.Height);
         Shell.Width = size.Width; Shell.Height = size.Height;
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (passive) { WindowStartupLocation = WindowStartupLocation.Manual; ShowActivated = ShowInTaskbar = false; Left = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth + 400; Top = 0; }
         Shell.SetAdvanced(client.UseAdvancedView(saved));
         saved = saved with { AdvancedView = Shell.Advanced };
+        // An update closes the launcher once its installer has started.
+        Shell.Updating.ExitLauncher = () => Dispatcher.BeginInvoke(Leave);
         Shell.AdvancedChanged += advanced => { saved = saved with { AdvancedView = advanced }; SaveWindow(); };
         SourceInitialized += (_, _) => Theme.TitleBar(this);
         Loaded += (_, _) => Restore();
@@ -77,8 +79,7 @@ internal sealed class ShellWindow : Window
         if (e.Cancel) return;
         if (!leaving && !passive && !Shell.MayLeave("Closing the launcher does not end a running session.")) { e.Cancel = true; return; }
         if (!restored) return;
-        // Section and view preferences may have changed in Classic meanwhile.
-        saved = client.LoadWindow() with { AdvancedView = Shell.Advanced, Maximized = WindowState == WindowState.Maximized };
+        saved = saved with { Maximized = WindowState == WindowState.Maximized };
         if (WindowState == WindowState.Normal) saved = saved with { Width = (int)Math.Round(Shell.ActualWidth), Height = (int)Math.Round(Shell.ActualHeight) };
         SaveWindow();
     }
@@ -89,23 +90,19 @@ internal sealed class ShellWindow : Window
         Dispatcher.BeginInvoke(() => { Theme.Apply(Application.Current.Resources); Theme.TitleBar(this); });
     }
 
-    /// <summary>Runs the launcher until its window closes. Checks supply their own window.</summary>
-    public static void Run(SessionClient client, Func<ShellWindow>? create = null)
+    /// <summary>Runs the launcher until its window closes. software: draw without the graphics card.
+    /// Checks supply their own window.</summary>
+    public static void Run(SessionClient client, bool software = false, Func<ShellWindow>? create = null)
     {
+        if (software) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         Theme.Apply(app.Resources);
         var window = create?.Invoke() ?? new ShellWindow(client);
         app.SessionEnding += (_, _) => window.leaving = true;
-        app.DispatcherUnhandledException += (_, e) => { e.Handled = true; ModernLauncher.Log(client, e.Exception); window.Shell.Report(e.Exception); };
-        // An update closes the launcher once its installer has started.
-        UpdateFlow.ExitLauncher = () => app.Dispatcher.BeginInvoke(window.Leave);
-        try
-        {
-            window.ContentRendered += Start;
-            app.Run(window);
-        }
-        finally { UpdateFlow.ExitLauncher = System.Windows.Forms.Application.Exit; }
+        app.DispatcherUnhandledException += (_, e) => { e.Handled = true; LauncherStart.Log(client, e.Exception); window.Shell.Report(e.Exception); };
+        window.ContentRendered += Start;
+        app.Run(window);
 
-        async void Start(object? sender, EventArgs e) { window.ContentRendered -= Start; ModernLauncher.Opened(client); await window.Shell.Start(); }
+        async void Start(object? sender, EventArgs e) { window.ContentRendered -= Start; LauncherStart.Opened(client, software); await window.Shell.Start(); }
     }
 }

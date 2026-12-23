@@ -14,7 +14,7 @@ using System.Windows.Threading;
 using static GRID2VR.StatusJson;
 
 /// <summary>Everything inside the launcher window: navigation, the current page and the session
-/// panel. Rules, settings and the launch itself are the shared ones Classic uses. Kept apart from
+/// panel. Rules, settings and the launch itself are in the classes without a window. Kept apart from
 /// the window so that tests can draw it without opening one.</summary>
 internal sealed partial class Shell : UserControl, ILaunchWindow
 {
@@ -69,6 +69,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     // Opens a dialog and returns when it closes. Tests answer it themselves.
     internal Action<DialogView> Present { get; set; }
     internal Func<bool> GameRuns { get; set; } = DrivingControls.GameRuns;
+    internal Func<ModifierKeys> HeldModifiers { get; set; } = () => Keyboard.Modifiers;
 
     public Shell(SessionClient value, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null, ProfileStore? profileStore = null)
     {
@@ -113,7 +114,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     // --- Life of the window -------------------------------------------------------------
 
-    // What Classic does when it opens: updates, content, custom tracks, session status, headset.
+    // In this order: updates, content, custom tracks, session status, headset.
     public async Task Start()
     {
         var updateCheck = Updating.Start();
@@ -262,7 +263,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     // The saved custom track, once this launcher lists it. It is never replaced by another silently.
     public CustomTrackSource? CustomTrack => Library.Listed().FirstOrDefault(s => s.Id == Draft.Current.CustomTrack);
     public CustomCondition[] CustomConditions => CustomTrack is { } source && Library.Status(source) is { } status ? CustomTracks.Available(status) : [CustomTracks.Daylight];
-    // The chosen conditions when the installed track has them, as in Classic.
+    // The chosen conditions when the installed track has them.
     public string CustomCondition => CustomConditions is { Length: > 1 } offered ? (offered.FirstOrDefault(c => c.Id == Draft.Current.CustomConditions) ?? offered[0]).Id : CustomTracks.Daylight.Id;
     public string CustomTrackBlock => !Draft.Current.CustomTracks ? ""
         : CustomTrack is not { } source ? "Choose a custom track, or turn custom tracks off."
@@ -434,7 +435,6 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     private void EndProgress() { Progress = null; clock.Stop(); }
     void ILaunchWindow.SetState(string text) { StatusText = text; Refresh(); }
     void ILaunchWindow.SetNotice(string text) => Notice(text);
-    bool ILaunchWindow.HasProgressWindow => false;
     void ILaunchWindow.LayersRemembered() { if (made.TryGetValue("System", out var system)) ((SystemPage)system).ShowLayers(); }
     string? ILaunchWindow.PrepareCockpitTextures() { var view = new CockpitTextureView(client); Present(view); return view.Problem; }
     VrLayerRecoveryChoice ILaunchWindow.AskLayerRecovery(VrLayerRecovery request) { var view = new LayerRecoveryView(request); Present(view); return view.Choice; }
@@ -503,7 +503,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         base.OnPreviewKeyDown(e);
         if (!CapturingRecenter) return;
         e.Handled = true;
-        if (!e.IsRepeat) RecenterKeyDown(KeyCodes.Of(e), KeyCodes.Modifiers(Keyboard.Modifiers));
+        if (!e.IsRepeat) RecenterKeyDown(KeyCodes.Of(e), KeyCodes.Modifiers(HeldModifiers()));
     }
     internal void RecenterKeyDown(int key, int modifiers)
     {

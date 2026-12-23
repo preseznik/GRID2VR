@@ -1,6 +1,6 @@
 namespace GRID2VR;
 
-// Rules for the settings a launcher window is editing: what each list offers, what stays
+// Rules for the settings the launcher window is editing: what each list offers, what stays
 // selected and what a graphics choice means. The window keeps the pending values; Choices
 // stays the only saved format.
 internal static class LauncherModel

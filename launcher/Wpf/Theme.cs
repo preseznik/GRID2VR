@@ -4,16 +4,16 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
-using Drawing = System.Drawing.Color;
 
-/// <summary>The launcher's colours for the WPF window. The ones Classic also uses come from
-/// LauncherAppearance; high contrast uses only the colours chosen in Windows.</summary>
+/// <summary>The launcher's colours: GRID2VR red on light or dark, as Windows is set. High contrast uses
+/// only the colours chosen in Windows.</summary>
 internal static class Theme
 {
     public static bool HighContrast => SystemParameters.HighContrast;
+    private static bool Dark => System.Windows.Forms.Application.IsDarkModeEnabled;
 
     // Loads the styles and the current colours. Calling it again only replaces the colours.
-    public static void Apply(ResourceDictionary target) => Apply(target, LauncherAppearance.Dark, HighContrast);
+    public static void Apply(ResourceDictionary target) => Apply(target, Dark, HighContrast);
 
     internal static void Apply(ResourceDictionary target, bool dark, bool contrast)
     {
@@ -33,7 +33,6 @@ internal static class Theme
 
     internal static Dictionary<string, Color> Colours(bool dark, bool contrast)
     {
-        static Color C(Drawing value) => Color.FromRgb(value.R, value.G, value.B);
         static Color H(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
         if (contrast)
         {
@@ -46,8 +45,8 @@ internal static class Theme
         }
         return new()
         {
-            ["Surface"] = C(LauncherAppearance.SurfaceFor(dark)), ["Cell"] = C(LauncherAppearance.CellFor(dark)), ["Ink"] = C(LauncherAppearance.InkFor(dark)),
-            ["Line"] = C(LauncherAppearance.LineFor(dark)), ["Accent"] = C(LauncherAppearance.AccentFor(dark)),
+            ["Surface"] = H(dark ? 0x1B1A1D : 0xF9F7F7), ["Cell"] = H(dark ? 0x28262A : 0xFFFFFF), ["Ink"] = H(dark ? 0xF2EEEF : 0x241E20),
+            ["Line"] = H(dark ? 0x4F474C : 0xC6B8BC), ["Accent"] = H(dark ? 0xFF7773 : 0xB32222),
             ["Side"] = H(dark ? 0x141316 : 0xEFEAEB), ["Muted"] = H(dark ? 0xB8ABAF : 0x675A5F), ["Edge"] = H(dark ? 0x857A80 : 0x87777D),
             ["Tint"] = H(dark ? 0x432B2F : 0xFDE7E6), ["OnAccent"] = H(dark ? 0x1B1A1D : 0xFFFFFF),
             ["Go"] = H(0xC62828), ["GoHover"] = H(0xAA1E1E), ["OnGo"] = H(0xFFFFFF), ["Off"] = H(dark ? 0xB8ABAF : 0x675A5F),
@@ -61,7 +60,7 @@ internal static class Theme
     public static void TitleBar(Window window)
     {
         var handle = new WindowInteropHelper(window).Handle;
-        var dark = LauncherAppearance.Dark ? 1 : 0;
+        var dark = Dark ? 1 : 0;
         if (handle != IntPtr.Zero) _ = DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
     }
 }

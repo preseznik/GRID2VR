@@ -6,7 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 
 /// <summary>The custom track in place of the game's tracks, and its installation. The words, the
-/// rules and the installation are Classic's own (CustomTrackLibrary); this only shows them.</summary>
+/// rules and the installation are in CustomTrackLibrary; this only shows them.</summary>
 internal sealed partial class CustomTracksView : UserControl
 {
     // One browser row: a track, or a venue with several layouts.

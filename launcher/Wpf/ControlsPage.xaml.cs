@@ -70,7 +70,7 @@ internal sealed partial class ControlsPage : SettingsPage
         DrivingPart.IsVisibleChanged += (_, _) => Watch(); live.Tick += (_, _) => Poll(Environment.TickCount64);
     }
 
-    // Classic, or a launch, may have changed the bindings.
+    // A launch may have changed the bindings.
     public override void Opened() => Shell.ReadDriving();
 
     protected override void Draw(LauncherState now)
@@ -230,7 +230,7 @@ internal sealed partial class ControlsPage : SettingsPage
 
     // --- Camera and recentering ---------------------------------------------------------
 
-    private void CameraHelpClick(object sender, RoutedEventArgs e) => Shell.Present(new QuestionView("Chase camera", "Chase camera", ChaseCameraPanel.Instructions, []));
+    private void CameraHelpClick(object sender, RoutedEventArgs e) => Shell.Present(new QuestionView("Chase camera", "Chase camera", LauncherPresentation.ChaseCamera, []));
     private void RecenterKeyClick(object sender, RoutedEventArgs e) { RecenterKey.Focus(); Shell.CaptureRecenter(true); }
     private void RecenterDeviceClick(object sender, RoutedEventArgs e)
     {
@@ -283,7 +283,7 @@ internal sealed class BindingRow(DrivingBinding binding) : INotifyPropertyChange
     public double Level { get; private set; }
     public string Range => $"Deadzone {Binding.DeadZone:P0} · full at {Binding.Saturation:P0}";
     public Visibility Analogue => DrivePage.Shown(DrivingInput.IsAxis(Binding));
-    // Any device input can be calibrated, as in Classic.
+    // Any device input can be calibrated.
     public Visibility Calibrates => DrivePage.Shown(!Binding.Keyboard);
     // level: null when the device is not connected. known: the devices could be read at all.
     public void Press(double? level, bool known = false)

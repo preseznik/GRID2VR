@@ -34,7 +34,6 @@
       <TextBox x:Name="GameFolder" Style="{DynamicResource Message}" Margin="0,4,0,22" AutomationProperties.Name="Game folder"/>
       <g:Option x:Name="SkipIntro" Content="Skip intro / logos" Note="Pre-race flythroughs and the first career race remain."/>
       <g:Option x:Name="CleanTrackZips" Content="Remove installed track ZIPs" Note="Only after the track they installed was verified."/>
-      <g:Option x:Name="ModernInterface" Content="Modern interface" Note="Off opens the Classic launcher from the next start."/>
       <Button x:Name="LauncherDefaults" Content="Restore defaults" HorizontalAlignment="Left" Margin="0,12,0,0" Click="DefaultsClick"/>
       <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,0" Text="Resets every launcher choice. Seat positions, driving bindings and careers are kept."/>
     </StackPanel>

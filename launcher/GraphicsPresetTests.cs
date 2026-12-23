@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -7,7 +6,6 @@ namespace GRID2VR;
 
 internal static class GraphicsPresetTests
 {
-    private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static void Check(bool value, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(value))] string? text = null)
     { if (!value) throw new InvalidOperationException("Graphics preset regression: " + text); }
     private static void Reject(Action action)
@@ -73,7 +71,6 @@ internal static class GraphicsPresetTests
         var upgraded = SessionClient.ParseChoices(oldJson).Graphics;
         Check(upgraded.RenderScale == 237 && upgraded.TreeDetail == "medium" && upgraded.CrowdDetail == "low" && upgraded.VrMsaa == "4xmsaa" && upgraded.SoftAmbientOcclusion == "on" && upgraded.Shadows == "ultra");
         RunProfilePipeline(root, client, legacy);
-        RunForm(root, client, choices);
         fixture.Save(original);
     }
 
@@ -111,124 +108,6 @@ internal static class GraphicsPresetTests
                 Check(receipt.GetProperty("qualityChoices").GetProperty(category.Field).GetString() == GraphicsCatalog.Get(graphics, category.Field));
             Check(receipt.GetProperty("resolution").GetProperty("multisampling").GetString() == (mode == "VR" ? graphics.VrMsaa : graphics.DesktopMsaa));
             Check(receipt.GetProperty("installed").ValueKind == JsonValueKind.False);
-        }
-    }
-
-    private static void RunForm(string root, SessionClient client, Choices choices)
-    {
-        foreach (var modern in new[] { false, true })
-        {
-            using var form = new MainForm(client, new ProfileStore(client.Root, () => { }, () => null), approveAdvancedView: () => true);
-            LauncherAppearance.Modern = modern; LauncherAppearance.Apply(form);
-            LaunchModeTests.RunForm(form);
-            object? Call(string name, params object[] args) => typeof(MainForm).GetMethod(name, Flags)!.Invoke(form, args);
-            GraphicsOptions Current() => (GraphicsOptions)Call("CurrentGraphics")!;
-            var picker = (LauncherViewPicker)form.Controls.Find("LauncherView", true).Single();
-            var tabs = (TabControl)form.Controls.Find("LauncherTabs", true).Single();
-            var originalControls = Descendants(form).ToArray();
-            var mode = (ComboBox)form.Controls.Find("LaunchMode", true).Single();
-            var potato = (Button)form.Controls.Find("PotatoPreset", true).Single();
-            var undo = (Button)form.Controls.Find("UndoGraphicsPreset", true).Single();
-            var advancedShadow = (ComboBox)form.Controls.Find("Shadows", true).Single();
-            var original = choices.Graphics;
-            Call("ApplyGraphics", original); var before = Current();
-            foreach (var state in new[] { "active", "pending", "busy", "capturingRecenter" })
-            {
-                typeof(MainForm).GetField(state, Flags)!.SetValue(form, true); Call("EnableActions");
-                Check(!potato.Enabled && !advancedShadow.Enabled);
-                typeof(MainForm).GetField(state, Flags)!.SetValue(form, false); Call("EnableActions");
-            }
-            Check(!form.Controls.Find("IntelAOIT", true).Single().Enabled && !form.Controls.Find("IntelAVSM", true).Single().Enabled);
-            Call("SelectGraphicsPreset", "potato");
-            Check(Current() == GraphicsCatalog.ApplyPreset(before, "potato") && undo.Enabled);
-            // Invoke the actual button handler without displaying/activating a window.
-            typeof(Button).GetMethod("OnClick", Flags)!.Invoke(undo, [EventArgs.Empty]);
-            Check(Current() == before && !undo.Enabled);
-            Call("SelectGraphicsPreset", "high");
-            ((RenderScaleSlider)form.Controls.Find("DesktopRenderScale", true).Single()).Value = 218;
-            Check(!undo.Enabled && Current().EffectiveDesktopRenderScale == 218);
-            var editedDesktop = Current();
-            typeof(Button).GetMethod("OnClick", Flags)!.Invoke(undo, [EventArgs.Empty]);
-            Check(Current() == editedDesktop);
-            Call("SelectGraphicsPreset", "medium");
-            Check(undo.Enabled);
-            ((HudDistanceSlider)form.Controls.Find("HudDistance", true).Single()).Value = 5m;
-            Check(!undo.Enabled && Current().HudDistance == 5m);
-            Call("SelectGraphicsPreset", "potato");
-            var msaa = (ComboBox)form.Controls.Find("VrMSAA", true).Single();
-            var presetPicker = (ComboBox)form.Controls.Find("GraphicsPreset", true).Single();
-            msaa.SelectedItem = msaa.Items.Cast<ContentItem>().Single(c => c.Id == "4xmsaa");
-            Check(((ContentItem)presetPicker.SelectedItem!).Id == "ultralow" && !undo.Enabled);
-            msaa.SelectedItem = msaa.Items.Cast<ContentItem>().Single(c => c.Id == "off");
-            Check(((ContentItem)presetPicker.SelectedItem!).Id == "potato");
-            typeof(Button).GetMethod("OnClick", Flags)!.Invoke(form.Controls.Find("GraphicsDefaults", true).Single(), [EventArgs.Empty]);
-            Check(!undo.Enabled && Current() == GraphicsOptions.Defaults);
-            Call("SelectGraphicsPreset", "medium");
-            advancedShadow.SelectedItem = advancedShadow.Items.Cast<ContentItem>().Single(c => c.Id == "ultra");
-            Check(((ContentItem)((ComboBox)form.Controls.Find("GraphicsPreset", true).Single()).SelectedItem!).Id == "custom");
-            var custom = Current();
-            for (var i = 0; i < 3; ++i)
-            {
-                picker.Advanced = false;
-                Check(tabs.TabCount == 1 && tabs.TabPages[0].Text == "Quick start" && Current() == custom);
-                Check(form.Controls.Find("GraphicsPreset", true).Length == 1 && form.Controls.Find("Runtime", true).Length == 1);
-                Check(form.Controls.Find("Shadows", true).Length == 0); // No duplicated advanced editor.
-                picker.Advanced = true;
-                Check(Current() == custom && Descendants(form).SequenceEqual(originalControls));
-            }
-            // Saving just the view must not silently save pending graphics/car edits.
-            client.Save(choices); var settings = File.ReadAllBytes(Path.Combine(client.Artifacts, "launcher-settings.json"));
-            typeof(MainForm).GetField("windowLoaded", Flags)!.SetValue(form, true);
-            picker.Advanced = false;
-            Check(client.LoadWindow().AdvancedView == false && File.ReadAllBytes(Path.Combine(client.Artifacts, "launcher-settings.json")).SequenceEqual(settings));
-            foreach (var id in new[] { "Normal", "Online", "Practice", "Race" })
-            {
-                mode.SelectedItem = mode.Items.Cast<ContentItem>().Single(c => c.Id == id);
-                Check(Current() == custom);
-                Capture(tabs.TabPages[0], root, $"launcher-simple-{id.ToLowerInvariant()}-{(modern ? "modern" : "classic")}", [460, 820, 1320]);
-            }
-            picker.Advanced = true;
-            Check(client.LoadWindow().AdvancedView == true && Current() == custom);
-            var graphicsPage = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == "Graphics");
-            Capture(graphicsPage, root, $"launcher-expanded-graphics-{(modern ? "modern" : "classic")}", [460, 1320]);
-            Check(!form.Visible);
-        }
-    }
-
-    private static void Capture(TabPage page, string root, string name, int[] widths)
-    {
-        var content = page.Controls[0]; content.Font = page.FindForm()?.Font ?? page.Font; page.Controls.Remove(content);
-        try
-        {
-            content.Visible = true; content.Dock = DockStyle.None;
-            foreach (var width in widths)
-            {
-                content.Width = width; content.PerformLayout();
-                content.CreateControl();
-                foreach (var control in Descendants(content).Where(c => c.Visible)) control.CreateControl();
-                foreach (var row in Descendants(content).OfType<SettingRow>().Where(r => r.Visible))
-                {
-                    Check(row.Controls.Cast<Control>().All(c => row.ClientRectangle.Contains(c.Bounds)));
-                    Check(row.Controls.Cast<Control>().All(c => c.Visible));
-                }
-                using var bitmap = new Bitmap(content.Width, content.Height);
-                content.DrawToBitmap(bitmap, content.ClientRectangle);
-                bitmap.Save(Path.Combine(root, "build", $"{name}-{width}.png"));
-                if (width == 820 && name == "launcher-simple-practice-modern")
-                    File.WriteAllText(Path.Combine(root, "build", "launcher-simple-layout.json"), JsonSerializer.Serialize(
-                        Descendants(content).Where(c => c is SettingRow or ComboBox or Label).Select(c => new
-                        { c.Name, c.Text, c.Visible, bounds = c.Bounds.ToString(), font = c.Font.Size }), new JsonSerializerOptions { WriteIndented = true }));
-            }
-        }
-        finally { page.Controls.Add(content); }
-    }
-
-    private static IEnumerable<Control> Descendants(Control parent)
-    {
-        foreach (Control child in parent.Controls)
-        {
-            yield return child;
-            foreach (var nested in Descendants(child)) yield return nested;
         }
     }
 }

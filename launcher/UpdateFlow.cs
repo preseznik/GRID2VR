@@ -2,8 +2,8 @@ using System.Net.Http;
 
 namespace GRID2VR;
 
-// Finding, downloading and installing a new version. Every view of it (Classic's Updates section,
-// Help / About, the System page) shows this state and starts these actions.
+// Finding, downloading and installing a new version. Help and about and the System page show this
+// state and start these actions.
 internal sealed class UpdateFlow : IDisposable
 {
     private readonly string root;
@@ -11,10 +11,9 @@ internal sealed class UpdateFlow : IDisposable
     private readonly Func<bool, CancellationToken, Task<AppRelease?>> checkForRelease;
     private CancellationTokenSource? operation;
     private bool returningStable, disposed;
-    private event Action<string?>? InstallBlockChanged;
 
-    // Closes the launcher for the installer. The WPF window, which Application.Exit does not reach, sets its own.
-    internal static Action ExitLauncher = Application.Exit;
+    // Closes the launcher for the installer; set by its window.
+    internal Action ExitLauncher { get; set; } = () => { };
 
     public UpdateFlow(string path, Func<bool, CancellationToken, Task<AppRelease?>>? releaseCheck = null)
     {
@@ -25,7 +24,6 @@ internal sealed class UpdateFlow : IDisposable
     public UpdatePreferences Preferences { get; private set; } = new(false, false);
     public string Status { get; private set; } = "Check GitHub Releases for a newer version. No GitHub account is needed.\nClose the game before updating. Your settings are kept.";
     public AppRelease? Release { get; private set; }
-    public AppRelease? AvailableUpdate => returningStable ? null : Release;
     public string? InstallBlock { get; private set; } = "Waiting for session status…";
     // Percent of the running download.
     public int? Downloaded { get; private set; }
@@ -66,21 +64,11 @@ internal sealed class UpdateFlow : IDisposable
         catch (Exception error) { Show(error.Message); }
     }
 
-    // The modal About dialog can open while the main launcher is still loading.
-    internal void FollowSession(UpdateFlow launcher)
-    {
-        SetInstallBlock(launcher.InstallBlock);
-        launcher.InstallBlockChanged += SetInstallBlock;
-        stopFollowing = () => launcher.InstallBlockChanged -= SetInstallBlock;
-    }
-    private Action? stopFollowing;
-
     internal void SetInstallBlock(string? reason)
     {
         if (InstallBlock == reason) return;
         InstallBlock = reason;
         Show(!Working && Release?.Installer is not null ? Offer() : null);
-        InstallBlockChanged?.Invoke(reason);
     }
 
     internal void SetRelease(AppRelease? value)
@@ -164,7 +152,7 @@ internal sealed class UpdateFlow : IDisposable
     public void Dispose()
     {
         if (disposed) return;
-        disposed = true; stopFollowing?.Invoke();
+        disposed = true;
         operation?.Cancel(); http.Dispose();
     }
 }

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 
 namespace GRID2VR;
@@ -8,9 +7,8 @@ internal static class VrLayerTests
     private static void Check(bool value, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(value))] string? expression = null)
     { if (!value) throw new InvalidOperationException("OpenXR layer recovery regression: " + expression); }
     private static bool Rejects(Action action) { try { action(); return false; } catch (IOException) { return true; } }
-    private static void Click(Control control) => typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(control, [EventArgs.Empty]);
 
-    internal static void Run(string root, SessionClient client)
+    internal static void Run(SessionClient client)
     {
         var reshade = new VrLayerBypass("XR_APILAYER_reshade", @"C:\ReShade\reshade.json", new string('A', 64), @"C:\ReShade\ReShade64.dll", "DISABLE_XR_APILAYER_reshade");
         var obs = new VrLayerBypass("XR_APILAYER_NOVENDOR_OBSMirror", @"C:\OBS\obs-mirror.json", new string('B', 64), @"C:\OBS\obs-mirror.dll", "DISABLE_XR_APILAYER_NOVENDOR_OBSMirror");
@@ -104,45 +102,6 @@ internal static class VrLayerTests
         foreach (var text in new[] { "{", "[]", "{\"version\":2,\"bypasses\":[]}", "{\"version\":1,\"bypasses\":[{\"layerName\":\"XR_APILAYER_x\",\"disableVariable\":\"PATH\"}]}",
             "{\"version\":1,\"bypasses\":[]}" + new string(' ', 70000) })
         { File.WriteAllText(path, text); Check(VrApiLayers.Remembered(data).Count == 0); }
-
-        // Dialogs: Cancel is the default, nothing is remembered unless chosen.
-        using (var dialog = new VrLayerRecoveryForm(new("message", [reshade, obs], "report")))
-        {
-            var consequences = dialog.Controls.Find("LayerConsequences", true).Single().Text;
-            Check(consequences.Contains("ReShade: ReShade OpenXR effects will be unavailable.") && consequences.Contains("OpenXR OBS Mirror: OBS Mirror's OpenXR capture will be unavailable."));
-            Check(dialog.AcceptButton == dialog.CancelButton && ((Button)dialog.CancelButton!).Name == "CancelLayerRecovery" && !dialog.RememberChoice);
-            Check(((Button)dialog.Controls.Find("RetryWithoutLayers", true).Single()).DialogResult == DialogResult.OK);
-            Check(dialog.Controls.Find("LayerFailureDetails", true).Single().Text == "message\r\n\r\nreport");
-            var show = dialog.Controls.Find("ShowLayerDetails", true).Single(); Click(show);
-            Check(show.Text == "Hide details");
-            Click(show);
-            // Offscreen review image, rendered unattached like SaveLauncherPreviews; never shown.
-            LauncherAppearance.Apply(dialog);
-            var content = dialog.Content; dialog.Controls.Remove(content);
-            try
-            {
-                content.Font = dialog.Font; content.Visible = true; content.Size = content.GetPreferredSize(Size.Empty); content.PerformLayout();
-                Check(!dialog.Visible && content.Width > 300 && content.Height > 150);
-                using var preview = new Bitmap(content.Width, content.Height);
-                content.DrawToBitmap(preview, content.ClientRectangle);
-                preview.Save(Path.Combine(root, "build", "launcher-vr-layer-recovery.png"));
-            }
-            finally { dialog.Controls.Add(content); }
-        }
-        File.Delete(path);
-        VrApiLayers.Remember(data, [obs]);
-        using (var manage = new VrCompatibilityForm(data))
-        {
-            var list = (ListBox)manage.Controls.Find("RememberedLayerBypasses", true).Single();
-            Check(list.Items.Count == 1 && list.Items[0] is VrLayerBypass item && item.SameIdentity(obs) && list.Items[0].ToString() == "OpenXR OBS Mirror");
-            Click(manage.Controls.Find("ReenableLayer", true).Single());
-            Check(list.Items.Count == 0 && VrApiLayers.Remembered(data).Count == 0 && manage.Controls.Find("LayerBypassSummary", true).Single().Text.StartsWith("No OpenXR layers"));
-        }
-        VrApiLayers.Remember(data, [obs]);
-        using (var form = new MainForm(client, new ProfileStore(client.Root, () => { }, () => null)))
-        {
-            Check(form.Controls.Find("VrCompatibilitySummary", true).Single().Text == "1 remembered OpenXR layer bypass." && form.Controls.Find("ManageVrCompatibility", true).Length == 1);
-        }
         File.Delete(path);
     }
 }

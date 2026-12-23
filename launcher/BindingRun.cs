@@ -92,14 +92,6 @@ internal sealed class BindingRun
         Status = DrivingInput.Description(pendingKey) + " — release to continue."; return true;
     }
 
-    // Windows reports Shift, Ctrl and Alt without their side. The scan code and the extended flag
-    // of the key message tell which one it was.
-    public static int SideOf(int key, nint details)
-    {
-        var right = key == 0x10 ? ((details >> 16) & 0xFF) == 0x36 : ((details >> 24) & 1) != 0;
-        return key switch { 0x10 => right ? 0xA1 : 0xA0, 0x11 => right ? 0xA3 : LeftCtrl, 0x12 => right ? RightAlt : 0xA4, _ => key };
-    }
-
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     public static bool KeyDown(int key) => GetAsyncKeyState(key) < 0;
 

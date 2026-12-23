@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Windows.Media.Imaging;
@@ -9,12 +8,12 @@ using M = System.Windows.Media;
 
 namespace GRID2VR;
 
-// The WPF window: unsaved changes, that every control follows the shared rules, and how it looks.
-// Nothing is shown: pages are drawn into images in build/launcher-modern-*.png.
-internal static class ModernLauncherTests
+// The launcher window: unsaved changes, that every control follows LauncherState, and how it looks.
+// Nothing is shown: pages are drawn into images in build/launcher-*.png.
+internal static class ShellTests
 {
     private static void Check(bool value, [CallerArgumentExpression(nameof(value))] string? expression = null)
-    { if (!value) throw new Exception("Modern launcher regression failed: " + expression); }
+    { if (!value) throw new Exception("Launcher window regression failed: " + expression); }
 
     internal static readonly ContentItem[] Cars =
     [
@@ -34,25 +33,20 @@ internal static class ModernLauncherTests
         Window(root, client);
     }
 
-    // Which window opens, and what happens after one that never appeared.
+    // What a start does after one whose window never appeared, and what is said when it cannot open.
     private static void Start(string root)
     {
-        var client = new SessionClient(root); var marker = ModernLauncher.OpeningPath(client);
-        Check(ModernLauncher.Wanted([], client) && !ModernLauncher.Wanted(["--classic"], client) && ModernLauncher.Wanted(["--modern"], client)); // A new installation.
-        foreach (var modern in new[] { false, true })
+        var client = new SessionClient(root); var marker = LauncherStart.OpeningPath(client); Check(!LauncherStart.OpeningFailed(client));
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        foreach (var (left, failed) in new[] { ("1999999999", true), (Environment.ProcessId.ToString(), true), ("4", true), (Updates.CurrentVersion, true), ("0.0.1", false), ("", false) }) // 4: Windows itself.
         {
-            client.Save(new Choices { ModernInterface = modern });
-            Check(ModernLauncher.Wanted([], client) == modern && !ModernLauncher.Wanted(["--classic"], client) && ModernLauncher.Wanted(["--modern"], client));
+            File.WriteAllText(marker, left); if (LauncherStart.OpeningFailed(client) != failed) throw new Exception("Launcher window: a start after \"" + left + "\" is " + failed);
         }
-        var settings = Directory.GetFiles(root, "launcher-settings.json", SearchOption.AllDirectories).Single();
-        File.WriteAllText(settings, "{\"Car\":\"s15\"}"); Check(!ModernLauncher.Wanted([], client)); // Saved before there was a choice: Classic.
-        File.WriteAllText(settings, "{ broken"); Check(ModernLauncher.Wanted([], client)); // The window reports it.
-        // The last start ended before its window was up: Classic opens once and says why.
-        foreach (var left in new[] { "1999999999", "", Environment.ProcessId.ToString() })
-        {
-            File.WriteAllText(marker, left);
-            Check(ModernLauncher.Run(client) is { } reason && reason.Contains("did not finish opening last time", StringComparison.Ordinal) && !File.Exists(marker));
-        }
+        // Drawing without the graphics card stays until the next version; otherwise nothing is left behind.
+        LauncherStart.Opened(client, software: true); Check(File.ReadAllText(marker) == Updates.CurrentVersion && LauncherStart.OpeningFailed(client));
+        LauncherStart.Opened(client, software: false); Check(!File.Exists(marker)); LauncherStart.Opened(client, software: false);
+        LauncherStart.Log(client, new IOException("First")); LauncherStart.Log(client, new IOException("Second"));
+        var log = File.ReadAllText(Path.Combine(client.Artifacts, "launcher-window-error.txt")); Check(log.Contains("Second", StringComparison.Ordinal) && log.Contains(Updates.CurrentVersion, StringComparison.Ordinal) && !log.Contains("First", StringComparison.Ordinal));
     }
 
     private static void Draft()
@@ -126,7 +120,7 @@ internal static class ModernLauncherTests
             CustomTrackStates(root, client, shell, saved);
         }
         finally { host.Content = null; host.Close(); shell.Close(); }
-        ModernSettingsTests.Run(root, client, app);
+        PageTests.Run(root, client, app);
     }
 
     private static M.Color Rgb(int value) => M.Color.FromRgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
@@ -153,13 +147,13 @@ internal static class ModernLauncherTests
         foreach (var (name, theme) in ContrastThemes)
         {
             Theme.Chosen = () => theme; var c = Theme.Colours(true, contrast: true);
-            if (Ratio(c["Ink"], c["Surface"]) < 4.5 || Ratio(c["Accent"], c["Surface"]) < 4.5 || Ratio(c["OnAccent"], c["Accent"]) < 4.5 || Ratio(c["Off"], c["Surface"]) < 3) throw new Exception("Modern launcher: unreadable in the contrast theme " + name);
+            if (Ratio(c["Ink"], c["Surface"]) < 4.5 || Ratio(c["Accent"], c["Surface"]) < 4.5 || Ratio(c["OnAccent"], c["Accent"]) < 4.5 || Ratio(c["Off"], c["Surface"]) < 3) throw new Exception("Launcher window: unreadable in the contrast theme " + name);
         }
         Theme.Chosen = chosen;
         Check(Theme.Colours(true, contrast: true).Keys.Order().SequenceEqual(Theme.Colours(true, contrast: false).Keys.Order()));
     }
 
-    // Every action and editor is allowed exactly when LauncherState says so, as in Classic.
+    // Every action and editor is allowed exactly when LauncherState says so.
     private static void Rules(Shell shell, Choices saved)
     {
         foreach (var (name, status) in Statuses)
@@ -175,7 +169,7 @@ internal static class ModernLauncherTests
                             void Is(string control, bool enabled)
                             {
                                 var part = Part<W.FrameworkElement>(shell, control);
-                                if (part.IsEnabled != enabled) throw new Exception($"Modern launcher: {control} enabled={part.IsEnabled} for {name}, {mode}, {track}, custom={custom}, advanced={advanced}.");
+                                if (part.IsEnabled != enabled) throw new Exception($"Launcher window: {control} enabled={part.IsEnabled} for {name}, {mode}, {track}, custom={custom}, advanced={advanced}.");
                             }
                             Is("LaunchDesktop", now.CanLaunch); Is("LaunchVR", now.CanLaunchVr); Is("BarLaunchDesktop", now.CanLaunch); Is("BarLaunchVR", now.CanLaunchVr);
                             Is("StopVR", now.CanStopVr); Is("BarStopVR", now.CanStopVr); Is("EndSession", now.CanEndSession); Is("BarEndSession", now.CanEndSession);
@@ -195,7 +189,7 @@ internal static class ModernLauncherTests
         shell.SetAdvanced(false); shell.Draft.Load(saved); shell.SetStatus(Json(Statuses[0].Status));
     }
 
-    // The controls keep Classic's names, so instructions, tooltips and marks fit both windows.
+    // Tooltips and marks belong to a control by its name, and every control says what it is.
     private static void Names(Shell shell)
     {
         string[] names = ["LaunchMode", "PracticeEvent", "PracticeTrack", "Conditions", "CarSearch", "PracticeCar", "Opponents", "OpponentCars", "Laps", "Runtime", "CustomTracks", "CustomTrackList",
@@ -208,7 +202,7 @@ internal static class ModernLauncherTests
             if (LauncherTips.Text.TryGetValue(name, out var tip)) Check(Equals(part.ToolTip, tip) && W.Automation.AutomationProperties.GetHelpText(part) == tip);
         }
         foreach (var control in All(shell).OfType<C.Control>().Where(c => c is C.Primitives.Selector or C.Slider or C.TextBox && c.TemplatedParent is null))
-            if (W.Automation.AutomationProperties.GetName(control).Length == 0) throw new Exception("Modern launcher: no accessible name for " + control.Name);
+            if (W.Automation.AutomationProperties.GetName(control).Length == 0) throw new Exception("Launcher window: no accessible name for " + control.Name);
     }
 
     // The controls edit the draft, and nothing is written until Save settings.
@@ -263,7 +257,7 @@ internal static class ModernLauncherTests
         Toggle(Part<C.Primitives.ToggleButton>(shell, "SessionToggle")); Save(root, shell, 560, 720, "session-narrow"); Check(!Part<W.FrameworkElement>(shell, "PageScroll").IsVisibleIn(shell));
     }
 
-    // Every custom track in every state shows the same words, choices and actions as in Classic.
+    // Every custom track in every state shows its words and exactly the actions that are possible.
     private static void CustomTrackStates(string root, SessionClient client, Shell shell, Choices saved)
     {
         var built = new DateTime(2026, 11, 5, 14, 30, 0); var folder = Path.Combine(client.Root, "custom-pack");
@@ -278,10 +272,7 @@ internal static class ModernLauncherTests
             return new(pack, 512L << 20, built, high, new string('a', 64));
         }
         shell.Draft.Load(saved with { CustomTracks = true }); shell.SetStatus(Json(Statuses[0].Status));
-        using var host = new Form(); var compared = 0;
-        // Control.Visible also asks the parents, and this form is never shown.
-        var state = typeof(Control).GetMethod("GetState", BindingFlags.Instance | BindingFlags.NonPublic)!; var flag = Enum.ToObject(state.GetParameters()[0].ParameterType, 2);
-        bool Visible(Control control) => (bool)state.Invoke(control, [flag])!;
+        var compared = 0;
         foreach (var source in CustomTracks.Supported)
             foreach (var installed in new[] { null, Pack(source, false, false), Pack(source, true, true) })
                 foreach (var from in new[] { null, "D:\\games\\source" })
@@ -290,28 +281,32 @@ internal static class ModernLauncherTests
                         {
                             var status = new CustomTrackStatus(source, from, installed, update, download);
                             if (!CustomTracks.Listed(source, status)) continue;
-                            using var classic = new CustomTrackPanel(client.Root); host.Controls.Add(classic);
-                            foreach (var other in CustomTracks.Supported.Where(s => s != source && shell.Library.Status(s) is not null)) classic.ApplyPreview(shell.Library.Status(other)!, true, null, null);
-                            classic.ApplyPreview(status, true, null, null);
                             // Coming from another track, as when a player picks this one.
                             var before = CustomTracks.Supported[source == CustomTracks.Supported[0] ? 1 : 0]; shell.Library.Preview(new(before, null, null)); shell.SelectCustomTrack(before);
                             shell.Library.Preview(status); shell.SelectCustomTrack(source); shell.Refresh();
+                            var text = new CustomTrackText(source, status); var pack = source.Kind == CustomTrackKind.Pack; var there = installed is not null;
+                            var found = CustomTracks.Available(status).Select(c => c.Id).ToArray(); var pending = CustomTracks.PendingLayouts(source, CustomTracks.Supported.Select(s => shell.Library.Status(s)).OfType<CustomTrackStatus>().ToDictionary(s => s.Source.Id));
                             foreach (var condition in source.Conditions)
                             {
-                                shell.Edit(c => c with { CustomConditions = condition.Id }); classic.Load(true, source.Id, condition.Id); classic.SetIdle(true);
-                                Check(shell.CustomTrack == classic.Selected && shell.CustomCondition == classic.SelectedCondition && shell.CustomTrackBlock == classic.LaunchBlockReason());
-                                foreach (var name in new[] { "CustomTrackTitle", "CustomTrackDescription", "CustomTrackStatus", "CustomTrackHint", "BuildCustomTrack", "InstallAllLayouts", "ChooseCustomTrackSource", "ManageCustomTrack", "StopCustomTrack", "CustomTrackHighQuality" })
+                                shell.Edit(c => c with { CustomConditions = condition.Id });
+                                Check(shell.CustomTrack == source && shell.CustomCondition == (found.Contains(condition.Id) ? condition.Id : found[0]));
+                                Check(shell.CustomTrackBlock == (there ? "" : $"{(pack ? "Install" : "Build and install")} {source.RouteLabel} first, or turn CUSTOM tracks off."));
+                                void Is(string name, bool shown, string words, bool enabled = true)
                                 {
-                                    var old = classic.Controls.Find(name, true).Single(); var part = Part<W.FrameworkElement>(shell, name);
-                                    var text = part is C.TextBlock block ? block.Text : (string)((C.ContentControl)part).Content; var shown = VerticalStack.IsShown(old) && Visible(old);
-                                    if (part.Visibility == W.Visibility.Visible != shown || shown && (old.Text != text || old.Enabled != part.IsEnabled)) throw new Exception($"Modern launcher: {name} differs from Classic for {status}: '{text}' {part.Visibility} {part.IsEnabled}, '{old.Text}' {shown} {old.Enabled}.");
+                                    var part = Part<W.FrameworkElement>(shell, name); var said = part is C.TextBlock block ? block.Text : (string)((C.ContentControl)part).Content;
+                                    if (part.Visibility == W.Visibility.Visible != shown || shown && (said != words || part.IsEnabled != enabled)) throw new Exception($"Launcher window: {name} is wrong for {status}: '{said}' {part.Visibility} {part.IsEnabled}, expected '{words}' {shown} {enabled}.");
                                     compared++;
                                 }
+                                Is("CustomTrackTitle", true, source.Venue ?? source.Label); Is("CustomTrackDescription", true, source.Description);
+                                Is("CustomTrackStatus", true, there ? update ? "Installed · Update available" : "Installed · Ready offline" : from is null && download is null ? "Needs " + source.SourceName : "Not installed");
+                                Is("CustomTrackHint", true, text.Hint(installed?.HighQuality == true));
+                                Is("BuildCustomTrack", !there || update, text.Install, from is not null || download is not null); Is("InstallAllLayouts", pending.Length > 0, "Install all layouts…");
+                                Is("ChooseCustomTrackSource", !there, text.Choose); Is("ManageCustomTrack", there, text.Manage); Is("StopCustomTrack", false, "");
+                                Is("CustomTrackHighQuality", !pack, "Build with high quality assets");
                             }
-                            host.Controls.Remove(classic);
                         }
         Check(compared > 2000);
-        // Commit keeps only conditions the installed track has, as Classic does.
+        // Commit keeps only conditions the installed track has.
         var misty = CustomTracks.PackSource("misty_loch")!; shell.Library.Preview(new(misty, "D:\\games\\assettocorsa", Pack(misty, true, false))); shell.SelectCustomTrack(misty);
         shell.Edit(c => c with { CustomConditions = "evening" }); Check(((ILaunchWindow)shell).Commit().CustomConditions == "evening");
         shell.Library.Preview(new(misty, "D:\\games\\assettocorsa", Pack(misty, false, false))); Check(((ILaunchWindow)shell).Commit().CustomConditions == "day");
@@ -336,7 +331,7 @@ internal static class ModernLauncherTests
             foreach (var width in new[] { 460, 900, 1320 })
             {
                 SetScale(view, scale); Lay(view, width, 900); SetScale(view, scale); Lay(view, width, 900); // Parts first shown at this width follow the second time.
-                if (All(view).OfType<W.FrameworkElement>().FirstOrDefault(p => p.IsVisibleIn(view) && M.VisualTreeHelper.GetDpi(p).DpiScaleX != scale) is { } other) throw new Exception($"Modern launcher {name}: {other.GetType().Name} {other.Name} is not drawn at {scale:0%}.");
+                if (All(view).OfType<W.FrameworkElement>().FirstOrDefault(p => p.IsVisibleIn(view) && M.VisualTreeHelper.GetDpi(p).DpiScaleX != scale) is { } other) throw new Exception($"Launcher window {name}: {other.GetType().Name} {other.Name} is not drawn at {scale:0%}.");
                 Fits(view, $"{name} {width} at {scale:0%}");
             }
         }
@@ -364,7 +359,7 @@ internal static class ModernLauncherTests
         var pixels = new byte[image.PixelWidth * image.PixelHeight * 4]; image.CopyPixels(pixels, image.PixelWidth * 4, 0);
         Check(pixels.Chunk(4).Select(p => BitConverter.ToInt32(p)).Distinct().Take(200).Count() == 200); // Not blank.
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
-        using var file = File.Create(Path.Combine(root, "build", $"launcher-modern-{name}.png")); encoder.Save(file);
+        using var file = File.Create(Path.Combine(root, "build", $"launcher-{name}.png")); encoder.Save(file);
     }
 
     // Nothing sticks out sideways, and no button cuts its caption off.
@@ -373,21 +368,21 @@ internal static class ModernLauncherTests
         foreach (var part in All(view).OfType<W.FrameworkElement>().Where(p => p.IsVisibleIn(view) && p.ActualWidth > 0 && p is C.TextBlock or C.Control))
         {
             var area = part.TransformToAncestor(view).TransformBounds(new(0, 0, part.ActualWidth, part.ActualHeight));
-            if (area.Left < -.6 || area.Right > view.ActualWidth + .6) throw new Exception($"Modern launcher {name}: {part.GetType().Name} {part.Name} is outside the window at {area}.");
+            if (area.Left < -.6 || area.Right > view.ActualWidth + .6) throw new Exception($"Launcher window {name}: {part.GetType().Name} {part.Name} is outside the window at {area}.");
             if (part is C.TextBlock { TextTrimming: W.TextTrimming.None, TextWrapping: W.TextWrapping.NoWrap, Text.Length: > 0 } text)
             {
                 // Its own room, or that of the button around it, holds the whole line.
                 var copy = new C.TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, UseLayoutRounding = text.UseLayoutRounding };
                 M.VisualTreeHelper.SetRootDpi(copy, M.VisualTreeHelper.GetDpi(view)); copy.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-                if (text.ActualWidth + 1.1 < copy.DesiredSize.Width) throw new Exception($"Modern launcher {name}: text is cut off: {text.Text}");
-                if (text.TemplatedParent is C.ContentPresenter { TemplatedParent: C.Primitives.ButtonBase button } && copy.DesiredSize.Width > button.ActualWidth + .6) throw new Exception($"Modern launcher {name}: caption is cut off: {text.Text}, {copy.DesiredSize.Width} in {button.ActualWidth}");
+                if (text.ActualWidth + 1.1 < copy.DesiredSize.Width) throw new Exception($"Launcher window {name}: text is cut off: {text.Text}");
+                if (text.TemplatedParent is C.ContentPresenter { TemplatedParent: C.Primitives.ButtonBase button } && copy.DesiredSize.Width > button.ActualWidth + .6) throw new Exception($"Launcher window {name}: caption is cut off: {text.Text}, {copy.DesiredSize.Width} in {button.ActualWidth}");
             }
             // Wrapped text gets the height its lines need.
             if (part is C.TextBlock { TextWrapping: W.TextWrapping.Wrap, Text.Length: > 0 } lines && double.IsInfinity(lines.MaxHeight))
             {
                 var copy = new C.TextBlock { Text = lines.Text, TextWrapping = lines.TextWrapping, FontFamily = lines.FontFamily, FontSize = lines.FontSize, FontWeight = lines.FontWeight, LineHeight = lines.LineHeight, UseLayoutRounding = lines.UseLayoutRounding };
                 M.VisualTreeHelper.SetRootDpi(copy, M.VisualTreeHelper.GetDpi(view)); copy.Measure(new(lines.ActualWidth + 1, double.PositiveInfinity)); // Rounded widths are up to a pixel short.
-                if (lines.ActualHeight + 1.1 < copy.DesiredSize.Height) throw new Exception($"Modern launcher {name}: only {lines.ActualHeight} of {copy.DesiredSize.Height} high at width {lines.ActualWidth}: {lines.Text}");
+                if (lines.ActualHeight + 1.1 < copy.DesiredSize.Height) throw new Exception($"Launcher window {name}: only {lines.ActualHeight} of {copy.DesiredSize.Height} high at width {lines.ActualWidth}: {lines.Text}");
             }
         }
     }
@@ -414,7 +409,7 @@ internal static class ModernLauncherTests
             foreach (var child in W.LogicalTreeHelper.GetChildren(at).OfType<W.DependencyObject>().Concat(at is W.FrameworkElement { ContextMenu: { } menu } ? [menu] : [])) if (Find(child, name) is { } hit) return hit;
             return null;
         }
-        return Find(root, name) as T ?? throw new Exception("Modern launcher control missing: " + name);
+        return Find(root, name) as T ?? throw new Exception("Launcher window control missing: " + name);
     }
     // As a screen reader or voice control does it: the box changes without a click.
     internal static void Toggle(C.Primitives.ToggleButton box) => ((W.Automation.Provider.IToggleProvider)W.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(box)).Toggle();

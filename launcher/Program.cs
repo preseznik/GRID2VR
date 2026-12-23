@@ -16,8 +16,8 @@ internal static class Program
         // Child process of InstallPack: the converter's install-pack (copy, patch, hash-check).
         if (args is ["--install-pack", var installPack, var installGame, var installOutput])
             return trackconverter::GRID2VR.Tracks.TrackConverterCli.Run(["install-pack", installPack, installGame, installOutput]);
-        // Same build/install/remove path as the CUSTOM tracks panel, for scripted use and checks;
-        // install may name the track pack (.zip or folder), remembered as the panel's choice.
+        // Same build/install/remove path as custom tracks in the window, for scripted use and checks;
+        // install may name the track pack (.zip or folder), remembered as the player's choice.
         if (args is ["--custom-track", "build" or "install" or "remove" or "status", var pack]) return CustomTracks.Command(SessionClient.FindRoot(AppContext.BaseDirectory), args[1], pack);
         if (args is ["--custom-track", "install", var fromPack, var fromPath]) return CustomTracks.Command(SessionClient.FindRoot(AppContext.BaseDirectory), "install", fromPack, from: fromPath);
         if (args is ["--custom-track", "build", var hqPack, "--high-quality-assets"]) return CustomTracks.Command(SessionClient.FindRoot(AppContext.BaseDirectory), "build", hqPack, highQuality: true);
@@ -36,12 +36,9 @@ internal static class Program
             try { return DeviceRecenter.Watch(SessionClient.FindRoot(AppContext.BaseDirectory), run, binding, int.Parse(pid), long.Parse(ticks)); }
             catch { return 1; } // Hidden helper must never interrupt the game with a dialog.
         }
-        if (args.Length != 0 && args is not ["--preview-custom-tracks" or "--modern" or "--classic"]) return 1;
-        // Set before SetColorMode creates a WinForms handle. Unattended previews must never wait in a dialog.
-        if (args is ["--preview-custom-tracks"]) Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        if (args.Length != 0) return 1;
         ApplicationConfiguration.Initialize();
         Application.SetColorMode(SystemColorMode.System);
-        if (args is ["--preview-custom-tracks"]) return CustomTracksTests.Preview();
         try
         {
             var root = SessionClient.FindRoot(AppContext.BaseDirectory);
@@ -51,14 +48,7 @@ internal static class Program
                 Application.Run(preparing);
                 if (preparing.Failure is not null) throw preparing.Failure;
             }
-            var client = new SessionClient(root);
-            string? failure = null;
-            if (ModernLauncher.Wanted(args, client))
-            {
-                failure = ModernLauncher.Run(client, retry: args is ["--modern"]);
-                if (failure is null) return 0;
-            }
-            Application.Run(new MainForm(client) { StartNotice = failure });
+            LauncherStart.Run(new SessionClient(root));
             return 0;
         }
         catch (Exception error)

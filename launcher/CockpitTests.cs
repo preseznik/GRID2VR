@@ -58,11 +58,9 @@ internal static class CockpitTests
             var command = client.LaunchCommand(selected, true).ArgumentList;
             Check(command[command.IndexOf("-Track") + 1] == route && command[command.IndexOf("-Laps") + 1] == "5");
         }
+        Check(LauncherPresentation.CockpitNote(dlc) == "DLC car uses original cameras; custom VR cockpit and seat alignment are unavailable." && LauncherPresentation.CockpitNote(stock) == "");
         foreach (var mode in new[] { "Practice", "Race" })
         {
-            var text = LauncherPresentation.RequestedSession(dlc, track, "VDXR", 121, 0, mode: mode);
-            Check(text.Contains("DLC car uses original cameras") && text.Contains("custom VR cockpit and seat alignment are unavailable"));
-            Check(!LauncherPresentation.RequestedSession(stock, track, "VDXR", 121, 0, mode: mode).Contains("unavailable"));
             var selected = original with { Car = dlc.Id, Track = track.Id, LaunchMode = mode, VrCockpit = true };
             client.Save(selected); Check(client.Load() == selected);
             var vr = client.LaunchCommand(selected, true).ArgumentList;
@@ -84,13 +82,5 @@ internal static class CockpitTests
         var rejected = false;
         try { client.Save(original with { CockpitDriver = "HeadOnly; bad" }); } catch (ArgumentException) { rejected = true; }
         Check(rejected && client.Load() == original);
-        using var form = new MainForm(client, new ProfileStore(client.Root, () => { }, () => null));
-        var toggle = (CheckBox)form.Controls.Find("VrCockpit", true).Single();
-        var visibility = (ComboBox)form.Controls.Find("CockpitDriver", true).Single();
-        Check(toggle.Checked && !toggle.Enabled && !visibility.Enabled && ((ContentItem)visibility.SelectedItem!).Id == "HeadOnly");
-        toggle.Enabled = true;
-        toggle.Checked = false; Check(!visibility.Enabled);
-        toggle.Checked = true; Check(visibility.Enabled);
-        Check(!form.Visible);
     }
 }

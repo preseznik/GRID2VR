@@ -35,21 +35,21 @@ internal static class SelfTests
             Check(defaults.RecenterKey == 121 && defaults.RecenterModifiers == 0 && RecenterShortcut.Label(121, 0) == "F10");
             Directory.CreateDirectory(client.Artifacts);
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-settings.json"), "{\"Car\":\"pag\",\"Track\":\"p2p/okutama/route_1\",\"Runtime\":\"VDXR\"}");
-            Check(client.Load() == (defaults with { ModernInterface = false, Graphics = new() })); // Existing settings retain Classic and gain F10.
+            Check(client.Load() == (defaults with { Graphics = new() })); // Existing settings gain F10.
             Check(!client.Load().SkipIntro && !client.Load().DiagnosticLogging);
             Check(client.Load().OpponentCars == "same");
             Check(!client.Load().PerformanceDisplay && client.Load().Graphics.HiddenHudElements == 1 && client.Load().Graphics.HudDistance == 1m);
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-settings.json"), "{\"Car\":\"z28\",\"Track\":\"circuits/brands_hatch/route_2\",\"Runtime\":\"SteamVR\",\"RecenterKey\":82,\"RecenterModifiers\":5}");
-            Check(client.Load() == new Choices("z28", "circuits/brands_hatch/route_2", "SteamVR", 82, 5, 1) { ModernInterface = false, Graphics = new() }); // Old choices gain one lap and retain Classic.
+            Check(client.Load() == new Choices("z28", "circuits/brands_hatch/route_2", "SteamVR", 82, 5, 1) { Graphics = new() }); // Old choices gain one lap.
             Check(client.Load().Graphics == new GraphicsOptions());
             var graphics = new GraphicsOptions(150, false, "4xmsaa", "medium", "high", "low", "high", 175);
             var selection = new Choices("z28", "circuits/brands_hatch/route_2", "SteamVR", 82, 5, 5) { Graphics = graphics };
             Check(RecenterShortcut.Label(82, 5) == "Ctrl+Shift+R");
             client.Save(selection); Check(client.Load() == selection);
             var legacyGraphics = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(client.Artifacts, "launcher-settings.json")))!.AsObject();
-            legacyGraphics.Remove("ModernInterface"); legacyGraphics["Graphics"]!.AsObject().Remove("HeadsetScale"); legacyGraphics["Graphics"]!.AsObject().Remove("VrMsaa");
+            legacyGraphics["Graphics"]!.AsObject().Remove("HeadsetScale"); legacyGraphics["Graphics"]!.AsObject().Remove("VrMsaa");
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-settings.json"), legacyGraphics.ToJsonString());
-            Check(client.Load() == (selection with { ModernInterface = false, Graphics = graphics with { HeadsetScale = 100 } }));
+            Check(client.Load() == (selection with { Graphics = graphics with { HeadsetScale = 100 } }));
             Check(client.Load().Graphics.VrMsaa == "off");
             client.Save(selection);
             foreach (var runtime in new[] { "SteamVR", "VDXR", "Default" })
@@ -154,11 +154,6 @@ internal static class SelfTests
                 finally { System.Globalization.CultureInfo.CurrentCulture = oldCulture; }
             }
             foreach (var distance in Enumerable.Range(2, 39).Select(v => v / 2m)) (graphics with { HudDistance = distance }).Validate();
-            using (var slider = new HudDistanceSlider())
-            {
-                Check(slider.Value == 1m); slider.Value = 20m; Check(slider.Value == 20m);
-                slider.Value = 7.5m; Check(slider.Value == 7.5m);
-            }
             foreach (var follow in new[] { false, true })
                 foreach (var mode in new[] { "Normal", "Practice", "Race" })
                 {
@@ -194,18 +189,12 @@ internal static class SelfTests
             var window = new LauncherWindow(1100, 810, true);
             client.SaveWindow(window); Check(client.LoadWindow() == window);
             Check(File.ReadAllBytes(Path.Combine(client.Artifacts, "launcher-settings.json")).SequenceEqual(unchangedSettings));
-            Check(window.ClientSizeAtDpi(144, new Size(2000, 1500)) == new Size(1650, 1215));
-            Check(window.ClientSizeAtDpi(144, new Size(1200, 850)) == new Size(1200, 850));
-            Check(LauncherWindow.FromClientSize(new Size(1650, 1215), 144) == (window with { Maximized = false }));
             client.SaveWindow(new LauncherWindow(-1, 810)); Check(client.LoadWindow() == window);
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-window.json"), "{invalid"); Check(client.LoadWindow() == new LauncherWindow());
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-window.json"), "{\"Width\":99999,\"Height\":720}"); Check(client.LoadWindow() == new LauncherWindow());
-            // Collapsed sections persist with the window, ordered and de-duplicated; oversize state is refused.
-            var collapsedWindow = new LauncherWindow().WithCollapsed(["VR HUD", "Graphics preset", "VR HUD", "Bad|Title"]);
-            Check(collapsedWindow.CollapsedSections == "Graphics preset|VR HUD" && collapsedWindow.Collapsed().SetEquals(["Graphics preset", "VR HUD"]));
-            client.SaveWindow(collapsedWindow); Check(client.LoadWindow() == collapsedWindow);
-            Check(new LauncherWindow().WithCollapsed([]).CollapsedSections is null && new LauncherWindow().Collapsed().Count == 0);
-            Check(!(new LauncherWindow(CollapsedSections: new string('x', 2049))).Valid);
+            // Up to 0.2.38 the file also listed collapsed sections. The rest of it still counts.
+            File.WriteAllText(Path.Combine(client.Artifacts, "launcher-window.json"), "{\"Width\":1100,\"Height\":810,\"Maximized\":true,\"AdvancedView\":true,\"CollapsedSections\":\"VR HUD\"}");
+            Check(client.LoadWindow() == (window with { AdvancedView = true }));
             File.Delete(Path.Combine(client.Artifacts, "launcher-window.json"));
             Check(client.LogsFolder() == client.Artifacts);
             var olderLogs = Path.Combine(client.Artifacts, "diagnostic-20260101-000000-001");
@@ -253,7 +242,6 @@ internal static class SelfTests
             foreach (var scale in Enumerable.Range(1, 8).Select(x => x * 25))
                 (graphics with { HeadsetScale = scale }).Validate();
             Check((graphics with { HeadsetScale = 200 }).HeadsetLabel == "2560 × 1440 per eye");
-            Check(defaults.ModernInterface);
             Check(!defaults.PreviewVrFixes);
             var preview = new Choices("z28", "circuits/brands_hatch/route_2") { PreviewVrFixes = true, Graphics = new(HeadsetScale: 150) };
             client.Save(preview); Check(client.Load() == preview);
@@ -293,33 +281,15 @@ internal static class SelfTests
             Check(new GraphicsOptions(RenderScale: 300).SceneLabel == "3840 × 2160");
             client.Save(selection with { Graphics = graphics with { RenderScale = 237 } });
             Check(client.Load().Graphics.RenderScale == 237);
-            using (var slider = new RenderScaleSlider())
-            {
-                Check(slider.Value == 100);
-                slider.Value = 300; Check(slider.Value == 300);
-                slider.Value = 151; Check(slider.AccessibleDescription!.StartsWith("151%"));
-                foreach (var modern in new[] { false, true })
-                {
-                    LauncherAppearance.Modern = modern; LauncherAppearance.Apply(slider);
-                    Check(slider.Controls.Find("RenderScaleRecommendation", true).Length == 0);
-                    Check(!slider.AccessibleDescription!.Contains("recommended"));
-                    slider.Value = 150; slider.Size = new Size(420, 72);
-                    using var previewImage = new Bitmap(slider.Width, slider.Height);
-                    slider.DrawToBitmap(previewImage, slider.ClientRectangle);
-                    previewImage.Save(Path.Combine(root, "build", modern ? "render-scale-modern.png" : "render-scale-classic.png"));
-                }
-            }
             Check(client.LaunchCommand(preview with { Graphics = preview.Graphics with { DesktopVSync = false, DesktopMsaa = "4xmsaa" } }, true).ArgumentList.Contains("-PreviewVrFixes"));
-            client.Save(selection with { ModernInterface = false }); Check(!client.Load().ModernInterface && client.Load().Graphics == graphics);
-            client.Save(selection); Check(client.Load().ModernInterface);
-            Check(client.LaunchCommand(selection, true).ArgumentList.SequenceEqual(client.LaunchCommand(selection with { ModernInterface = false }, true).ArgumentList));
-            foreach (var dark in new[] { false, true })
+            // Settings from up to 0.2.38 also named the launcher window; either choice loads as before, and the next save drops it.
+            client.Save(selection); var settingsPath = Path.Combine(client.Artifacts, "launcher-settings.json"); var written = File.ReadAllText(settingsPath);
+            foreach (var choice in new[] { true, false })
             {
-                var accent = LauncherAppearance.AccentFor(dark);
-                Check(accent.R > accent.G * 1.8 && accent.R > accent.B * 1.8);
+                var earlier = System.Text.Json.Nodes.JsonNode.Parse(written)!.AsObject(); earlier["ModernInterface"] = choice; File.WriteAllText(settingsPath, earlier.ToJsonString());
+                Check(client.Load() == selection);
+                client.Save(client.Load()); Check(File.ReadAllText(settingsPath) == written);
             }
-            using (var icon = Branding.LoadIcon()) Check(icon.Width > 0 && icon.Height > 0);
-            using (var logo = Branding.LoadLogo()) Check(logo.Width == logo.Height && logo.GetPixel(0, 0).A <= 2 && logo.GetPixel(logo.Width / 2, logo.Height / 2).A > 200);
             Check((selection with { Graphics = new() }).Car == selection.Car); // Graphics-only reset keeps race choices.
             var pointToPoint = selection with { Track = "p2p/okutama/route_1" };
             var pointCommand = client.LaunchCommand(pointToPoint, true);
@@ -334,11 +304,6 @@ internal static class SelfTests
             Check(!StatusJson.Flag(status.RootElement, "pending"));
             Check(StatusJson.Flag(StatusJson.Child(status.RootElement, "status"), "failed"));
             Check(StatusJson.TextValue(StatusJson.Child(status.RootElement, "session"), "mode", "idle") == "idle");
-            var requested = LauncherPresentation.RequestedSession(new ContentItem(selection.Car, "Camaro"), new ContentItem(selection.Track, "Brands Hatch"), selection.Runtime, selection.RecenterKey, selection.RecenterModifiers, selection.Laps);
-            Check(requested.Contains("Camaro") && requested.Contains("Brands Hatch") && requested.Contains("SteamVR") && requested.Contains("Ctrl+Shift+R"));
-            Check(requested.Contains("5 laps"));
-            Check(LauncherPresentation.RequestedSession(cars[0], new(pointToPoint.Track, "Okutama"), "VDXR", 121, 0, 5).Contains("point-to-point"));
-            Check(LauncherPresentation.Instructions(selection.RecenterKey, selection.RecenterModifiers).Single(t => t.Title == "Controls").Text.StartsWith("Recenter: Ctrl+Shift+R"));
             using var measured = JsonDocument.Parse("{\"requested\":{\"width\":3840,\"height\":2160},\"scene\":{\"width\":3840,\"height\":2160},\"sceneObserved\":true,\"sceneMatchesRequest\":true,\"applied\":true}");
             Check(LauncherPresentation.MeasuredScene(measured.RootElement, true) == "Current session: 3840 × 2160 · matches this session's request.");
             Check(LauncherPresentation.MeasuredScene(measured.RootElement, false).StartsWith("Last session: 3840 × 2160"));
@@ -352,34 +317,29 @@ internal static class SelfTests
             LauncherRulesTests.Run(fixture);
             LaunchModeTests.Run(client);
             GraphicsPresetTests.Run(root, client);
-            GraphicsRecommendationTests.Run(client);
-            SimpleViewFollowupTests.Run(root, client);
-            SettingsWheelGuardTests.Run(root, client);
-            LaunchProgressTests.Run(root);
+            GraphicsRecommendationTests.Run();
+            LaunchProgressTests.Run();
             DesktopWindowTests.Run(fixture);
             CockpitTests.Run(client);
             CockpitTexturePackTests.Run(root, fixture);
             LauncherFeaturesTests.Run(fixture);
             DownloadCleanupTests.Run(fixture);
             DesktopSeatTests.Run(fixture);
-            UpdateNotificationTests.Run(root, client);
+            UpdateNotificationTests.Run(fixture);
             InstallationTests.Run(fixture);
             PreparationCacheTests.Run(fixture);
             SessionRecoveryTests.Run(fixture);
             DrivingControlsTests.Run(fixture, root);
-            ChaseCameraTests.Run(root, client);
-            ForceFeedbackTests.Run(root, client);
-            ControllerRumbleTests.Run(root, client);
-            ResponsiveLayoutTests.Run(root, client);
-            SectionCollapseTests.Run(client);
-            NewFeaturesTests.Run(root, client);
-            SelectableStatusTests.Run(root, client);
+            ChaseCameraTests.Run(client);
+            ForceFeedbackTests.Run(client);
+            ControllerRumbleTests.Run(client);
+            PreparationFormTests.Run(root, fixture);
+            NewFeaturesTests.Run();
             VrResolutionTests.Run(client);
-            VrLayerTests.Run(root, client);
+            VrLayerTests.Run(client);
             CustomTracksTests.Run(root, fixture, client);
             TrackPackTests.Run(fixture);
-            SaveLauncherPreviews(root, client);
-            ModernLauncherTests.Run(root, client);
+            ShellTests.Run(root, client);
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -389,35 +349,6 @@ internal static class SelfTests
             if (Path.GetDirectoryName(resolved) != Path.Combine(root, "build") || !Path.GetFileName(resolved).StartsWith("launcher-test-")) throw new IOException("Fixture escaped build.");
             if (Directory.EnumerateFileSystemEntries(resolved, "*", SearchOption.AllDirectories).Any(p => File.GetAttributes(p).HasFlag(FileAttributes.ReparsePoint))) throw new IOException("Linked fixture retained.");
             Directory.Delete(resolved, true);
-        }
-    }
-    private static void SaveLauncherPreviews(string root, SessionClient fixture)
-    {
-        foreach (var modern in new[] { false, true })
-        {
-            using var form = new MainForm(fixture, new ProfileStore(fixture.Root, () => { }, () => null)) { ClientSize = new Size(1000, 900) };
-            LauncherAppearance.Modern = modern; LauncherAppearance.Apply(form);
-            var tabs = (TabControl)form.Controls.Find("LauncherTabs", true).Single();
-            foreach (var title in new[] { "Graphics", "Settings", "Advanced" })
-            {
-                var page = tabs.TabPages.Cast<TabPage>().Single(p => p.Text == title);
-                tabs.SelectedTab = page;
-                var content = page.Controls[0]; content.Font = form.Font; page.Controls.Remove(content);
-                try
-                {
-                    // An invisible Form suppresses child painting. Render the panel
-                    // unattached, like the existing slider fixture, without showing it.
-                    content.Visible = true; content.Dock = DockStyle.None; content.Size = new Size(920, 700);
-                    content.Height = content.GetPreferredSize(new Size(920, 0)).Height;
-                    content.PerformLayout();
-                    Check(!form.Visible && content.Width > 200 && content.Height > 100);
-                    using var preview = new Bitmap(content.Width, content.Height);
-                    content.DrawToBitmap(preview, content.ClientRectangle);
-                    Check(!form.Visible);
-                    preview.Save(Path.Combine(root, "build", $"launcher-hud-{title.ToLowerInvariant()}-{(modern ? "modern" : "classic")}.png"));
-                }
-                finally { page.Controls.Add(content); }
-            }
         }
     }
     private static void Check(bool condition, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? expression = null)

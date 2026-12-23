@@ -29,11 +29,11 @@ Supported installed DLC appears in the Practice / Race car and track lists. Stab
 
 In the current development build, GRID2VR opens a new launcher window. It is not yet in the published downloads above. **Drive**, **Graphics**, **Cockpit**, **Controls**, **Career** and **System** are pages on the left. Your car, the headset connection, your last VR session and the launch buttons stay in view on the right. Settings, seats, bindings and careers are the same ones as before.
 
-If you had **Modern interface** off, you keep the Classic launcher. To change windows, set **Modern interface** (new window: **System → Launcher**, Classic: **Advanced → Settings**), save, and open GRID2VR again. If the new window cannot open, Classic opens instead and says why.
+The new window replaces the earlier one, including its **Modern interface** switch. If your graphics driver stops the window from opening, open GRID2VR again: it then draws the window without the graphics card.
 
-The rest of this page uses Classic's names. In the new window, look here:
+The rest of this page uses the names in 0.2.38 and earlier. In the new window, look here:
 
-| Classic | New window |
+| 0.2.38 and earlier | New window |
 | --- | --- |
 | **Simple / Advanced** beside **?** | **Advanced**, at the lower left |
 | **Controls → Seat** | **Cockpit**, under **Seat position** |
@@ -45,7 +45,7 @@ The rest of this page uses Classic's names. In the new window, look here:
 
 ## While playing
 
-In the current development build, **Simple / Advanced** beside **?** switches between quick setup and the full options without changing your choices. **Quality preset** mirrors the game's five DX11 quality presets; Advanced exposes individual quality controls. **Potato / Low-End** selects Ultra Low quality, VR MSAA Off and 70% VR render scale. Save settings or launch to keep it. These additions are not yet in the published downloads above and still need game/headset acceptance.
+**Simple / Advanced** beside **?** switches between quick setup and the full options without changing your choices. **Quality preset** mirrors the game's five DX11 quality presets; Advanced exposes individual quality controls. **Potato / Low-End** selects Ultra Low quality, VR MSAA Off and 70% VR render scale. Save settings or launch to keep it. These additions are not yet in the published downloads above and still need game/headset acceptance.
 
 Launcher graphics preferences are applied on every launch. Changes made in the game's graphics menu last only for that session; the original live game settings are restored afterward. Use the launcher to keep your desired quality. Intel-only graphics extensions remain Off pending capability detection; native Automatic hardware detection is not mirrored as a fixed preset.
 

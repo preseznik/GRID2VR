@@ -48,11 +48,9 @@ internal static class DrivingControlsTests
         preset.Save(root); Check(DrivingControls.Load(root).WarnMissingDevices);
         foreach (string[] names in new[] { new[] { "G29" }, new[] { "G29", "Pedals" } })
         {
-            var page = LaunchDialogs.MissingDevicesPage(names);
-            Check(page.Verification is { Text: "Don't ask again", Checked: false } && page.Buttons.Count == 2 &&
-                page.Buttons[0].Text == "Launch anyway" && page.Buttons[1].Text == "Cancel launch" && page.DefaultButton == page.Buttons[1]);
-            Check(page.Heading!.StartsWith(names.Length == 1 ? "A controller " : "Controllers ", StringComparison.Ordinal) &&
-                page.Text!.StartsWith("Not connected: " + string.Join(", ", names) + ".", StringComparison.Ordinal));
+            var (heading, text) = LaunchDialogs.MissingDevices(names);
+            Check(heading.StartsWith(names.Length == 1 ? "A controller " : "Controllers ", StringComparison.Ordinal) &&
+                text.StartsWith("Not connected: " + string.Join(", ", names) + ".", StringComparison.Ordinal));
         }
         var export = client.ExportDrivingControls()!;
         Check(Path.GetDirectoryName(export) == client.Artifacts);
@@ -170,68 +168,10 @@ internal static class DrivingControlsTests
         // editing model; bad saves must leave the previous profile intact.
         var profile = Path.Combine(DrivingControls.ProfilesPath(root), "Rig A.json"); multi.SaveFile(profile);
         var viewRoot = Path.Combine(root, "multi-view"); multi.Save(viewRoot);
-        using (var form = new DrivingControlsForm(viewRoot))
-        {
-            var transmission = (ComboBox)form.Controls.Find("DrivingTransmission", true).Single();
-            Check(transmission.SelectedIndex == Array.IndexOf(DrivingControls.Transmissions, "hpattern_clutch") && transmission.Items.Count == 5);
-            var linearity = (TrackBar)form.Controls.Find("SteeringLinearitySlider", true).Single();
-            Check(linearity.Value == -10 && linearity.Minimum == -10 && linearity.Maximum == 10);
-            var threshold = (TrackBar)form.Controls.Find("ClutchShiftThresholdSlider", true).Single();
-            var thresholdValue = (Label)form.Controls.Find("ClutchShiftThresholdValue", true).Single();
-            Check(threshold.Value == 65 && threshold.Minimum == 10 && threshold.Maximum == 100 && threshold.Enabled && thresholdValue.Text == "65%");
-            foreach (var mode in DrivingControls.Transmissions)
-            {
-                transmission.SelectedIndex = Array.IndexOf(DrivingControls.Transmissions, mode);
-                Check(threshold.Enabled == (mode == "hpattern_clutch") && threshold.Value == 65);
-            }
-            threshold.Value = 50; Check(thresholdValue.Text == "50%");
-            var warnMissing = (CheckBox)form.Controls.Find("DrivingWarnMissing", true).Single();
-            Check(warnMissing.Checked); warnMissing.Checked = false;
-            const System.Reflection.BindingFlags privateInstance = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-            typeof(DrivingControlsForm).GetMethod("ReadOptions", privateInstance)!.Invoke(form, null);
-            var editing = (DrivingControls)typeof(DrivingControlsForm).GetField("settings", privateInstance)!.GetValue(form)!;
-            Check(editing.ClutchShiftThreshold == 50 && editing.Transmission == "hpattern_clutch" && editing.Bindings.SequenceEqual(multi.Bindings) && !editing.WarnMissingDevices);
-            var list = form.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<ListView>().Single();
-            var throttleRows = list.Items.Cast<ListViewItem>().Where(r => r.Text == "Accelerate").ToArray();
-            Check(!form.Visible && throttleRows.Length == 4 && throttleRows.All(r => r.Tag is DrivingBinding));
-            Check(throttleRows.Select(r => ((DrivingBinding)r.Tag!).DeviceId).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 4);
-            var layout = form.Controls[0]; form.Controls.Remove(layout);
-            try
-            {
-                layout.Visible = true; layout.Dock = DockStyle.None; layout.Size = new(760, 580); layout.PerformLayout();
-                var footer = layout.Controls.Find("DrivingFooter", true).Single();
-                Check(footer.Right <= layout.Width && footer.Bottom <= layout.Height);
-                Check(linearity.Bottom <= linearity.Parent!.ClientSize.Height && linearity.Right <= linearity.Parent.ClientSize.Width);
-                Check(threshold.Bottom <= threshold.Parent!.ClientSize.Height && threshold.Right <= threshold.Parent.ClientSize.Width);
-            }
-            finally { form.Controls.Add(layout); }
-        }
-        DrivingControlsLayoutTests.Run(viewRoot, captureRoot);
-        using (var wizard = new DrivingBindingForm(null, false)) Check(!wizard.Visible && wizard.ListenAllDevices);
-        using (var singleDevice = new DrivingBindingForm("Gear 1", false, listenAllDevices: false)) Check(!singleDevice.ListenAllDevices);
-        var precise = wheelThrottle with { DeadZone = .12345m, Saturation = .98765m };
-        using (var calibration = new DrivingCalibrationForm(precise))
-        {
-            Check(!calibration.Visible && calibration.Binding == precise); // Opening must not round an existing profile.
-            var deadNumber = (NumericUpDown)calibration.Controls.Find("DeadzonePercent", true).Single();
-            var deadSlider = (TrackBar)calibration.Controls.Find("DeadzoneSlider", true).Single();
-            var saturationSlider = (TrackBar)calibration.Controls.Find("SaturationSlider", true).Single();
-            deadNumber.Value = 12.25m; Check(deadSlider.Value == 12 && calibration.Binding.DeadZone == .1225m);
-            deadSlider.Value = 17; saturationSlider.Value = 80;
-            Check(deadNumber.Value == 17 && calibration.Binding.DeadZone == .17m && calibration.Binding.Saturation == .8m);
-            deadSlider.Value = 0; saturationSlider.Value = 100;
-            Check(calibration.Binding.DeadZone == 0 && calibration.Binding.Saturation == 1 && calibration.Binding.Calibration == precise.Calibration);
-            var layout = calibration.Controls[0]; calibration.Controls.Remove(layout);
-            try
-            {
-                layout.Visible = true; layout.Dock = DockStyle.None; layout.Size = calibration.ClientSize; layout.PerformLayout();
-                foreach (var slider in new[] { deadSlider, saturationSlider })
-                    Check(slider.Bottom <= slider.Parent!.ClientSize.Height && slider.Parent.Controls.OfType<NumericUpDown>().Single().Bottom <= slider.Parent.ClientSize.Height);
-                var buttons = layout.Controls.OfType<FlowLayoutPanel>().Single();
-                Check(buttons.Bottom <= layout.Height && buttons.Controls.Cast<Control>().All(b => b.Bottom <= buttons.ClientSize.Height));
-            }
-            finally { calibration.Controls.Add(layout); }
-        }
+        var editing = DrivingControls.Load(viewRoot); Check(editing.Same(multi) && !ReferenceEquals(editing.Bindings, multi.Bindings) && DrivingControls.Transmissions.Length == 5);
+        // Editing a binding elsewhere never rounds a calibration that is already saved.
+        var precise = wheelThrottle with { DeadZone = .12345m, Saturation = .98765m }; editing.Assign(precise); editing.Save(viewRoot);
+        Check(DrivingControls.Load(viewRoot).Bindings.Contains(precise));
         var savedProfile = File.ReadAllBytes(profile); var loadedProfile = DrivingControls.LoadFile(profile);
         Check(loadedProfile.Version == 2 && loadedProfile.Enabled && !loadedProfile.ListenAllDevices && loadedProfile.Transmission == multi.Transmission &&
             loadedProfile.SteeringLinearity == multi.SteeringLinearity && loadedProfile.ClutchShiftThreshold == multi.ClutchShiftThreshold && loadedProfile.Bindings.SequenceEqual(multi.Bindings));

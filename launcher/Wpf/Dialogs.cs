@@ -87,7 +87,7 @@ internal sealed class MissingDevicesView : DialogView
 
     public MissingDevicesView(IReadOnlyList<string> names) : base("Controls")
     {
-        var (heading, text) = LaunchDialogs.MissingDevices(names, "your bindings");
+        var (heading, text) = LaunchDialogs.MissingDevices(names);
         Text(heading, "Section", 10, "Heading"); Text(text, "Text", name: "Explanation"); Body.Children.Add(dontAsk);
         Button("Launch anyway", "LaunchAnyway", () => { launch = true; Finish(); });
         First = Button("Cancel launch", "CancelDialog", Finish, cancels: true);

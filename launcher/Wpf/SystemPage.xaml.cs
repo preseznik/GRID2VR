@@ -28,7 +28,6 @@ internal sealed partial class SystemPage : SettingsPage
         GameFolder.Text = owner.GameFolder;
         Bind(SkipIntro, c => c.SkipIntro, (c, v) => c with { SkipIntro = v });
         Bind(CleanTrackZips, c => c.CleanTrackZips, (c, v) => c with { CleanTrackZips = v });
-        Bind(ModernInterface, c => c.ModernInterface, (c, v) => c with { ModernInterface = v });
         Bind(DiagnosticLogging, c => c.DiagnosticLogging, (c, v) => c with { DiagnosticLogging = v });
 
         UpdateVersion.Text = $"GRID2VR {GRID2VR.Updates.CurrentVersion}";

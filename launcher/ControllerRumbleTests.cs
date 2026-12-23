@@ -2,7 +2,7 @@ namespace GRID2VR;
 
 internal static class ControllerRumbleTests
 {
-    internal static void Run(string root, SessionClient client)
+    internal static void Run(SessionClient client)
     {
         var saved = client.Load();
         try
@@ -10,7 +10,7 @@ internal static class ControllerRumbleTests
             var defaults = new Choices();
             Require(defaults.ControllerRumble == 300 && defaults.RumbleEngine == 40 && defaults.RumbleBraking == 60,
                 "Controller rumble defaults are no longer 300% strength, 40% engine and 60% braking.");
-            Require(SessionClient.ParseChoices("{}") == (defaults with { ModernInterface = false, Graphics = new() }), "Older settings did not gain controller rumble defaults.");
+            Require(SessionClient.ParseChoices("{}") == (defaults with { Graphics = new() }), "Older settings did not gain controller rumble defaults.");
             // An invalid saved value falls back to its default; the other settings are kept.
             var parsed = SessionClient.ParseChoices("{\"ControllerRumble\":305,\"RumbleEngine\":101,\"RumbleBraking\":-5,\"Laps\":3}");
             Require(parsed.ControllerRumble == 300 && parsed.RumbleEngine == 40 && parsed.RumbleBraking == 60 && parsed.Laps == 3, "Invalid saved rumble settings were not reset to their defaults.");
@@ -38,45 +38,9 @@ internal static class ControllerRumbleTests
                     Require(!client.LaunchCommand(defaults with { LaunchMode = mode, ControllerRumble = 100, RumbleEngine = 0, RumbleBraking = 0 }, vr).ArgumentList.Contains("-Rumble"),
                         "Controller rumble sent while it is the game's own with no engine or braking rumble.");
                 }
-            Require(ControllerRumblePanel.StrengthHelp.Contains("100% is GRID 2's own") && ControllerRumblePanel.StrengthHelp.Contains("vibration setting still applies") &&
-                ControllerRumblePanel.EffectsHelp.Contains("Only a controller you drive with") && ControllerRumblePanel.EffectsHelp.Contains("keeps on this PC") &&
-                ControllerRumblePanel.EffectsHelp.Contains("extradata 3") && ControllerRumblePanel.EffectsHelp.Contains("still sent"), "Controller rumble help text lost a fact.");
-            foreach (var modern in new[] { false, true })
-                foreach (var dpi in new[] { 96, 144, 192 })
-                {
-                    using var panel = new ControllerRumblePanel();
-                    using var font = new Font("Segoe UI", 10f * dpi / 96f);
-                    panel.Font = font; panel.Dock = DockStyle.None; panel.Visible = true;
-                    LauncherAppearance.Modern = modern; LauncherAppearance.Apply(panel); panel.LoadChoices(chosen);
-                    Require(panel.ApplyTo(defaults) == chosen, "Controller rumble panel did not keep its values.");
-                    ((ValueSlider)panel.Controls.Find("ControllerRumble", true).Single()).Value = 400;
-                    ((ValueSlider)panel.Controls.Find("RumbleEngine", true).Single()).Value = 100;
-                    ((ValueSlider)panel.Controls.Find("RumbleBraking", true).Single()).Value = 0;
-                    client.Save(panel.ApplyTo(defaults));
-                    using (var reopened = new ControllerRumblePanel())
-                    {
-                        reopened.LoadChoices(client.Load());
-                        var restored = reopened.ApplyTo(defaults);
-                        Require(restored == (defaults with { ControllerRumble = 400, RumbleEngine = 100, RumbleBraking = 0 }), "Controller rumble UI choices did not survive saving and reopening.");
-                        var arguments = client.LaunchCommand(restored, true).ArgumentList;
-                        Require(arguments[arguments.IndexOf("-Rumble") + 1] == "400,100,0", "Saved controller rumble did not reach the session worker in strength,engine,braking order.");
-                    }
-                    panel.LoadChoices(chosen);
-                    foreach (var logicalWidth in new[] { 460, 820, 1320 })
-                    {
-                        panel.Width = logicalWidth * dpi / 96; panel.PerformLayout();
-                        foreach (var row in panel.Controls.OfType<SettingRow>())
-                            Require(row.Bottom <= panel.Height && row.Width <= panel.Width && !row.Controls[0].Bounds.IntersectsWith(row.Controls[1].Bounds), "Controller rumble row clipped or overlapped.");
-                        foreach (var name in new[] { "ControllerRumbleNotice", "RumbleEffectsNotice" })
-                        {
-                            var notice = (Label)panel.Controls.Find(name, true).Single();
-                            Require(notice.Right <= panel.Width && notice.Bottom <= panel.Height && !notice.UseMnemonic, "Controller rumble help clipped: " + name);
-                        }
-                        using var image = new Bitmap(panel.Width, panel.Height); panel.DrawToBitmap(image, panel.ClientRectangle);
-                        if (logicalWidth is 460 or 1320) image.Save(Path.Combine(root, "build", $"launcher-controller-rumble-{logicalWidth}-{dpi}-{(modern ? "modern" : "classic")}.png"));
-                    }
-                    Require(panel.ApplyTo(defaults) == chosen, "Layout changed controller rumble preferences.");
-                }
+            var (strength, effects) = (LauncherTips.Text["ControllerRumble"], LauncherTips.Text["RumbleEngine"]);
+            Require(strength.Contains("100% is GRID 2's own") && strength.Contains("vibration setting still applies") && effects.Contains("Only a controller you drive with") &&
+                effects.Contains("keeps on this PC") && effects.Contains("extradata 3") && effects.Contains("still sent") && effects == LauncherTips.Text["RumbleBraking"], "Controller rumble help text lost a fact.");
         }
         finally { client.Save(saved); }
     }

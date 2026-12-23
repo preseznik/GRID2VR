@@ -1,11 +1,9 @@
-using System.Reflection;
 using System.Text.Json;
 
 namespace GRID2VR;
 
 internal static class GraphicsRecommendationTests
 {
-    private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
     private static void Check(bool value, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(value))] string? text = null)
     { if (!value) throw new InvalidOperationException("Graphics recommendation regression: " + text); }
 
@@ -23,7 +21,7 @@ internal static class GraphicsRecommendationTests
     private static Recommendation Recommend(HeadsetResolution? headset, GpuInfo? gpu, MeasuredPerformance? last, GraphicsOptions? current = null) =>
         GraphicsRecommendation.Recommend(headset, gpu, last, current ?? Balanced);
 
-    internal static void Run(SessionClient client)
+    internal static void Run()
     {
         Check(GraphicsRecommendation.GpuIndex("NVIDIA GeForce RTX 4080 SUPER") == 1.03 && GraphicsRecommendation.GpuIndex("NVIDIA GeForce RTX 4080") == 1.00);
         Check(GraphicsRecommendation.GpuIndex("NVIDIA GeForce RTX 4070 Ti SUPER") == .85 && GraphicsRecommendation.GpuIndex("AMD Radeon RX 7900 XTX") == .97);
@@ -118,39 +116,5 @@ internal static class GraphicsRecommendationTests
 
         var detected = GraphicsRecommendation.DetectGpu();
         Check(detected is null || (!string.IsNullOrWhiteSpace(detected.Name) && detected.DedicatedMb >= 0));
-
-        using var form = new MainForm(client, new ProfileStore(client.Root, () => { }, () => null), approveAdvancedView: () => true);
-        object? Call(string name, params object?[] args) => typeof(MainForm).GetMethod(name, Flags)!.Invoke(form, args);
-        GraphicsOptions Current() => (GraphicsOptions)Call("CurrentGraphics")!;
-        void Click(Button button) => typeof(Button).GetMethod("OnClick", Flags)!.Invoke(button, [EventArgs.Empty]);
-        var recommend = (Button)form.Controls.Find("RecommendGraphics", true).Single();
-        var undo = (Button)form.Controls.Find("UndoGraphicsPreset", true).Single();
-        var label = (Label)form.Controls.Find("LastVrPerformance", true).Single();
-        var notice = (Control)typeof(MainForm).GetField("notice", Flags)!.GetValue(form)!;
-        foreach (var state in new[] { "loaded", "known" }) typeof(MainForm).GetField(state, Flags)!.SetValue(form, true);
-        typeof(MainForm).GetField("headsetResolution", Flags)!.SetValue(form, null);
-        Call("ApplyGraphics", legacy); Call("EnableActions"); var before = Current();
-        Check(recommend.Enabled);
-        Call("UpdateMeasuredPerformance", JsonSerializer.SerializeToElement(new { }), Graphics(before), false);
-        Check(label.Text.StartsWith("None measured yet"));
-        // GPU-limited with the settings still on the form: only render scale changes.
-        Call("UpdateMeasuredPerformance", Summary("gpu", 74, 97, 80), Graphics(before), true);
-        Check(label.Text.StartsWith("Current session so far: 74 FPS median"));
-        Click(recommend);
-        Check(Current() == before with { VrRenderScale = 70 } && GraphicsCatalog.PresetId(Current()) == GraphicsCatalog.PresetId(before) && undo.Enabled);
-        // The reason can be selected and copied like the session status.
-        var hint = (SelectableStatusText)form.Controls.Find("GraphicsPresetHint", true).Single();
-        Check(hint.Text.Contains("GPU was the limit") && hint.ReadOnly && hint.ShortcutsEnabled && hint.TabStop);
-        _ = hint.Handle; hint.SelectAll(); Check(hint.SelectedText == hint.Text);
-        Click(undo);
-        Check(Current() == before && !undo.Enabled);
-        // Settings that already held the headset rate stay exactly as they are.
-        Call("ApplyGraphics", before with { VrRenderScale = 90 }); var holding = Current();
-        Call("UpdateMeasuredPerformance", Summary("at_target", 90, 85, 90), Graphics(holding), false);
-        Click(recommend);
-        Check(Current() == holding && !undo.Enabled && notice.Text.Contains("already the recommendation"));
-        Call("SelectGraphicsPreset", "vrbalanced");
-        Check(GraphicsCatalog.PresetId(Current()) == "vrbalanced" && Current().VrRenderScale == 90 && undo.Enabled);
-        Check(!form.Visible);
     }
 }

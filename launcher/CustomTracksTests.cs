@@ -98,45 +98,17 @@ internal static class CustomTracksTests
         Check(seen.SequenceEqual(seen.Order()) && seen[0] == 10 && seen[^1] == 96 && seen.All(p => p is >= 0 and <= 100), "progress is staged and never moves backwards");
         Check(CustomTracks.Percent("Checked source 0/17: a", 0) == 0 && CustomTracks.Percent("Checked source x/y: a", 5) == 5, "malformed counts keep the previous value");
 
-        // The Launcher tab carries the DiRT2VR-style panel: toggle, track list, build actions.
-        using var form = new MainForm(client, new ProfileStore(client.Root, () => { }, () => null));
-        var launcherTab = ((TabControl)form.Controls.Find("LauncherTabs", true).Single()).TabPages.Cast<TabPage>().Single(p => p.Text == "Launcher");
-        Check(form.SectionHeaders.All(h => h.Title != "Custom tracks"), "no separate Settings section");
-        var toggle = (CheckBox)launcherTab.Controls.Find("CustomTracks", true).Single();
-        Check(!toggle.Checked && launcherTab.Controls.Find("CustomTrackList", true).Length == 0, "off by default; the track browser is hidden");
-        var eventRow = form.Controls.Find("PracticeEventRow", true).Single(); var trackRow = form.Controls.Find("PracticeTrackRow", true).Single();
-        toggle.Checked = true;
-        Check(new[] { "CustomTrackList", "BuildCustomTrack", "ChooseCustomTrackSource", "ManageCustomTrack", "StopCustomTrack", "CustomTrackStatus", "CustomTrackProgress", "CustomTrackHighQuality" }
-              .All(name => launcherTab.Controls.Find(name, true).Length == 1), "the CUSTOM tracks browser and actions are on the Launcher tab");
-        var list = (ListBox)launcherTab.Controls.Find("CustomTrackList", true).Single();
-        var downloads = (ListBox)launcherTab.Controls.Find("CustomTrackDownloads", true).Single();
-        var listed = CustomTracks.Supported.Where(s => CustomTracks.Listed(s, CustomTracks.Status(client.Root, s))).ToArray();
-        Check(list.Items.Cast<CustomTrackSource>().SequenceEqual(CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert))
-              && downloads.Items.Cast<CustomTrackSource>().SequenceEqual(listed.Where(s => s.Kind == CustomTrackKind.Pack).DistinctBy(s => s.BrowserKey)),
-              "manual tracks and GRID2VR downloads have separate lists");
-        Check(list.Parent!.Parent is CustomTrackPanel && !VerticalStack.IsShown(eventRow) && !VerticalStack.IsShown(trackRow), "on: the browser replaces the Event and Track rows");
-        // A track pack track joins the list once its pack can be installed (here: its release is published), and leaves it again.
-        if (!listed.Contains(ljubljana))
+        // Manual tracks and GRID2VR's downloads are told apart, and a track pack is listed once it can be installed.
+        using (var library = new CustomTrackLibrary(root))
         {
-            var panel = (CustomTrackPanel)list.Parent!.Parent!;
-            panel.ApplyPreview(new(ljubljana, null, null, Download: CustomTracks.Downloads["ljubljana_city"]), true, null, null);
-            Check(downloads.Items.Contains(ljubljana) && Equals(downloads.SelectedItem, ljubljana) && list.SelectedIndex == -1, "a published pack joins the downloads group");
-            panel.ApplyPreview(new(ljubljana, null, null), true, null, null);
-            Check(!downloads.Items.Contains(ljubljana) && list.SelectedItem is CustomTrackSource, "a track pack with nothing to install from is not listed");
-        }
-        // A layout is still a first-class launch/management target when the browser groups its venue.
-        {
-            var panel = (CustomTrackPanel)list.Parent!.Parent!;
-            var picker = (ComboBox)panel.Controls.Find("CustomTrackLayout", true).Single();
-            var all = (Button)panel.Controls.Find("InstallAllLayouts", true).Single();
-            foreach (var route in routes)
-                panel.ApplyPreview(new(route, null, null, Download: CustomTracks.Downloads[route.Pack]), true, null, null);
-            // This fixture never launches the main form's startup checks.
-            panel.SetIdle(true);
-            Check(all.Text == "Install all layouts…" && all.Enabled && picker.Items.Count == 3, "a fresh install can request all layouts");
-            panel.SetIdle(false);
-            Check(!all.Enabled, "cannot start a batch during a session");
-            panel.SetIdle(true);
+            Check(library.Listed().SequenceEqual(CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert)) && !library.Listed().Any(CustomTrackLibrary.Supplied), "only manual tracks before anything else is known");
+            library.Preview(new(ljubljana, null, null, Download: CustomTracks.Downloads["ljubljana_city"]));
+            Check(library.Listed().Single(CustomTrackLibrary.Supplied) == ljubljana, "a published pack joins the downloads");
+            library.Preview(new(ljubljana, null, null)); Check(!library.Listed().Contains(ljubljana), "a track pack with nothing to install from is not listed");
+            // A venue is one entry with its layouts in course order; each is installed and launched by itself.
+            foreach (var route in routes) library.Preview(new(route, null, null, Download: CustomTracks.Downloads[route.Pack]));
+            Check(library.Listed().Count(s => s.Venue == "Spillway Nine") == 3 && library.Layouts(reverse).Select(s => s.LayoutName).SequenceEqual(["Forward", "Reverse", "Snow Loop"]) && library.Layouts(source).Single() == source, "three layouts in course order");
+            Check(library.PendingLayouts(spillway).Length == 3 && CustomTrackText.Row(library, spillway) == ("3 layouts", "Not installed"), "a fresh install can request all layouts");
             foreach (var route in new[] { winter, reverse, spillway })
             {
                 var folder = Pack(route.Pack, Manifest(route.Id));
@@ -146,46 +118,15 @@ internal static class CustomTracksTests
                     Directory.CreateDirectory(dir);
                     File.WriteAllText(Path.Combine(dir, "lighting_day.xml"), "<lighting/>");
                 }
-                panel.ApplyPreview(new(route, null, new(folder, 1000, DateTime.Now)), true, null, null);
-                Check(panel.Selected == route && panel.SelectedInstalled && panel.SelectedCondition == route.Conditions[0].Id,
-                    "a layout can be selected even if its siblings have not been installed");
+                library.Preview(new(route, null, new(folder, 1000, DateTime.Now)));
+                Check(library.Installed(route) && library.LaunchBlockReason(route) == "" && CustomTracks.Available(library.Status(route)!).SequenceEqual(route.Conditions), "a layout can be used even if its siblings have not been installed");
             }
-            panel.SetIdle(true);
-            Check(!all.Enabled, "no batch to install when all three layouts are current");
-            Check(downloads.Items.Cast<CustomTrackSource>().Count(s => s.Venue == "Spillway Nine") == 1 &&
-                  picker.Items.Cast<CustomTrackSource>().Select(s => picker.GetItemText(s)).SequenceEqual(["Forward", "Reverse", "Snow Loop"]),
-                  "one Spillway Nine entry offers three layouts in course order");
-            panel.Load(true, reverse.Id, "market_night");
-            Check(panel.Selected == reverse && panel.SelectedCondition == "market_night", "restore a saved reverse preset");
-            var header = panel.DownloadHeader;
-            Check(header.Top > list.Bottom && downloads.Top >= header.Bottom, "divider and downloads follow the manual list");
-            Check(header.Title == "In-app Download", "download section title");
-            form.ApplyCollapsedSections("GRID2VR on GitHub");
-            Check(header.Collapsed, "the previous section name keeps downloads hidden");
-            Check(form.CollapsedSections == header.Title && downloads.SelectedIndex == -1 && panel.Selected.Kind == CustomTrackKind.Convert,
-                "collapsing downloads remembers the section and leaves a visible manual selection");
-            panel.Load(true, reverse.Id, "market_night");
-            Check(header.Collapsed && downloads.SelectedIndex == -1, "a saved route cannot silently select a hidden track");
-            form.ApplyCollapsedSections(null);
-            Check(panel.Selected == reverse && panel.SelectedCondition == "market_night", "expanding restores the layout and preset");
-            form.ApplyCollapsedSections(header.Title);
-            list.SelectedIndex = 1;
-            header.Collapsed = false;
-            Check(Equals(panel.Selected, list.SelectedItem) && list.SelectedIndex == 1 && downloads.SelectedIndex == -1,
-                "selecting a manual track cancels the hidden selection");
-            panel.Load(true, reverse.Id, "market_night");
-            picker.SelectedIndex = 2;
-            Check(panel.Selected == winter && panel.SelectedCondition == "snow_mist" && panel.LaunchBlockReason() == "",
-                  "switching layouts changes the session and the available conditions");
-            picker.SelectedIndex = 1;
-            Check(panel.Selected == reverse && panel.SelectedCondition == "golden_sunset", "reverse defaults to sunset");
-            panel.ApplyPreview(new(winter, root, null), true, null, null);
-            Check(!panel.SelectedInstalled && panel.LaunchBlockReason().Contains(winter.Label), "another installed layout cannot bypass the install check");
-            list.SelectedItem = source;
-            Check(panel.Selected == source && !VerticalStack.IsShown(picker.Parent!), "standalone tracks have no layout picker");
+            Check(library.PendingLayouts(spillway).Length == 0 && CustomTrackText.Row(library, reverse) == ("3 layouts", "Installed"), "no batch to install when all three layouts are current");
+            library.Preview(new(winter, root, null));
+            Check(library.LaunchBlockReason(winter).Contains(winter.Label) && CustomTrackText.Row(library, reverse) == ("3 layouts", "2 of 3 installed"), "another installed layout cannot bypass the install check");
+            library.Preview(new(winter, root, null), working: true);
+            Check(library.LaunchBlockReason(reverse).StartsWith("Wait for the custom track", StringComparison.Ordinal), "nothing can be launched during an installation");
         }
-        toggle.Checked = false;
-        Check(VerticalStack.IsShown(eventRow) && VerticalStack.IsShown(trackRow) && list.Parent!.Parent is null, "off: the original selection returns");
         // Launch: Practice/Race load the custom track only while CUSTOM tracks is on.
         var choices = new Choices(Track: "circuits/brands_hatch/route_2") { LaunchMode = "Practice", CustomTracks = true };
         Check(choices.SessionTrack == source.Id && (choices with { CustomTracks = false }).SessionTrack == "circuits/brands_hatch/route_2" &&
@@ -230,94 +171,5 @@ internal static class CustomTracksTests
         var badCondition = false; try { SessionClient.Validate(fog with { CustomConditions = "../x" }); } catch (ArgumentException) { badCondition = true; }
         Check(badCondition, "custom conditions are validated");
         Directory.Delete(root, true); Directory.Delete(game, true);
-    }
-
-    // GRID2VR.exe --preview-custom-tracks (development): run after the launcher's
-    // own startup configuration so the window looks exactly as users see it.
-    internal static int Preview()
-    {
-        var repository = SessionClient.FindRoot(AppContext.BaseDirectory);
-        var fixture = Path.Combine(repository, "build", "launcher-preview-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(fixture);
-        CustomTracks.SetPublished([]); // Previews show given statuses; GitHub is never asked.
-        try { SavePreviews(repository, new SessionClient(fixture)); return 0; }
-        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
-        finally { Directory.Delete(fixture, true); }
-    }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
-
-    // Screenshots of the real launcher window with this PC's custom-track status and
-    // installed content, idle and during a build. The window opens beyond every monitor,
-    // never takes focus and runs none of its startup actions; it is captured by its own
-    // handle (never the desktop) and closed. No input is sent.
-    static void SavePreviews(string repository, SessionClient fixture)
-    {
-        var source = CustomTracks.Supported[0];
-        var status = CustomTracks.Status(repository, source);
-        var catalog = Task.Run(() => new SessionClient(repository).Catalog()).GetAwaiter().GetResult();
-        var notInstalled = status with { Installed = null };
-        var states = new (string Name, CustomTrackStatus Status, bool Enabled, int? Percent, string? Line)[]
-        {
-            ("off", status, false, null, null),
-            ("installed", status, true, null, null),
-            ("not-installed", notInstalled, true, null, null),
-            ("building", notInstalled, true, 55, "Collision: 880,256 triangles read back, 0 unmatched at 2 cm."),
-            ("simple-installed", status, true, null, null),
-            // A track with lighting presets (Conditions picker), as installed on this PC.
-            ("misty", CustomTracks.Status(repository, CustomTracks.PackSource("misty_loch")!), true, null, null),
-        };
-        // A track pack track (Ljubljana City): installed, an update, downloadable from the release
-        // (as once its pack is public), a release with a newer pack, installing.
-        var ljubljana = CustomTracks.Status(repository, CustomTracks.PackSource("ljubljana_city")!);
-        var released = CustomTracks.Downloads["ljubljana_city"];
-        states = [.. states,
-            ("ljubljana", ljubljana, true, null, null),
-            ("ljubljana-update", ljubljana with { Update = true }, true, null, null),
-            ("ljubljana-download", ljubljana with { Installed = null, SourceFolder = null, Download = released }, true, null, null),
-            ("ljubljana-download-update", ljubljana with { SourceFolder = null, Update = true, Download = released }, true, null, null),
-            ("ljubljana-installing", ljubljana with { Installed = null }, true, 62, "Installed 30/91: overlay/tracks/locations/circuits/g2vr_ljubljana_city/route_0/track.jpk")];
-        var spillway = CustomTracks.Supported.Where(s => s.Venue == "Spillway Nine").Select(s => CustomTracks.Status(repository, s)).ToArray();
-        var fresh = spillway.Select(s => new CustomTrackStatus(s.Source, null, null, Download: CustomTracks.Downloads[s.Source.Pack])).ToArray();
-        states = [.. states, ("spillway-download", fresh[0], true, null, null),
-            ("downloads-expanded", fresh[0], true, null, null), ("downloads-hidden", status, true, null, null)];
-        if (spillway.All(s => s.Installed != null)) states = [.. states, ("spillway", spillway[0], true, null, null)];
-        foreach (var state in states)
-        {
-            var grouped = state.Name.StartsWith("downloads-", StringComparison.Ordinal);
-            using var form = new MainForm(fixture, new ProfileStore(fixture.Root, () => { }, () => null))
-            {
-                PreviewMode = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
-                Location = new Point(SystemInformation.VirtualScreen.Right + 400, SystemInformation.VirtualScreen.Top),
-                ClientSize = grouped ? new Size(1420, 1110) : new Size(1000, 1000),
-            };
-            LauncherAppearance.Modern = true; LauncherAppearance.Apply(form);
-            form.Show();
-            if (grouped)
-                foreach (var manual in CustomTracks.Supported.Where(s => s.Kind == CustomTrackKind.Convert))
-                    form.ShowCustomTrackPreview(CustomTracks.Status(repository, manual), catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", true);
-            if (grouped || state.Name is "spillway" or "spillway-download")
-            {
-                form.ShowCustomTrackPreview(ljubljana with { Download = released }, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", true);
-                foreach (var route in (state.Name == "spillway" ? spillway : fresh).Skip(1))
-                    form.ShowCustomTrackPreview(route, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", true);
-            }
-            form.ShowCustomTrackPreview(state.Status, catalog.Cars, catalog.Tracks, "circuits/brands_hatch/route_2", state.Enabled, state.Percent, state.Line);
-            if (state.Name == "downloads-hidden") form.ApplyCollapsedSections("In-app Download");
-            if (catalog.Cars.FirstOrDefault(c => c.Id == "z28") is { } camaro) ((ComboBox)form.Controls.Find("PracticeCar", true).Single()).SelectedItem = camaro;
-            if (state.Name.StartsWith("simple", StringComparison.Ordinal)) form.SelectSimplePreview(); else form.SelectPreviewTab("Launcher");
-            for (int i = 0; i < 30; i++) { Application.DoEvents(); Thread.Sleep(20); }
-            // Scroll narrow previews to include the selected track's installation actions.
-            if ((state.Name.StartsWith("spillway", StringComparison.Ordinal) || state.Name.StartsWith("ljubljana", StringComparison.Ordinal)) && form.Controls.Find("CustomTrackActions", true).SingleOrDefault() is { } actions)
-            {
-                for (var parent = actions.Parent; parent is not null; parent = parent.Parent)
-                    if (parent is ScrollableControl { AutoScroll: true } scroll) { scroll.ScrollControlIntoView(actions); break; }
-                for (int i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(20); }
-            }
-            using var image = new Bitmap(form.Width, form.Height);
-            using (var g = Graphics.FromImage(image)) { var hdc = g.GetHdc(); try { if (!PrintWindow(form.Handle, hdc, 2)) throw new Exception("Custom tracks: preview capture failed"); } finally { g.ReleaseHdc(hdc); } }
-            image.Save(Path.Combine(repository, "build", $"launcher-custom-tracks-{state.Name}.png"));
-            form.Close();
-        }
     }
 }

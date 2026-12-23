@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace GRID2VR;
@@ -47,55 +46,4 @@ internal sealed record LaunchProgress(string Message, bool Finished = false, boo
     private static string Text(JsonElement value, string key, string fallback = "") =>
         Child(value, key) is { ValueKind: JsonValueKind.String } found ? found.GetString()! : fallback;
     private static bool Flag(JsonElement value, string key) => Child(value, key).ValueKind == JsonValueKind.True;
-}
-
-internal sealed class LaunchProgressForm : LauncherForm
-{
-    private readonly Label step = new() { Dock = DockStyle.Top, Height = 62, Text = "Saving launch settings…", AutoEllipsis = true };
-    private readonly ProgressBar progress = new() { Dock = DockStyle.Top, Height = 16, Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30 };
-    private readonly Label elapsed = new() { Dock = DockStyle.Top, Height = 32, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly Label hint = new() { Dock = DockStyle.Top, Height = 48 };
-    private readonly Button dismiss = new() { Text = "Hide", Dock = DockStyle.Right, Width = 85, DialogResult = DialogResult.Cancel };
-    private readonly Stopwatch watch = Stopwatch.StartNew();
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    internal Panel Content { get; } = new() { Dock = DockStyle.Fill, Padding = new Padding(20) };
-    protected override bool ShowWithoutActivation => true;
-
-    internal LaunchProgressForm(bool vr)
-    {
-        Text = vr ? "Launching GRID 2 in VR" : "Launching GRID 2";
-        Font = new Font("Segoe UI", 10);
-        ClientSize = new Size(460, 230); AutoScaleMode = AutoScaleMode.Dpi;
-        StartPosition = FormStartPosition.CenterParent; FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = ShowInTaskbar = false;
-        hint.Text = vr ? "This closes when VR starts. You can hide it and let loading continue."
-            : "This closes when the game window opens. You can hide it and let loading continue.";
-        var buttons = new Panel { Dock = DockStyle.Bottom, Height = 32 };
-        buttons.Controls.Add(dismiss);
-        Content.Controls.Add(hint); Content.Controls.Add(elapsed); Content.Controls.Add(progress); Content.Controls.Add(step); Content.Controls.Add(buttons);
-        Controls.Add(Content); CancelButton = dismiss;
-        dismiss.Click += (_, _) => Close();
-        timer.Tick += (_, _) => UpdateElapsed();
-        Shown += (_, _) => timer.Start();
-        UpdateElapsed();
-    }
-
-    internal void DisplayProgress(LaunchProgress update)
-    {
-        if (IsDisposed) return;
-        if (update.Finished) { Close(); return; }
-        step.Text = update.Message;
-        if (!update.Failed) return;
-        timer.Stop(); watch.Stop(); UpdateElapsed();
-        Text = "GRID 2 launch stopped";
-        progress.Style = ProgressBarStyle.Continuous; progress.Value = 0;
-        hint.Text = "Close this message to return to the launcher."; dismiss.Text = "Close";
-    }
-
-    private void UpdateElapsed() => elapsed.Text = $"Elapsed: {(int)watch.Elapsed.TotalMinutes}:{watch.Elapsed.Seconds:00}";
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) timer.Dispose();
-        base.Dispose(disposing);
-    }
 }

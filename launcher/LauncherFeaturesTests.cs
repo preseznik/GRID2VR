@@ -112,16 +112,8 @@ internal static class LauncherFeaturesTests
         Check(SeatAlignment.Load(fixture).Cars["s20"] == new SeatOffset(-10,2,3));
         Check(JsonSerializer.Serialize(client.Load()) == before);
         Reject(() => new SeatOffset(51).Validate()); Reject(() => new SeatAlignment { Cars = new() { ["../"] = new() } }.Save(fixture));
-        using (var panel = new SeatAlignmentPanel())
-        {
-            panel.LoadCars([new("s20","Honda"),new("pag","Pagani"),new("ind","IndyCar",CockpitAvailable:false,Dlc:true)],"ind",seats);
-            var car = (ComboBox)panel.Controls.Find("SeatCar",true).Single();
-            var height = (ValueSlider)panel.Controls.Find("Seat height (cm)",true).Single();
-            Check(car.Items.Count == 2 && car.Items.Cast<ContentItem>().All(c => c.CockpitAvailable));
-            Check(((ContentItem)car.SelectedItem!).Id == "s20");
-            Check(height.Value == -10); height.Value = -12; car.SelectedIndex = 1; Check(height.Value == -5);
-            car.SelectedIndex = 0; Check(height.Value == -12); panel.Save(fixture); Check(SeatAlignment.Load(fixture).Cars["s20"].Height == -12);
-        }
+        seats.Set("s20", seats.For("s20") with { Height = -12 }); seats.Set("pag", new()); seats.Save(fixture);
+        Check(SeatAlignment.Load(fixture).For("s20").Height == -12 && SeatAlignment.Load(fixture).For("pag") == new SeatOffset() && SeatAlignment.Load(fixture).Cars.Count == 1);
         var xbox = new DrivingBinding { Action="Recenter",Device="Xbox",DeviceType="xinput_pad",DeviceId="xinput:0",Input="xinput_button_back" };
         Check(DeviceRecenter.Decode(DeviceRecenter.Encode(xbox)) == xbox);
         var wheel = xbox with { Device="Wheel",DeviceId="{5a6ef250-7c39-4dbe-9314-c4f4415ca301}",DeviceType="{5a6ef250-7c39-4dbe-9314-c4f4415ca302}",Input="di_button_127" };

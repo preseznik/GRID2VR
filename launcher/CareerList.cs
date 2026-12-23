@@ -8,12 +8,10 @@ internal sealed record CareerRow(ProfileEntry Entry, bool Active)
     public override string ToString() => Name + (Active ? " — Active" : "");
 }
 
-// The careers a launcher window lists, what it says about them and what can be done with each.
+// The careers the launcher window lists, what it says about them and what can be done with each.
 // Career selection is immediate and independent of graphics/control preferences.
 internal sealed class CareerList(ProfileStore store)
 {
-    public const string NameRule = "1–24 letters (A–Z) or numbers (0–9). No spaces or symbols.";
-    public ProfileStore Store => store;
     public IReadOnlyList<CareerRow> Rows { get; private set; } = [];
     public string Used { get; private set; } = "Used for all launches: Current game career";
     public string Message { get; private set; } = "";

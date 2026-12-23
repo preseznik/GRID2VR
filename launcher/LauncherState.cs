@@ -38,8 +38,8 @@ internal sealed class SessionStatus(JsonElement data)
     }
 }
 
-// What the launcher allows right now. A window fills in the facts, then applies the rules
-// below to its own controls, so every window offers the same actions at the same time.
+// What the launcher allows right now. The window fills in the facts, then applies the rules
+// below to its controls.
 internal sealed record LauncherState
 {
     // Session: Known once a status was read; Starting while a launch has not reported yet.

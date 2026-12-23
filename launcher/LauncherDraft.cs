@@ -1,6 +1,6 @@
 namespace GRID2VR;
 
-// The settings a launcher window is editing, beside the ones in the settings file. The car,
+// The settings the launcher window is editing, beside the ones in the settings file. The car,
 // track and conditions always come from the installed content; everything else is kept as
 // saved until it is edited, including settings the window does not show.
 internal sealed class LauncherDraft

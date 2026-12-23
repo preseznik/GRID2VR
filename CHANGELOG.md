@@ -1,9 +1,9 @@
 # GRID2VR 0.2.39 — Experimental
 
 - **New launcher window.** Drive, Graphics, Cockpit, Controls, Career and System are now pages in one window. Your car, headset connection, last VR session and launch buttons stay in view beside them. Your settings, seats, bindings and careers carry over.
-- **Classic is still included.** If you had **Modern interface** off, you keep the Classic launcher. To go back to it, turn **Modern interface** off under **System → Launcher**, save, and open GRID2VR again. If the new window can’t open, Classic opens instead and tells you why.
+- **The earlier window is gone**, along with the **Modern interface** switch between its two looks. If your graphics driver stops the new window from opening, open GRID2VR again: it then draws the window without the graphics card.
 - **Easier bindings.** Press **Bind…**, then the key, button or axis you want. The launcher finds the device for you. When you press a bound key or button, its action lights up in the list.
-- **Unsaved changes.** The new window asks before it closes if you have settings you haven’t saved.
+- **Unsaved changes.** The launcher asks before it closes if you have settings you haven’t saved.
 - **Help and about** is now a page with a topic for each part of the launcher. Every page links to its own instructions.
 - **Clearer messages.** If you launch without a bound controller, the launcher keeps telling you which one is missing. If the settings file is damaged, it tells you which file to delete.
 

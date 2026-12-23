@@ -1,8 +1,14 @@
 namespace GRID2VR;
 
-// The tooltip of each launcher control, by control name. Every launcher window shows these.
+// The tooltip of each launcher control, by control name: the full explanation of a setting that has
+// only a short line, or none, on its page.
 internal static class LauncherTips
 {
+    private const string RumbleEffects = "GRID 2 has no rumble for the engine while you drive, or for braking. Engine adds a hum that rises with the revs " +
+        "and a pulse on the rev limiter. Braking adds rumble as you brake at speed, and a fast pulse when a wheel locks or ABS works. 0% turns either off. " +
+        "Only a controller you drive with gets them. They come from GRID 2's motion telemetry, which the session keeps on this PC. " +
+        "If you already send telemetry to SimHub or another app with extradata 3, it is read on its way and still sent.";
+
     public static readonly IReadOnlyDictionary<string, string> Text = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["HelpAbout"] = "Help / About and instructions. You can also press F1.",
@@ -11,7 +17,6 @@ internal static class LauncherTips
         ["OpponentCars"] = "Same car matches your car. Mixed uses any installed selectable model. Same class uses your car's vehicle category, without tier restrictions. Race mode only.",
         ["VrReplayCameras"] = "Keep recorded replays in tracked 3D when supported. Off shows them on the existing VR screen. Driving stays in 3D; apply on the next VR launch.",
         ["VrGarageMenus"] = "Show the garage menus in tracked 3D. Off uses the stationary VR screen. Loading and ordinary flat menus stay on that screen. Applies on the next VR launch.",
-        ["DrivingControls"] = DrivingControls.RuntimeNotice,
         ["PracticeEvent"] = "Filter the installed tracks by location.",
         ["PracticeTrack"] = "The course for Practice or Race. Normal uses the in-game selection.",
         ["PracticeCar"] = "Your car for Practice or Race. Normal uses the in-game selection.",
@@ -37,15 +42,12 @@ internal static class LauncherTips
         ["DesktopBorderless"] = "Fill the game window's monitor without borders on the next Desktop launch. Turn off to keep a bordered window at the requested resolution. Windows display settings and VR are unchanged.",
         ["DesktopMSAA"] = "Desktop Launch only. Launch VR uses the separate Anti-aliasing (VR) choice.",
         ["VrMSAA"] = "Smooth jagged geometry edges in VR. Off preserves the working default. 2×, 4× and 8× increase GPU time and memory use. Applies to the next VR launch; desktop MSAA is independent.",
-        ["GraphicsDefaults"] = "Restore only graphics choices to the working profile, then Save or Launch to keep them.",
         ["VrMirrorBorderless"] = "Fill the VR mirror's current monitor without borders on the next VR launch. VR resolution is unchanged.",
-        ["RequestedSession"] = "Requested choices for the next launch. Check the actual car and track in GRID 2.",
         ["Runtime"] = "VDXR connects directly through Virtual Desktop. SteamVR uses SteamVR's OpenXR runtime. Default follows the configured 32-bit runtime. Applies to the next session only; the system default is unchanged.",
         ["RecenterKey"] = "Choose the in-game recenter shortcut. Sit comfortably and face forward before pressing it in GRID 2.",
         ["LaunchDesktop"] = "Save your choices and start the selected launch mode on desktop.",
         ["LaunchVR"] = "Save your choices and start the selected launch mode in VR using the selected runtime.",
         ["SaveSettings"] = "Keep your choices and shortcut for the next launch. A running session is unchanged.",
-        ["LauncherDefaults"] = "Reset this launcher's choices, then save or launch to keep them. Installed game settings are unchanged.",
         ["StopVR"] = "Release the headset while leaving GRID 2 open. Quit and launch again to return to VR.",
         ["EndSession"] = "Stop VR, close this session's game process and restore original files.",
         ["RestoreOriginalFiles"] = "Restore original game files after an interrupted session. Close GRID 2 first; save progress is retained.",
@@ -56,14 +58,7 @@ internal static class LauncherTips
         ["GraphicsPreset"] = "Quality presets mirror the game's DX11 settings, without its first-boot resolution or physics changes. MSAA and render scale stay independent except for Potato. In-game edits last only for that session.",
         ["LauncherView"] = "Simple shows essential setup. Advanced shows all options. Switching views never changes or saves gameplay settings.",
         ["MeasuredScene"] = "Actual native scene dimensions from the current or last session, compared with that session's request. A requested size alone does not prove the game rendered it. No measurement means the scene has not been observed or the build did not report it.",
-        ["ModernInterface"] = "On opens the new launcher window the next time you start GRID2VR. Off keeps Classic. Save settings keeps the choice; game and VR settings are unchanged.",
         ["HudDistance"] = "HUD and results text stereo depth from 1–20 metres in 0.5 m steps. Apparent text size stays the same. Default: 1 m. Applies to the next VR launch.",
-    };
-
-    // What Classic prints below these controls. The WPF pages show it as their tooltip, before
-    // the texts above, and keep only a short line on the page.
-    public static readonly IReadOnlyDictionary<string, string> Page = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
         ["HideImpactGlitch"] = "Hard impacts flash a screen-wide glitch that looks like a second flat picture over the scene in VR. Hidden by default; untick to keep the game's effect. Applies on the next VR launch.",
         ["HideLensDust"] = "Looking towards the sun lights up dust spots that stay fixed in your view, like dirt on the headset lens. Shown by default, as in the game; tick to hide them. Applies on the next VR launch.",
         ["RearMirrors"] = "The game has no mirror camera, so cockpit mirrors normally show the view ahead, flipped. Tick to render an extra camera looking behind you each frame and show it in the centre mirror; the side mirrors keep the game's look. ⚠ Costly: about 3 ms of CPU per frame, roughly 10–15 fps lower (about 75 instead of 90 fps on a fast PC); slower CPUs lose more. Needs Faster stereo (Advanced). Off by default; applies on the next VR launch.",
@@ -74,7 +69,6 @@ internal static class LauncherTips
         ["CockpitDriver"] = "Hide head keeps the driver's body and arms. Hide entire driver helps when a particular interior has obstructions.",
         ["LogHistory"] = $"Open a dated folder to find {DownloadCleanup.ReportArchive} and, for failed sessions, {DownloadCleanup.LogArchive}.",
         ["PerformanceFollowView"] = "On keeps the panel attached to your view. Off holds it level and fixed below your recentered forward view; recenter to reposition it.",
-        ["ModernInterface"] = "Off opens the Classic launcher the next time you start GRID2VR. Save settings keeps the choice; game and VR settings are unchanged.",
         ["LauncherDefaults"] = "Reset all launcher choices, including startup and diagnostics options. Save settings or launch to keep the reset. Installed game settings, seat positions and driving bindings are unchanged.",
         ["GraphicsDefaults"] = "Restore the graphics and cockpit choices to the working profile, then save or launch to keep them. Seat positions are unchanged.",
         ["SeatCar"] = "Positions are saved per car. DLC cars without calibration keep their original cameras and are not listed.",
@@ -82,14 +76,13 @@ internal static class LauncherTips
         ["DesktopCockpitFov"] = "Applies to every car on desktop: negative is narrower, positive is wider and 0° keeps the original field of view. It works without the desktop seat positions. VR keeps the headset's field of view.",
         ["InGameSeatAdjustment"] = "In the cockpit, Tab opens the seat panel. Arrows move, Shift moves sideways, Enter saves and Esc cancels. Page Up and Page Down adjust the desktop field of view.",
         ["CareerProfiles"] = "The careers on this PC. The marked one is used by every launch.",
+        ["ProfileName"] = "1–24 letters (A–Z) or numbers (0–9). No spaces or symbols.",
         ["UseProfile"] = "Use this career for every launch from now on.",
         ["DrivingEnabled"] = DrivingControls.RuntimeNotice,
         ["DrivingWizard"] = "Asks for one input after another: first the essentials, then shifter, replay, menu and look controls if you want them.",
         ["DrivingXboxPreset"] = "Binds an Xbox controller the way GRID 2 does. Your other devices keep their bindings.",
         ["DrivingLiveInput"] = "Shows what Windows reads from every wheel, pedal set, shifter and controller, and tests force feedback.",
         ["DrivingBind"] = "Press a key or button, or move an axis: the launcher notices which. Double-clicking an action does the same.\nEach device can have its own binding for the same action.",
-        ["DrivingBindKeyboard"] = "One key for this action, beside its other devices.",
-        ["DrivingBindDevice"] = "One button, hat or axis per device. Several devices can share an action.",
         ["DrivingResetAction"] = "Removes every launcher binding of this action.",
         ["DrivingSaveProfile"] = "Keeps a copy of these bindings and driving options in a file.",
         ["DrivingLoadProfile"] = "Replaces these bindings and driving options with those of a profile.",
@@ -97,15 +90,21 @@ internal static class LauncherTips
         ["DrivingDirectLaunchDevice"] = "When the game's Controls preset is Keyboard, this device is claimed for driving so its rumble/force feedback works, in every launch mode. A wheel or controller preset you chose in the game is kept.",
         ["SteeringLinearity"] = "Assigned wheel steering only. 0 is linear; negative values respond faster near the centre.",
         ["ClutchShiftThreshold"] = "With Manual H-pattern + clutch, a held gear engages at this clutch level. Analogue response is unchanged.",
-        ["WheelRotation"] = DrivingControlsForm.WheelRotationHint,
+        // Every installed car's in-car wheel animation spans ±90° (docs/evidence/wheel-rotation-20261110).
+        ["WheelRotation"] = "Set your wheel's rotation to 180° in its driver software (G HUB, Fanatec, Thrustmaster) so the in-car wheel turns with yours; GRID 2 reaches full lock at the ends of that range.",
         ["DrivingWarnMissing"] = "Asks before a launch when a controller in your bindings is not connected.",
-        ["ForceFeedbackOverride"] = ForceFeedbackPanel.Notice,
+        ["ForceFeedbackOverride"] = "When on, GRID2VR adjusts the force GRID 2 sends to your wheel on every Desktop or VR launch. " +
+            "Wheel weight scales the steady steering force, Vibration the kerbs, road surface and impacts, and Strength both. " +
+            "100% is GRID 2's force unchanged. GRID 2's own Vibration & Feedback settings still apply and are not changed. " +
+            "Changes apply on the next launch.",
         ["ForceFeedbackStrength"] = "Scales the whole force: weight and vibration.",
         ["ForceFeedbackWeight"] = "Scales the steady steering force.",
         ["ForceFeedbackEffects"] = "Scales kerbs, road surface and impacts.",
-        ["ControllerRumble"] = ControllerRumblePanel.StrengthHelp,
-        ["RumbleEngine"] = ControllerRumblePanel.EffectsHelp,
-        ["RumbleBraking"] = ControllerRumblePanel.EffectsHelp,
+        ["ControllerRumble"] = "Sets how strongly an Xbox controller rumbles. GRID 2's own rumble is weak: you mostly feel hard hits, " +
+            "and hardly kerbs, surfaces or scrapes. Above 100%, weak rumble is about that many times stronger and strong rumble rises towards full, " +
+            "so crashes still stand out. 100% is GRID 2's own. GRID 2's own vibration setting still applies. Changes apply on the next launch.",
+        ["RumbleEngine"] = RumbleEffects,
+        ["RumbleBraking"] = RumbleEffects,
         ["ChaseFreeLook"] = "Look around the car in the close and far chase views, while driving or watching an offline race replay, on desktop or in VR.",
         ["ChaseMouseMode"] = "Hold a mouse button to look around, or let every mouse movement do it.",
         ["ChaseMaxZoomOut"] = "How far the camera can move away. The game's own field of view stays; obstructions can keep the camera closer.",

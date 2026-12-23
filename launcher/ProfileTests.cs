@@ -244,9 +244,7 @@ internal static class ProfileTests
                 foreach (var member in ProfileStore.NormalSaveMembers)
                     File.WriteAllText(Path.Combine(dir, "savegame@profile0#" + member), name);
             }, publishGameSlot: StandaloneCareer.Publish);
-        using var panel = new ProfilePanel(store);
-        panel.Reload(); panel.SetIdle(true);
-        Check(panel.Controls.Find("CreateProfile", true).Single().Enabled);
+        Check(new CareerList(store) is { CanCreate: true } careers && careers.Starts.Single().Start == CareerStart.Completed);
         Reject(() => store.Create("Fresh"));
         store.Create("Finished", CareerStart.Completed);
         Check(store.SelectedId() == ProfileStore.CurrentCareer && !Directory.EnumerateDirectories(store.Root).Any());
@@ -282,15 +280,10 @@ internal static class ProfileTests
         Check(File.ReadAllBytes(selection).SequenceEqual(originalSelection));
         Check(File.ReadAllBytes(save).SequenceEqual(originalSave));
 
-        using var panel = new ProfilePanel(direct);
-        panel.Reload(); panel.SetIdle(true);
-        Check(!panel.Controls.Find("CreateProfile", true).Single().Enabled);
-        Check(!panel.Controls.Find("DeleteProfile", true).Single().Enabled);
-        Check(panel.Controls.Find("UseProfile", true).Single().Enabled);
-        direct.Select(ProfileStore.CurrentCareer);
-        panel.Reload();
-        Check(direct.SelectedId() == ProfileStore.CurrentCareer);
-        Check(!panel.Controls.Find("UseProfile", true).Single().Enabled);
+        var careers = new CareerList(direct); var row = careers.Reload(null);
+        Check(!careers.CanCreate && !careers.CanDelete(row) && CareerList.CanUse(row));
+        Check(careers.Use(row!) && direct.SelectedId() == ProfileStore.CurrentCareer);
+        Check(!CareerList.CanUse(careers.Reload(null)));
         Check(File.ReadAllBytes(save).SequenceEqual(originalSave));
     }
 

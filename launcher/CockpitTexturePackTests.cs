@@ -20,30 +20,6 @@ internal static class CockpitTexturePackTests
         Environment.SetEnvironmentVariable("GRID2VR_USER_BASE", Path.Combine(fixture, "texture-user-data"));
         try { Task.Run(() => Exercise(fixture)).GetAwaiter().GetResult(); }
         finally { Environment.SetEnvironmentVariable("GRID2VR_USER_BASE", previous); }
-        foreach (var scale in new[] { 1f, 1.5f, 2f })
-        {
-            using var dialog = new CockpitTextureForm(new SessionClient(fixture));
-            var content = dialog.Content; dialog.Controls.Remove(content);
-            try
-            {
-                content.Dock = DockStyle.None; content.Font = dialog.Font; content.Visible = true; content.Size = dialog.ClientSize;
-                content.Scale(new SizeF(scale, scale)); content.PerformLayout();
-                dialog.DisplayProgress(new("Downloading cockpit textures… 45%", 45));
-                var cancel = content.Controls.OfType<Button>().Single(); var bar = content.Controls.OfType<ProgressBar>().Single();
-                Check(cancel.Enabled && bar.Value == 45 && bar.Style == ProgressBarStyle.Continuous);
-                foreach (Control control in content.Controls) Check(content.ClientRectangle.Contains(control.Bounds));
-                var label = content.Controls.OfType<Label>().Single();
-                Check(TextRenderer.MeasureText(label.Text, label.Font, new Size(label.Width, int.MaxValue), TextFormatFlags.WordBreak).Height <= label.Height);
-                if (scale == 1f)
-                {
-                    using var image = new Bitmap(content.Width, content.Height); content.DrawToBitmap(image, content.ClientRectangle);
-                    image.Save(Path.Combine(root, "build", "cockpit-texture-progress.png"));
-                }
-                dialog.DisplayProgress(new("Installing and verifying cockpit textures…", 100, false));
-                Check(!cancel.Enabled && bar.Style == ProgressBarStyle.Marquee && !dialog.Visible);
-            }
-            finally { dialog.Controls.Add(content); }
-        }
     }
 
     private static async Task Exercise(string fixture)

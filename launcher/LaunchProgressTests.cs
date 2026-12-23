@@ -5,7 +5,7 @@ namespace GRID2VR;
 
 internal static class LaunchProgressTests
 {
-    internal static void Run(string root)
+    internal static void Run()
     {
         static void Check(bool value) { if (!value) throw new InvalidOperationException("Launch progress regression."); }
         var started = DateTimeOffset.UtcNow;
@@ -50,39 +50,5 @@ internal static class LaunchProgressTests
         Check(Read(true, true).Message == "Selected runtime is missing." && Read(true, true).Failed);
         Check(LaunchProgress.Read(default, 123, started.UtcTicks, true, true).Failed);
         Check(!LaunchProgress.Read(default, 123, started.UtcTicks, false, false).Failed);
-
-        foreach (var modern in new[] { false, true })
-        foreach (var vr in new[] { false, true })
-        foreach (var scale in new[] { 1f, 1.5f, 2f })
-        {
-            using var form = new LaunchProgressForm(vr);
-            LauncherAppearance.Modern = modern; LauncherAppearance.Apply(form);
-            form.DisplayProgress(new(vr ? "Select the GRID 2 window to continue starting VR…" : "Backing up original settings and protected files…"));
-            var content = form.Content; form.Controls.Remove(content);
-            try
-            {
-                content.Dock = DockStyle.None; content.Font = form.Font; content.Visible = true; content.Size = form.ClientSize;
-                content.Scale(new SizeF(scale, scale)); content.PerformLayout();
-                var labels = content.Controls.OfType<Label>().ToArray();
-                foreach (var label in labels)
-                {
-                    Check(content.ClientRectangle.Contains(label.Bounds));
-                    var measured = TextRenderer.MeasureText(label.Text, label.Font, new Size(label.Width, int.MaxValue), TextFormatFlags.WordBreak);
-                    Check(measured.Height <= label.Height);
-                }
-                var bar = content.Controls.OfType<ProgressBar>().Single();
-                Check(bar.Style == ProgressBarStyle.Marquee && !form.TopMost && !form.ShowInTaskbar && !form.Visible);
-                if (scale == 1f)
-                {
-                    using var bitmap = new Bitmap(content.Width, content.Height); content.DrawToBitmap(bitmap, content.ClientRectangle);
-                    bitmap.Save(Path.Combine(root, "build", $"launcher-launch-progress-{(vr ? "vr" : "desktop")}-{(modern ? "modern" : "classic")}.png"));
-                }
-                form.DisplayProgress(new("The selected OpenXR runtime is unavailable. Check your runtime installation and try again.", Failed: true));
-                Check(bar.Style == ProgressBarStyle.Continuous);
-                Check(content.Controls.OfType<Panel>().Single().Controls.OfType<Button>().Single().Text == "Close");
-                Check(!form.Visible);
-            }
-            finally { form.Controls.Add(content); }
-        }
     }
 }

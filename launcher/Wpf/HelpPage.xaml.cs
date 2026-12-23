@@ -88,7 +88,7 @@ internal sealed partial class HelpPage : SettingsPage
     }
 
     private void LeaveClick(object sender, RoutedEventArgs e) => Shell.CloseHelp();
-    private void PatreonClick(object sender, RoutedEventArgs e) => Shell.Browse(Branding.Patreon);
+    private void PatreonClick(object sender, RoutedEventArgs e) => Shell.Browse("https://www.patreon.com/cw/bohloney");
     private void IssueClick(object sender, RoutedEventArgs e) => Shell.Browse(GRID2VR.Updates.Repository + "/issues");
     private void ReadmeClick(object sender, RoutedEventArgs e) => Shell.OpenReadme();
 }

@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace GRID2VR;
 
-// What a launcher window supplies to the launch it starts.
+// What the launcher window supplies to the launch it starts.
 internal interface ILaunchWindow : IWin32Window
 {
     bool Closed { get; }
@@ -11,14 +11,13 @@ internal interface ILaunchWindow : IWin32Window
     void UseOriginalCockpitTextures();
     // Saves what the window keeps outside Choices, then returns the settings to launch with.
     Choices Commit();
-    bool HasProgressWindow { get; }
     void OpenProgress(bool vr);
     void ShowProgress(LaunchProgress update);
     void CloseProgress();
     void SetState(string text);
     void SetNotice(string text);
     void LayersRemembered();
-    // The questions and downloads a launch may need, in the window's own look.
+    // The questions and downloads a launch may need.
     // Null once the new cockpit textures are ready; empty when cancelled, otherwise what failed.
     string? PrepareCockpitTextures();
     VrLayerRecoveryChoice AskLayerRecovery(VrLayerRecovery request);
@@ -28,7 +27,7 @@ internal interface ILaunchWindow : IWin32Window
 }
 
 // From pressing Launch until the session worker reports: the checks and their questions, the
-// worker, and its progress. Every launcher window runs this one sequence.
+// worker, and its progress.
 internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window) : IDisposable
 {
     private Process? worker;
@@ -68,7 +67,7 @@ internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window)
             grace = DateTime.UtcNow.AddSeconds(10);
             window.ShowProgress(new("Starting the launch worker…"));
             window.SetState("Starting session…");
-            window.SetNotice(LauncherPresentation.LaunchNotice(vr, choices.RecenterKey, choices.RecenterModifiers, layerWarning, window.HasProgressWindow) + (devices.Length > 0 ? "\n" + devices : ""));
+            window.SetNotice(LauncherPresentation.LaunchNotice(vr, choices.RecenterKey, choices.RecenterModifiers, layerWarning) + (devices.Length > 0 ? "\n" + devices : ""));
         }
         catch (Exception error) { window.ShowProgress(new(error.Message, Failed: true)); throw; }
     }
@@ -130,30 +129,12 @@ internal static class LaunchDialogs
         catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return null; }
     }, window.AskMissingDevices, notice);
 
-    public static (string Heading, string Text) MissingDevices(IReadOnlyList<string> names, string place)
+    public static (string Heading, string Text) MissingDevices(IReadOnlyList<string> names)
     {
         var one = names.Count == 1;
-        return (one ? $"A controller from {place} is not connected" : $"Controllers from {place} are not connected",
+        return (one ? "A controller from your bindings is not connected" : "Controllers from your bindings are not connected",
             "Not connected: " + string.Join(", ", names) + ".\n\n" +
             (one ? "If you launch anyway, its bindings and force feedback will not work in this session. To use it, cancel, connect it, then launch again."
                  : "If you launch anyway, their bindings and force feedback will not work in this session. To use them, cancel, connect them, then launch again."));
-    }
-
-    // Named buttons: the choice is launching without the controller or stopping to connect it.
-    // Don't ask again is kept only with Launch anyway; a cancelled launch asks again next time.
-    internal static TaskDialogPage MissingDevicesPage(IReadOnlyList<string> names)
-    {
-        var (heading, text) = MissingDevices(names, "Driving controls");
-        var cancel = new TaskDialogButton("Cancel launch");
-        return new TaskDialogPage
-        {
-            Caption = "Driving controls",
-            Heading = heading,
-            Text = text,
-            Icon = TaskDialogIcon.Warning,
-            Buttons = { new TaskDialogButton("Launch anyway"), cancel },
-            DefaultButton = cancel,
-            Verification = new TaskDialogVerificationCheckBox("Don't ask again"),
-        };
     }
 }

@@ -146,7 +146,7 @@ public sealed class Beside : Panel
     protected override Size ArrangeOverride(Size final) { Lay(final.Width, true); return final; }
 }
 
-/// <summary>"*new*" beside a feature added since the last release, by the same list as Classic.</summary>
+/// <summary>"*new*" beside a feature added since the last release (NewFeatures).</summary>
 public sealed class NewMark : TextBlock
 {
     private static readonly HashSet<string> names = [.. NewFeatures.NamesFor(Updates.CurrentVersion, BuildInfo.Channel == "Experimental")];
@@ -176,7 +176,7 @@ internal static class Tips
     internal static string? For(string name)
     {
         foreach (var place in new[] { "Bar", "Page" }) if (name.StartsWith(place, StringComparison.Ordinal)) name = name[place.Length..];
-        return LauncherTips.Page.TryGetValue(name, out var text) || LauncherTips.Text.TryGetValue(name, out text) ? text : null;
+        return LauncherTips.Text.GetValueOrDefault(name);
     }
 
     public static void Set(FrameworkElement element, string text)

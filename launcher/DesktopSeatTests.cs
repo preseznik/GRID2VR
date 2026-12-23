@@ -17,19 +17,7 @@ internal static class DesktopSeatTests
         var choices = new Choices();
         var vrBefore = client.LaunchCommand(choices, true).ArgumentList.ToArray();
         Check(!client.LaunchCommand(choices, false).ArgumentList.Contains("-CockpitMode"), "default Desktop launch retains original cameras");
-        using (var panel = new SeatAlignmentPanel())
-        {
-            panel.LoadCars([new("s20", "Honda"), new("pag", "Pagani")], "s20", seats);
-            ((CheckBox)panel.Controls.Find("DesktopSeatPosition", true).Single()).Checked = true;
-            ((ValueSlider)panel.Controls.Find("Desktop cockpit FOV", true).Single()).Value = 10;
-            ((CheckBox)panel.Controls.Find("InGameSeatAdjustment", true).Single()).Checked = false;
-            var car = (ComboBox)panel.Controls.Find("SeatCar", true).Single();
-            car.SelectedIndex = 1; car.SelectedIndex = 0;
-            panel.Save(root);
-            var committed = SeatAlignment.Load(root); committed.Cars["s20"] = new SeatOffset(-12, 2, 3); committed.DesktopFov = 15; committed.Save(root);
-            panel.Reload(root); panel.Save(root);
-            Check(SeatAlignment.Load(root).Cars["s20"].Height == -12 && SeatAlignment.Load(root).DesktopFov == 15, "session commit reload is retained by the next Save settings");
-        }
+        seats.ApplyToDesktop = true; seats.DesktopFov = 15; seats.InGameSeat = false; seats.Set("s20", new(-12, 2, 3)); seats.Save(root);
         seats = SeatAlignment.Load(root);
         Check(seats.ApplyToDesktop && seats.DesktopFov == 15 && !seats.InGameSeat && seats.Cars["s20"] == new SeatOffset(-12, 2, 3), "Desktop options and in-game preference persist independently of the selected car");
         seats.DesktopFov = 10; seats.Save(root);
@@ -45,17 +33,6 @@ internal static class DesktopSeatTests
         Check(fovOnly[Array.IndexOf(fovOnly, "-DesktopSeatPosition") + 1] == "0" && fovOnly.Contains("-DesktopCockpitFov"), "FOV works without seat offsets");
         seats.DesktopFov = 0; seats.Save(root);
         Check(!client.LaunchCommand(choices, false).ArgumentList.Contains("-CockpitMode"), "turning both off restores the original Desktop route");
-        using (var form = new MainForm(client, new ProfileStore(root, () => { }, () => null)))
-        {
-            var cockpit = (CheckBox)form.Controls.Find("VrCockpit", true).Single();
-            var seatPanel = form.Controls.Find("CockpitAlignment", true).Single();
-            Check(!seatPanel.Enabled, "seat tool waits for a loaded, idle session");
-            cockpit.Enabled = seatPanel.Enabled = true;
-            cockpit.Checked = false;
-            Check(seatPanel.Enabled, "turning VR cockpit off keeps the Desktop seat tool enabled");
-            cockpit.Checked = true;
-            Check(seatPanel.Enabled, "turning VR cockpit on keeps the Desktop seat tool enabled");
-        }
         foreach (var value in new[] { "31", "-31", "1.5", "true", "\"10\"" })
         {
             File.WriteAllText(path, "{\"Version\":1,\"Cars\":{},\"DesktopFov\":" + value + "}");
