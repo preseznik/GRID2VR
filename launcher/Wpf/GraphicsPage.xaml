@@ -1,6 +1,6 @@
 <g:SettingsPage x:Class="GRID2VR.Wpf.GraphicsPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf">
   <StackPanel>
-    <g:PageHead Title="Graphics" Topic="VR rendering"/>
+    <g:PageHead Title="Graphics" Topic="Graphics"/>
     <g:Columns MinColumn="220">
       <StackPanel><TextBlock Style="{DynamicResource Label}" Text="Quality preset" Margin="0,0,0,6"/><ComboBox x:Name="GraphicsPreset" AutomationProperties.Name="Quality preset" SelectionChanged="PresetChosen"/></StackPanel>
       <StackPanel><StackPanel Orientation="Horizontal" Margin="0,0,0,6"><TextBlock Style="{DynamicResource Label}" Text="From your last VR session or PC"/><g:NewMark For="RecommendGraphics"/></StackPanel><Button x:Name="RecommendGraphics" Content="Recommend for this PC" Click="RecommendClick"/></StackPanel>

@@ -88,9 +88,12 @@ internal static class ModernSettingsTests
             Careers(shell, store);
             Layers(shell, client);
             Updating(shell, client, offers);
+            Help(root, shell, offers, app);
+            TrackQuestions(shell);
             Dialogs(root, client);
             ModernControlsTests.Run(root, shell, client);
             shell.Draft.Load(saved with { ChaseFreeLook = true, ForceFeedbackOverride = true, RecenterDevice = ModernControlsTests.RecenterButton }); shell.Draft.LoadSeats(new()); shell.Draft.LoadDriving(ModernControlsTests.Example()); shell.Act(() => { });
+            Lists(shell);
             Pictures(root, shell, app);
         }
         finally { host.Content = null; host.Close(); shell.Close(); }
@@ -101,7 +104,7 @@ internal static class ModernSettingsTests
     {
         foreach (var child in W.LogicalTreeHelper.GetChildren(root).OfType<W.FrameworkElement>())
         {
-            if (child is C.Control or SliderField && child.Name.Length > 0) yield return child;
+            if (child is C.Control and not UpdatesView or SliderField && child.Name.Length > 0) yield return child;
             if (child is not (SliderField or Segments { Tabs: false } or C.ItemsControl)) foreach (var inner in Named(child)) yield return inner;
         }
     }
@@ -410,6 +413,75 @@ internal static class ModernSettingsTests
         shell.Updating.SetRelease(null);
     }
 
+    // The instructions name places and captions that exist, and lead back to where they were opened.
+    private static void Help(string root, Shell shell, Queue<AppRelease?> offers, W.Application app)
+    {
+        string Reading() { var text = Part<C.RichTextBox>(shell, "InstructionText"); return new W.Documents.TextRange(text.Document.ContentStart, text.Document.ContentEnd).Text; }
+        void Settle() { Lay(shell, 1180, 900); }
+        var shortcut = RecenterShortcut.Label(shell.Draft.Current.RecenterKey, shell.Draft.Current.RecenterModifiers);
+        var topics = HelpTopics.For(shortcut); var words = string.Join("\n", topics.SelectMany(t => t.Sections).Select(s => s.Title + "\n" + s.Text));
+        string[] order = ["Drive", "Graphics", "Cockpit", "Controls", "Career", "System"]; Check(topics.Select(t => t.Id).SequenceEqual(order));
+        var tabs = places.Where(p => p.Tab.Length > 0).Select(p => { Go(shell, p.Page, p.Tab); return p.Page + " › " + Part<C.RadioButton>(shell, p.Tab).Content; }).ToArray();
+        for (var at = words.IndexOf('›'); at >= 0; at = words.IndexOf('›', at + 1))
+        {
+            var from = words.LastIndexOfAny([' ', '\n'], at - 2) + 1;
+            if (!tabs.Any(t => words[from..].StartsWith(t, StringComparison.Ordinal))) throw new Exception("Modern launcher: the instructions name a place that does not exist: " + words.Substring(from, 30));
+        }
+        var captions = new HashSet<string>();
+        foreach (var (page, tab) in places.Append(("Drive", ""))) { Go(shell, page, tab); Settle(); captions.UnionWith(All(shell).Concat(Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content)).Select(c => c is C.ContentControl { Content: string text } ? text : c is C.TextBlock block ? block.Text : "")); }
+        foreach (var caption in new[] { "Launch VR", "Launch", "Save settings", "Stop VR", "End session", "Restore original files", "Open logs", "Refresh headset", "Recommend for this PC", "Undo preset", "Hide head", "Hide entire driver", "Limit cockpit exposure",
+            "Use seat positions in Desktop", "HUD follows your view", "Bind…", "Binding wizard…", "Xbox preset", "Use these bindings in the game", "Keep the horizon level", "Skip intro / logos", "Log history", "Diagnostic logging", "Remove installed track ZIPs", "Modern interface", "Download and install", "3D replays", "3D menus" })
+            if (!words.Contains(caption, StringComparison.Ordinal) || !captions.Any(c => c.StartsWith(caption, StringComparison.Ordinal))) throw new Exception("Modern launcher: instructions and pages differ: " + caption);
+
+        // Every page's link opens its own topic, at the named heading, and Back returns there.
+        foreach (var (page, tab) in places)
+        {
+            Go(shell, page, tab); Settle();
+            foreach (var link in All(shell).OfType<HelpLink>().Where(l => l.IsVisibleIn(shell)).ToArray())
+            {
+                Click(link); Settle(); var topic = topics.Single(t => t.Id == page);
+                Check(link.Topic == page && (link.Section.Length == 0 || topic.Sections.Any(s => s.Title == link.Section)));
+                Check(topic.Sections.All(s => Reading().Contains(s.Title, StringComparison.Ordinal) && s.Text.Split('\n').All(line => Reading().Contains(line, StringComparison.Ordinal))));
+                Check(Part<C.RadioButton>(shell, "HelpAbout").IsChecked == true && ((ContentItem)Part<C.ListBox>(shell, "HelpTopic").SelectedItem).Id == page);
+                Click(Part<C.Button>(shell, "LeaveHelp")); Settle(); Check(!link.IsVisibleIn(shell) || Part<C.ContentControl>(shell, "Page").Content is not HelpPage);
+                Check(tab.Length == 0 || Part<C.RadioButton>(shell, tab).IsChecked == true);
+            }
+        }
+        // F1 and the entry at the lower left start with the page in front; the shortcut shown is the current one.
+        shell.Open("Controls"); shell.ShowHelp(); Settle(); Check(Reading().Contains($"press {shortcut} while", StringComparison.Ordinal));
+        shell.Edit(c => c with { RecenterKey = 122, RecenterModifiers = 0 }); Check(Reading().Contains("press F11 while", StringComparison.Ordinal)); shell.Draft.Load(shell.Draft.Saved); shell.Act(() => { });
+        var list = Part<C.ListBox>(shell, "HelpTopic"); var picker = Part<C.ComboBox>(shell, "TopicPicker");
+        list.SelectedIndex = 1; Check(Reading().Contains("VR render scale", StringComparison.Ordinal) && picker.SelectedIndex == 1); Lay(shell, 460, 900); Check(picker.IsVisibleIn(shell) && !list.IsVisibleIn(shell));
+        picker.SelectedIndex = 4; Check(Reading().Contains("Steam Cloud", StringComparison.Ordinal) && list.SelectedIndex == 4);
+        // About looks for a new version, and offers it in Simple view as well.
+        var offer = new AppRelease("v9.0.0", ReleaseVersion.Parse("9.0.0")!, new Uri(Updates.Repository + "/releases/tag/v9.0.0"), new("GRID2VR-9.0.0-Setup.exe", new Uri(Updates.Repository + "/releases/download/v9.0.0/GRID2VR-9.0.0-Setup.exe"), 3, new string('a', 64)));
+        offers.Enqueue(offer); list.SelectedIndex = topics.Length; Settle(); Check(offers.Count == 0 && Part<W.FrameworkElement>(shell, "AboutPart").IsVisibleIn(shell) && !Part<W.FrameworkElement>(shell, "InstructionText").IsVisibleIn(shell));
+        Check(Part<C.TextBox>(shell, "BuildVersion").Text.Contains(Updates.CurrentVersion, StringComparison.Ordinal) && Part<C.Button>(shell, "InstallUpdate").IsVisibleIn(shell) && Part<C.Button>(shell, "InstallUpdate").IsEnabled);
+        shell.Open("Drive"); shell.SetAdvanced(false); offers.Enqueue(offer); Click(Part<C.Button>(shell, "UpdateAvailable")); Settle(); Check(Part<C.Button>(shell, "InstallUpdate").IsVisibleIn(shell)); shell.SetAdvanced(true);
+        foreach (var id in order.Append(HelpPage.About)) { shell.ShowHelp(id); FitsEverywhere(shell, "Help " + id); }
+        foreach (var dark in new[] { true, false })
+        {
+            Theme.Apply(app.Resources, dark, contrast: false);
+            foreach (var id in order.Append(HelpPage.About)) { shell.ShowHelp(id); offers.Clear(); Save(root, shell, 1180, 1100, $"help-{id.ToLowerInvariant()}-{(dark ? "dark" : "light")}"); if (dark) Save(root, shell, 460, 1100, $"help-{id.ToLowerInvariant()}-460"); }
+        }
+        Theme.Apply(app.Resources, dark: true, contrast: false); shell.Updating.SetRelease(null); shell.Open("Drive");
+    }
+
+    // The questions about custom tracks are asked in this window's own look, and Cancel leaves everything alone.
+    private static void TrackQuestions(Shell shell)
+    {
+        var present = shell.Present; QuestionView? asked = null; shell.Present = view => asked = (QuestionView)view;
+        foreach (var source in CustomTracks.Supported)
+        {
+            asked = null; var text = new CustomTrackText(source, shell.Library.Status(source));
+            shell.Installs.Uninstall(source).GetAwaiter().GetResult();
+            Check(asked!.Title == "Uninstall " + source.RouteLabel && Part<C.TextBlock>(asked, "Heading").Text + " " + Part<C.TextBlock>(asked, "Explanation").Text == text.UninstallQuestion);
+            Check(Equals(Part<C.Button>(asked, "Answer0").Content, "Uninstall") && Part<C.Button>(asked, "CancelDialog").IsCancel);
+            Check(text.InstallQuestion(false).IndexOf('?') is > 10 and < 160 && text.InstallAnswer is "Install" or "Build");
+        }
+        shell.Present = present;
+    }
+
     private static T Drawn<T>(T view) where T : DialogView { Lay(view, view.MaxWidth, 700); return view; }
     private static void Picture(Shell shell, string name) => Save(rootFolder, shell, 1180, 1100, name);
     private static string rootFolder = "";
@@ -429,6 +501,12 @@ internal static class ModernSettingsTests
         Part<C.CheckBox>(layers, "RememberLayerBypass").IsChecked = true; Click(Part<C.Button>(layers, "RetryWithoutLayers")); Check(finished == 1 && layers.Choice == new VrLayerRecoveryChoice(true, true));
         layers = Ask(); Click(Part<C.Button>(layers, "CancelLayerRecovery")); Check(finished == 2 && !layers.Choice.Retry);
 
+        foreach (string[] names in new[] { new[] { "G29 Racing Wheel" }, ["G29 Racing Wheel", "Pedals"] })
+        {
+            var missing = Drawn(new MissingDevicesView(names)); Picture(missing, "controllers-" + names.Length); Check(missing.Choice == (false, false) && Part<C.Button>(missing, "CancelDialog").IsCancel);
+            Check(Part<C.TextBlock>(missing, "Explanation").Text.StartsWith("Not connected: " + string.Join(", ", names) + ".", StringComparison.Ordinal));
+            Part<C.CheckBox>(missing, "DontAskAgain").IsChecked = true; Check(missing.Choice == (false, true)); Click(Part<C.Button>(missing, "LaunchAnyway")); Check(missing.Choice == (true, true));
+        }
         var question = Drawn(new QuestionView("GRID2VR", "Save your changes?", "Closing the launcher does not end a running session.", ["Save", "Don't save"], first: 0)); Picture(question, "unsaved");
         Check(question.Answer == -1); Click(Part<C.Button>(question, "Answer1")); Check(question.Answer == 1 && Part<C.Button>(question, "CancelDialog").IsCancel);
         Picture(Drawn(new QuestionView("Delete career", "Delete Driver1 and its career saves?", "This cannot be undone.", ["Delete"])), "delete");
@@ -442,6 +520,36 @@ internal static class ModernSettingsTests
     private static readonly (string Page, string Tab)[] places =
         [("Graphics", "GraphicsHeadset"), ("Graphics", "GraphicsDetail"), ("Graphics", "GraphicsDesktop"), ("Cockpit", ""), ("Controls", "ControlsDriving"), ("Controls", "ControlsFeedback"), ("Controls", "ControlsCamera"), ("Controls", "ControlsVr"), ("Career", ""), ("System", "SystemVr"), ("System", "SystemLauncher"), ("System", "SystemUpdates"), ("System", "SystemDiagnostics")];
     internal static void Go(Shell shell, string page, string tab) { shell.Open(page); if (tab.Length > 0) Part<C.RadioButton>(shell, tab).IsChecked = true; }
+
+    // The status arrives every second. It must not disturb a list, which would close it under the player's hand; and the wheel scrolls instead of choosing.
+    private static void Lists(Shell shell)
+    {
+        var lists = 0; var status = Json(Statuses[0].Status); shell.SetStatus(status);
+        foreach (var (page, tab) in places.Append(("Drive", "")))
+        {
+            Go(shell, page, tab); Lay(shell, 1180, 900); var changed = new List<string>(); var release = new List<Action>();
+            foreach (var list in All(shell).OfType<C.Primitives.Selector>().Where(l => l.IsVisibleIn(shell)).ToArray())
+            {
+                void Items(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => changed.Add(list.Name + " items");
+                void Chosen(object sender, C.SelectionChangedEventArgs e) => changed.Add(list.Name + " choice");
+                void Enabled(object sender, W.DependencyPropertyChangedEventArgs e) => changed.Add(list.Name + " enabled");
+                var items = (System.Collections.Specialized.INotifyCollectionChanged)list.Items; items.CollectionChanged += Items; list.SelectionChanged += Chosen; list.IsEnabledChanged += Enabled; lists++;
+                release.Add(() => { items.CollectionChanged -= Items; list.SelectionChanged -= Chosen; list.IsEnabledChanged -= Enabled; });
+            }
+            for (var i = 0; i < 3; i++) { shell.SetStatus(status); shell.Refresh(); Lay(shell, 1180, 900); }
+            foreach (var part in All(shell).OfType<C.Control>().Where(p => p is C.ComboBox or C.Slider && p.IsVisibleIn(shell)).ToArray())
+                foreach (var delta in new[] { 120, -120 })
+                {
+                    var before = shell.Draft.Current; var wheel = new W.Input.MouseWheelEventArgs(W.Input.Mouse.PrimaryDevice, 0, delta) { RoutedEvent = W.UIElement.PreviewMouseWheelEvent }; part.RaiseEvent(wheel);
+                    if (!wheel.Handled) { wheel.RoutedEvent = W.UIElement.MouseWheelEvent; part.RaiseEvent(wheel); }
+                    if (shell.Draft.Current != before) changed.Add(part.Name + " by the wheel");
+                    if (part is C.ComboBox && !wheel.Handled) changed.Add(part.Name + " gets the wheel");
+                }
+            foreach (var undo in release) undo();
+            if (changed.Count > 0) throw new Exception($"Modern launcher {page} {tab}: " + string.Join(", ", changed.Distinct()));
+        }
+        Check(lists > 30);
+    }
 
     private static void Pictures(string root, Shell shell, W.Application app)
     {
@@ -458,7 +566,15 @@ internal static class ModernSettingsTests
                 Save(root, shell, 1180, 1100, $"{name}-{theme}"); if (dark) { Save(root, shell, 900, 1100, name + "-900"); Save(root, shell, 460, 1500, name + "-460"); }
             }
         }
-        Theme.Apply(app.Resources, dark: true, contrast: true); foreach (var (page, tab) in places) { Go(shell, page, tab); Save(root, shell, 1180, 1100, (tab.Length > 0 ? tab : page).ToLowerInvariant() + "-contrast"); }
+        foreach (var (page, tab) in places) { Go(shell, page, tab); FitsEverywhere(shell, page + " " + tab); }
+        // High contrast: a dark and a light theme in turn, so that nothing depends on one of them.
+        var chosen = Theme.Chosen; var turn = 0;
+        foreach (var (page, tab) in places.Append(("Drive", "")).Append(("Help", "")))
+        {
+            var theme = ContrastThemes[turn++ % 2 == 0 ? 3 : 1].Colours; Theme.Chosen = () => theme; Theme.Apply(app.Resources, dark: true, contrast: true);
+            Go(shell, page, tab); Save(root, shell, 1180, 1100, (tab.Length > 0 ? tab : page).ToLowerInvariant() + "-contrast");
+        }
+        Theme.Chosen = chosen;
         Theme.Apply(app.Resources, dark: true, contrast: false);
     }
 }

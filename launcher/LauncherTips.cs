@@ -56,7 +56,7 @@ internal static class LauncherTips
         ["GraphicsPreset"] = "Quality presets mirror the game's DX11 settings, without its first-boot resolution or physics changes. MSAA and render scale stay independent except for Potato. In-game edits last only for that session.",
         ["LauncherView"] = "Simple shows essential setup. Advanced shows all options. Switching views never changes or saves gameplay settings.",
         ["MeasuredScene"] = "Actual native scene dimensions from the current or last session, compared with that session's request. A requested size alone does not prove the game rendered it. No measurement means the scene has not been observed or the build did not report it.",
-        ["ModernInterface"] = "Preview Modern with red accents, or restore Classic. Save settings keeps the appearance; game and VR settings are unchanged.",
+        ["ModernInterface"] = "On opens the new launcher window the next time you start GRID2VR. Off keeps Classic. Save settings keeps the choice; game and VR settings are unchanged.",
         ["HudDistance"] = "HUD and results text stereo depth from 1–20 metres in 0.5 m steps. Apparent text size stays the same. Default: 1 m. Applies to the next VR launch.",
     };
 

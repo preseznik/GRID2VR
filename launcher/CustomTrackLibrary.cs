@@ -157,6 +157,7 @@ internal sealed record CustomTrackText(CustomTrackSource Source, CustomTrackStat
     }
 
     public string InstallCaption => (Pack ? (Installed is not null ? "Reinstall " : "Install ") : Installed is not null ? "Rebuild " : "Build ") + Source.Label;
+    public string InstallAnswer => InstallCaption.Split(' ')[0];
     public string InstallStarting => Download is not null ? "Downloading the track pack…" : Pack ? "Checking the track pack…" : "Checking your source files…";
     public string InstallQuestion(bool highQuality)
     {
@@ -201,9 +202,21 @@ internal sealed record CustomTrackText(CustomTrackSource Source, CustomTrackStat
     private static string Megabytes(CustomTrackPack pack) => $"{pack.Bytes / (1024.0 * 1024):N0}";
 }
 
+// careful: the question starts on Cancel.
+internal delegate bool CustomTrackQuestion(string title, string text, string answer, bool careful);
+
 // The file and confirmation dialogs of a custom track, shared by both launcher windows.
-internal sealed class CustomTrackActions(string root, CustomTrackLibrary library, IWin32Window owner)
+// ask and tell show them in the window's own look; without them they are message boxes.
+internal sealed class CustomTrackActions(string root, CustomTrackLibrary library, IWin32Window owner, CustomTrackQuestion? ask = null, Action<string, string>? tell = null)
 {
+    private bool Ask(string title, string text, string answer, bool careful = false) => ask?.Invoke(title, text, answer, careful) ??
+        MessageBox.Show(owner, text, title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, careful ? MessageBoxDefaultButton.Button2 : MessageBoxDefaultButton.Button1) == DialogResult.OK;
+    private void Tell(string title, string text)
+    {
+        if (tell is not null) tell(title, text);
+        else MessageBox.Show(owner, text, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
     public async Task Install(CustomTrackSource source, bool highQuality, Action started)
     {
         if (library.IsWorking) return;
@@ -215,7 +228,7 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
         var value = library.Status(source)!;
         var text = new CustomTrackText(source, value);
         highQuality &= source.Kind != CustomTrackKind.Pack;
-        if (MessageBox.Show(owner, text.InstallQuestion(highQuality), text.InstallCaption, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        if (!Ask(text.InstallCaption, text.InstallQuestion(highQuality), text.InstallAnswer)) return;
         await Run([value], text.InstallStarting, highQuality, started);
     }
 
@@ -224,7 +237,7 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
         if (library.IsWorking) return;
         var pending = library.PendingLayouts(source);
         if (pending.Length == 0) return;
-        if (MessageBox.Show(owner, CustomTrackText.InstallAllQuestion(pending), new CustomTrackText(source, null).InstallAllCaption, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        if (!Ask(new CustomTrackText(source, null).InstallAllCaption, CustomTrackText.InstallAllQuestion(pending), "Install")) return;
         await Run(pending, "Checking track packs…", false, started);
     }
 
@@ -233,7 +246,7 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
         var failure = await library.Install(pending, message, highQuality, started);
         if (library.Closed) return;
         await library.Refresh();
-        if (failure is { } wrong) MessageBox.Show(owner, wrong.Message, wrong.Source.Label, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (failure is { } wrong) Tell(wrong.Source.Label, wrong.Message);
     }
 
     public async Task ChooseSource(CustomTrackSource source)
@@ -255,17 +268,16 @@ internal sealed class CustomTrackActions(string root, CustomTrackLibrary library
                 await Task.Run(() => CustomTracks.ChooseFolder(root, source, dialog.SelectedPath));
             }
         }
-        catch (IOException error) { MessageBox.Show(owner, error.Message, source.Label, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        catch (IOException error) { Tell(source.Label, error.Message); return; }
         await library.Refresh();
     }
 
     public async Task Uninstall(CustomTrackSource source)
     {
         if (library.IsWorking) return;
-        if (MessageBox.Show(owner, new CustomTrackText(source, library.Status(source)).UninstallQuestion,
-                "Uninstall " + source.RouteLabel, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+        if (!Ask("Uninstall " + source.RouteLabel, new CustomTrackText(source, library.Status(source)).UninstallQuestion, "Uninstall", careful: true)) return;
         try { await Task.Run(() => CustomTracks.Remove(root, source)); }
-        catch (IOException error) { MessageBox.Show(owner, error.Message, source.Label, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (IOException error) { Tell(source.Label, error.Message); }
         await library.Refresh();
     }
 }

@@ -294,12 +294,7 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
         previewVrFixes.CheckedChanged += (_, _) => UpdateRequestedSession();
         Section(settings, "Launcher preferences");
         Field(settings, "Modern interface", modernInterface);
-        settings.Controls.Add(TextLabel("Preview the red-accented Modern interface, or switch off for Classic. Save settings or launch to keep your choice. Both follow Windows light/dark and high-contrast settings."));
-        modernInterface.CheckedChanged += (_, _) =>
-        {
-            LauncherAppearance.Modern = modernInterface.Checked;
-            LauncherAppearance.Apply(this);
-        };
+        settings.Controls.Add(TextLabel("On opens the new launcher window from the next start. Off keeps this Classic window. Save settings or launch to keep your choice."));
         settings.Controls.Add(defaults);
         settings.Controls.Add(TextLabel("Reset all launcher choices, including startup and diagnostics options. Save settings or launch to keep the reset. Installed game settings and driving bindings are unchanged."));
         settings.Controls.Add(HelpLink("Settings and recovery"));
@@ -684,6 +679,11 @@ internal sealed partial class MainForm : LauncherForm, ILaunchWindow
         return dialog.ShowDialog(this) == DialogResult.OK ? null : dialog.Failure?.Message ?? "";
     }
     VrLayerRecoveryChoice ILaunchWindow.AskLayerRecovery(VrLayerRecovery request) => VrLayerRecoveryForm.Confirm(this, request);
+    (bool Launch, bool DontAskAgain) ILaunchWindow.AskMissingDevices(IReadOnlyList<string> names)
+    {
+        var page = LaunchDialogs.MissingDevicesPage(names);
+        return (TaskDialog.ShowDialog(this, page) == page.Buttons[0], page.Verification!.Checked);
+    }
     void ILaunchWindow.ShowProblem(string title, string text) => MessageBox.Show(this, text, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
 
     private void UpdateLayerBypassSummary() => layerBypassSummary.Text = LauncherPresentation.LayerBypasses(VrApiLayers.Remembered(client.Artifacts).Count);

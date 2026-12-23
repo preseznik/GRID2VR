@@ -22,6 +22,8 @@ internal interface ILaunchWindow : IWin32Window
     // Null once the new cockpit textures are ready; empty when cancelled, otherwise what failed.
     string? PrepareCockpitTextures();
     VrLayerRecoveryChoice AskLayerRecovery(VrLayerRecovery request);
+    // Bound controllers are not connected. Don't ask again counts only with a launch.
+    (bool Launch, bool DontAskAgain) AskMissingDevices(IReadOnlyList<string> names);
     void ShowProblem(string title, string text);
 }
 
@@ -40,7 +42,9 @@ internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window)
     public async Task Launch(bool vr)
     {
         DownloadCleanup.PauseForLaunch();
-        if (!LaunchDialogs.EnsureCockpitTextures(window) || !LaunchDialogs.CheckDrivingDevices(window, client)) return;
+        if (!LaunchDialogs.EnsureCockpitTextures(window)) return;
+        var devices = ""; // Kept for the launch message, which would replace it at once.
+        if (!LaunchDialogs.CheckDrivingDevices(window, client, text => devices += (devices.Length > 0 ? " " : "") + text)) { window.SetNotice(devices); return; }
         window.OpenProgress(vr);
         await Task.Yield();
         if (window.Closed) return;
@@ -64,7 +68,7 @@ internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window)
             grace = DateTime.UtcNow.AddSeconds(10);
             window.ShowProgress(new("Starting the launch worker…"));
             window.SetState("Starting session…");
-            window.SetNotice(LauncherPresentation.LaunchNotice(vr, choices.RecenterKey, choices.RecenterModifiers, layerWarning, window.HasProgressWindow));
+            window.SetNotice(LauncherPresentation.LaunchNotice(vr, choices.RecenterKey, choices.RecenterModifiers, layerWarning, window.HasProgressWindow) + (devices.Length > 0 ? "\n" + devices : ""));
         }
         catch (Exception error) { window.ShowProgress(new(error.Message, Failed: true)); throw; }
     }
@@ -120,29 +124,32 @@ internal static class LaunchDialogs
     }
 
     // False when the player cancelled the launch to connect a controller.
-    public static bool CheckDrivingDevices(ILaunchWindow window, SessionClient client) => DrivingDeviceCheck.Run(client.Root, () =>
+    public static bool CheckDrivingDevices(ILaunchWindow window, SessionClient client, Action<string> notice) => DrivingDeviceCheck.Run(client.Root, () =>
     {
         try { using var input = new DrivingInput(window.Handle); return input.Devices.Select(d => (d.Id, d.Product, d.Name)).ToList(); }
         catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return null; }
-    }, names =>
+    }, window.AskMissingDevices, notice);
+
+    public static (string Heading, string Text) MissingDevices(IReadOnlyList<string> names, string place)
     {
-        var page = MissingDevicesPage(names);
-        return (TaskDialog.ShowDialog(window, page) == page.Buttons[0], page.Verification!.Checked);
-    }, window.SetNotice);
+        var one = names.Count == 1;
+        return (one ? $"A controller from {place} is not connected" : $"Controllers from {place} are not connected",
+            "Not connected: " + string.Join(", ", names) + ".\n\n" +
+            (one ? "If you launch anyway, its bindings and force feedback will not work in this session. To use it, cancel, connect it, then launch again."
+                 : "If you launch anyway, their bindings and force feedback will not work in this session. To use them, cancel, connect them, then launch again."));
+    }
 
     // Named buttons: the choice is launching without the controller or stopping to connect it.
     // Don't ask again is kept only with Launch anyway; a cancelled launch asks again next time.
     internal static TaskDialogPage MissingDevicesPage(IReadOnlyList<string> names)
     {
-        var one = names.Count == 1;
+        var (heading, text) = MissingDevices(names, "Driving controls");
         var cancel = new TaskDialogButton("Cancel launch");
         return new TaskDialogPage
         {
             Caption = "Driving controls",
-            Heading = one ? "A controller from Driving controls is not connected" : "Controllers from Driving controls are not connected",
-            Text = "Not connected: " + string.Join(", ", names) + "." + Environment.NewLine + Environment.NewLine +
-                (one ? "If you launch anyway, its bindings and force feedback will not work in this session. To use it, cancel, connect it, then launch again."
-                     : "If you launch anyway, their bindings and force feedback will not work in this session. To use them, cancel, connect them, then launch again."),
+            Heading = heading,
+            Text = text,
             Icon = TaskDialogIcon.Warning,
             Buttons = { new TaskDialogButton("Launch anyway"), cancel },
             DefaultButton = cancel,

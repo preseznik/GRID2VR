@@ -40,7 +40,7 @@ internal sealed class ShellWindow : Window
         Loaded += (_, _) => Restore();
         SystemEvents.UserPreferenceChanged += PreferencesChanged;
         Closed += (_, _) => { SystemEvents.UserPreferenceChanged -= PreferencesChanged; Shell.Close(); };
-        KeyDown += (_, e) => { if (e.Key == Key.F1) { e.Handled = true; Shell.ShowAbout(); } };
+        KeyDown += (_, e) => { if (e.Key == Key.F1) { e.Handled = true; Shell.ShowHelp(); } };
     }
 
     private void Restore()
@@ -92,15 +92,13 @@ internal sealed class ShellWindow : Window
     /// <summary>Runs the launcher until its window closes. Checks supply their own window.</summary>
     public static void Run(SessionClient client, Func<ShellWindow>? create = null)
     {
-        LauncherAppearance.Modern = true; // Dialogs shared with Classic use their red style.
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         Theme.Apply(app.Resources);
         var window = create?.Invoke() ?? new ShellWindow(client);
         app.SessionEnding += (_, _) => window.leaving = true;
         app.DispatcherUnhandledException += (_, e) => { e.Handled = true; ModernLauncher.Log(client, e.Exception); window.Shell.Report(e.Exception); };
-        // An update closes the launcher once its installer has started: first the dialog it was
-        // started from, then this window.
-        UpdateFlow.ExitLauncher = () => { System.Windows.Forms.Application.Exit(); app.Dispatcher.BeginInvoke(window.Leave); };
+        // An update closes the launcher once its installer has started.
+        UpdateFlow.ExitLauncher = () => app.Dispatcher.BeginInvoke(window.Leave);
         try
         {
             window.ContentRendered += Start;
@@ -108,6 +106,6 @@ internal sealed class ShellWindow : Window
         }
         finally { UpdateFlow.ExitLauncher = System.Windows.Forms.Application.Exit; }
 
-        async void Start(object? sender, EventArgs e) { window.ContentRendered -= Start; await window.Shell.Start(); }
+        async void Start(object? sender, EventArgs e) { window.ContentRendered -= Start; ModernLauncher.Opened(client); await window.Shell.Start(); }
     }
 }

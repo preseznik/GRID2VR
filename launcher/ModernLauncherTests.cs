@@ -28,9 +28,31 @@ internal static class ModernLauncherTests
     internal static void Run(string root, SessionClient client)
     {
         Draft();
+        Start(Path.Combine(client.Root, "start"));
         // Without this WPF draws nothing while Windows is locked. It must be set before WPF loads.
         AppContext.SetSwitch("Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable", true);
         Window(root, client);
+    }
+
+    // Which window opens, and what happens after one that never appeared.
+    private static void Start(string root)
+    {
+        var client = new SessionClient(root); var marker = ModernLauncher.OpeningPath(client);
+        Check(ModernLauncher.Wanted([], client) && !ModernLauncher.Wanted(["--classic"], client) && ModernLauncher.Wanted(["--modern"], client)); // A new installation.
+        foreach (var modern in new[] { false, true })
+        {
+            client.Save(new Choices { ModernInterface = modern });
+            Check(ModernLauncher.Wanted([], client) == modern && !ModernLauncher.Wanted(["--classic"], client) && ModernLauncher.Wanted(["--modern"], client));
+        }
+        var settings = Directory.GetFiles(root, "launcher-settings.json", SearchOption.AllDirectories).Single();
+        File.WriteAllText(settings, "{\"Car\":\"s15\"}"); Check(!ModernLauncher.Wanted([], client)); // Saved before there was a choice: Classic.
+        File.WriteAllText(settings, "{ broken"); Check(ModernLauncher.Wanted([], client)); // The window reports it.
+        // The last start ended before its window was up: Classic opens once and says why.
+        foreach (var left in new[] { "1999999999", "", Environment.ProcessId.ToString() })
+        {
+            File.WriteAllText(marker, left);
+            Check(ModernLauncher.Run(client) is { } reason && reason.Contains("did not finish opening last time", StringComparison.Ordinal) && !File.Exists(marker));
+        }
     }
 
     private static void Draft()
@@ -107,6 +129,13 @@ internal static class ModernLauncherTests
         ModernSettingsTests.Run(root, client, app);
     }
 
+    private static M.Color Rgb(int value) => M.Color.FromRgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
+    internal static readonly (string Name, (M.Color, M.Color, M.Color, M.Color, M.Color) Colours)[] ContrastThemes =
+    [
+        ("Aquatic", (Rgb(0x202020), Rgb(0xFFFFFF), Rgb(0x8EE3F0), Rgb(0x263B50), Rgb(0xA6A6A6))), ("Desert", (Rgb(0xFFFAEF), Rgb(0x3D3D3D), Rgb(0x903909), Rgb(0xFFF5E3), Rgb(0x676767))),
+        ("Dusk", (Rgb(0x2D3236), Rgb(0xFFFFFF), Rgb(0xA1BFDE), Rgb(0x212D3B), Rgb(0xA6A6A6))), ("Night sky", (Rgb(0x000000), Rgb(0xFFFFFF), Rgb(0xD6B4FD), Rgb(0x2B2B2B), Rgb(0xA6A6A6))),
+    ];
+
     // The colours keep text readable in both themes: 4.5 for text, 3 for control edges.
     private static void Contrast()
     {
@@ -119,6 +148,14 @@ internal static class ModernLauncherTests
             Check(Ratio(c["OnAccent"], c["Accent"]) >= 4.5 && Ratio(c["OnGo"], c["Go"]) >= 4.5 && Ratio(c["OnGo"], c["GoHover"]) >= 4.5);
             foreach (var back in new[] { "Surface", "Cell" }) Check(Ratio(c["Edge"], c[back]) >= 3);
         }
+        // The contrast themes Windows 11 comes with.
+        var chosen = Theme.Chosen;
+        foreach (var (name, theme) in ContrastThemes)
+        {
+            Theme.Chosen = () => theme; var c = Theme.Colours(true, contrast: true);
+            if (Ratio(c["Ink"], c["Surface"]) < 4.5 || Ratio(c["Accent"], c["Surface"]) < 4.5 || Ratio(c["OnAccent"], c["Accent"]) < 4.5 || Ratio(c["Off"], c["Surface"]) < 3) throw new Exception("Modern launcher: unreadable in the contrast theme " + name);
+        }
+        Theme.Chosen = chosen;
         Check(Theme.Colours(true, contrast: true).Keys.Order().SequenceEqual(Theme.Colours(true, contrast: false).Keys.Order()));
     }
 
@@ -203,7 +240,7 @@ internal static class ModernLauncherTests
 
     private static void Pictures(string root, Shell shell, Choices saved, W.Application app)
     {
-        shell.Draft.Load(saved); shell.Act(() => { });
+        shell.Draft.Load(saved); shell.Act(() => { }); FitsEverywhere(shell, "Drive");
         foreach (var dark in new[] { true, false })
         {
             Theme.Apply(app.Resources, dark, contrast: false); var theme = dark ? "dark" : "light";
@@ -291,6 +328,26 @@ internal static class ModernLauncherTests
     }
 
     internal const double Scale = 1.5; // As on a display set to 150%.
+    // Everything fits at every width the window lays out differently, on displays set to 100, 150 and 200%.
+    internal static void FitsEverywhere(W.FrameworkElement view, string name)
+    {
+        foreach (var scale in new[] { 1, 2, Scale })
+        {
+            foreach (var width in new[] { 460, 900, 1320 })
+            {
+                SetScale(view, scale); Lay(view, width, 900); SetScale(view, scale); Lay(view, width, 900); // Parts first shown at this width follow the second time.
+                if (All(view).OfType<W.FrameworkElement>().FirstOrDefault(p => p.IsVisibleIn(view) && M.VisualTreeHelper.GetDpi(p).DpiScaleX != scale) is { } other) throw new Exception($"Modern launcher {name}: {other.GetType().Name} {other.Name} is not drawn at {scale:0%}.");
+                Fits(view, $"{name} {width} at {scale:0%}");
+            }
+        }
+    }
+
+    // As a window does on another display. WPF stops at a part that has the new scale already, whatever is inside it, so all get another one first.
+    private static void SetScale(W.FrameworkElement view, double scale)
+    {
+        M.VisualTreeHelper.SetRootDpi(view, new(3, 3)); M.VisualTreeHelper.SetRootDpi(view, new(scale, scale));
+        foreach (var part in All(view).OfType<W.UIElement>()) part.InvalidateMeasure();
+    }
 
     internal static void Lay(W.FrameworkElement view, double width, double height)
     {
@@ -321,15 +378,15 @@ internal static class ModernLauncherTests
             {
                 // Its own room, or that of the button around it, holds the whole line.
                 var copy = new C.TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, UseLayoutRounding = text.UseLayoutRounding };
-                copy.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+                M.VisualTreeHelper.SetRootDpi(copy, M.VisualTreeHelper.GetDpi(view)); copy.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
                 if (text.ActualWidth + 1.1 < copy.DesiredSize.Width) throw new Exception($"Modern launcher {name}: text is cut off: {text.Text}");
-                if (text.TemplatedParent is C.ContentPresenter { TemplatedParent: C.Primitives.ButtonBase button } && copy.DesiredSize.Width > button.ActualWidth + .6) throw new Exception($"Modern launcher {name}: caption is cut off: {text.Text}");
+                if (text.TemplatedParent is C.ContentPresenter { TemplatedParent: C.Primitives.ButtonBase button } && copy.DesiredSize.Width > button.ActualWidth + .6) throw new Exception($"Modern launcher {name}: caption is cut off: {text.Text}, {copy.DesiredSize.Width} in {button.ActualWidth}");
             }
             // Wrapped text gets the height its lines need.
             if (part is C.TextBlock { TextWrapping: W.TextWrapping.Wrap, Text.Length: > 0 } lines && double.IsInfinity(lines.MaxHeight))
             {
                 var copy = new C.TextBlock { Text = lines.Text, TextWrapping = lines.TextWrapping, FontFamily = lines.FontFamily, FontSize = lines.FontSize, FontWeight = lines.FontWeight, LineHeight = lines.LineHeight, UseLayoutRounding = lines.UseLayoutRounding };
-                copy.Measure(new(lines.ActualWidth + 1, double.PositiveInfinity)); // Rounded widths are up to a pixel short.
+                M.VisualTreeHelper.SetRootDpi(copy, M.VisualTreeHelper.GetDpi(view)); copy.Measure(new(lines.ActualWidth + 1, double.PositiveInfinity)); // Rounded widths are up to a pixel short.
                 if (lines.ActualHeight + 1.1 < copy.DesiredSize.Height) throw new Exception($"Modern launcher {name}: only {lines.ActualHeight} of {copy.DesiredSize.Height} high at width {lines.ActualWidth}: {lines.Text}");
             }
         }

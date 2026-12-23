@@ -74,7 +74,7 @@ public sealed class PageHead : DockPanel
 {
     private readonly TextBlock title = new();
     private readonly NewMark mark = new() { Margin = new Thickness(10, 8, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly HelpLink help = new() { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16, 0, 0, 4) };
+    private readonly HelpLink help = new() { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16, 0, 0, 4), Visibility = Visibility.Collapsed };
     public PageHead()
     {
         LastChildFill = false; Margin = new Thickness(0, 0, 0, 16);
@@ -83,14 +83,16 @@ public sealed class PageHead : DockPanel
     }
     public string Title { get => title.Text; set { title.Text = value; AutomationProperties.SetName(help, "Instructions for " + value); } }
     public string New { get => mark.For; set => mark.For = value; }
-    // The topic in Help / About.
-    public string Topic { get => help.Topic; set => help.Topic = value; }
+    // The topic in Help and about.
+    public string Topic { get => help.Topic; set { help.Topic = value; help.Visibility = Visibility.Visible; } }
 }
 
-/// <summary>Opens a topic of Help / About. The shell answers the click.</summary>
+/// <summary>Opens a topic of Help and about. The shell answers the click.</summary>
 public sealed class HelpLink : Button
 {
     public string Topic { get; set; } = "";
+    // The heading in it to begin at.
+    public string Section { get; set; } = "";
     public HelpLink() { Content = "Instructions"; SetResourceReference(StyleProperty, "Link"); }
 }
 
@@ -210,7 +212,7 @@ public sealed class Segments : ContentControl
     internal void Fill(IReadOnlyList<ContentItem> items, string? prefix = null, Func<string, string>? help = null)
     {
         Panel panel = Tabs ? new StackPanel { Orientation = Orientation.Horizontal } : new UniformGrid { Rows = 1 };
-        KeyboardNavigation.SetDirectionalNavigation(panel, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Once);
+        ChoiceKeys.Attach(panel);
         foreach (var item in items)
         {
             var button = new RadioButton { Name = (prefix ?? Name) + item.Id, Content = item.Label, Tag = item.Id };
@@ -232,6 +234,22 @@ public sealed class Segments : ContentControl
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
         protected override string GetClassNameCore() => nameof(Segments);
+    }
+}
+
+/// <summary>The keys in a row of choices: Tab stops once, on the chosen one, and the arrows choose.
+/// WPF by itself would stop on the first one, and the arrows would only move the focus.</summary>
+internal static class ChoiceKeys
+{
+    public static void Attach(Panel panel)
+    {
+        KeyboardNavigation.SetDirectionalNavigation(panel, KeyboardNavigationMode.Cycle); KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Once);
+        panel.GotKeyboardFocus += (_, e) =>
+        {
+            if (InputManager.Current.MostRecentInputDevice is not KeyboardDevice || e.NewFocus is not RadioButton item) return;
+            if (e.OldFocus is RadioButton from && panel.Children.Contains(from)) item.IsChecked = true;
+            else if (panel.Children.OfType<RadioButton>().FirstOrDefault(choice => choice.IsChecked == true) is { } chosen && chosen != item) chosen.Focus();
+        };
     }
 }
 

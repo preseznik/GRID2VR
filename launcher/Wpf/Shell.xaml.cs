@@ -28,18 +28,19 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         new("Controls", "Controls", "\uE7FC", s => new ControlsPage(s)),
         new("Career", "Career", "\uE77B", s => new CareerPage(s), "The career your launches use, and new or copied careers."),
         new("System", "System", "\uE713", s => new SystemPage(s), "Headset connection, VR rendering, startup, updates, diagnostics and recovery."),
+        new("Help", "Help and about", "\uE897", s => new HelpPage(s)),
     ];
 
     private readonly SessionClient client;
     private readonly LaunchSequence launch;
     private readonly ProfileStore? profiles;
+    private readonly List<(PageInfo Page, RadioButton Item)> navigation = [];
     private readonly Dictionary<string, FrameworkElement> made = [];
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(2) }, clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly CancellationTokenSource cleanup = new();
     private bool loaded, known, busy, polling, pending, active, headset, stopped, queryingHeadset, closed, refreshing;
     private string page = "Drive";
     private int layout = -1;
-    private AppRelease? release;
 
     public LauncherDraft Draft { get; } = new();
     public CustomTrackLibrary Library { get; }
@@ -73,7 +74,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     {
         client = value; profiles = profileStore; Present = view => view.Show(this);
         launch = new LaunchSequence(client, this);
-        Library = new CustomTrackLibrary(client.Root); Installs = new CustomTrackActions(client.Root, Library, this);
+        Library = new CustomTrackLibrary(client.Root); Installs = new CustomTrackActions(client.Root, Library, this, AskAboutTrack, ((ILaunchWindow)this).ShowProblem);
         Updating = new UpdateFlow(client.Root, releaseCheck);
         Updating.UpdateAvailable += ShowUpdate;
         InitializeComponent();
@@ -81,14 +82,17 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         VersionText.Text = $"{Updates.CurrentVersion} {BuildInfo.Channel}";
         foreach (var info in pages)
         {
-            var item = new RadioButton { Name = "Nav" + info.Id, Content = info.Label, Tag = info.Icon, GroupName = "Pages", IsChecked = info.Id == page };
+            var help = info.Id == "Help"; // At the bottom, under the name instructions and tooltips use.
+            var item = new RadioButton { Name = help ? "HelpAbout" : "Nav" + info.Id, Content = info.Label, Tag = info.Icon, GroupName = "Pages", IsChecked = info.Id == page };
             AutomationProperties.SetName(item, info.Label);
             item.SetResourceReference(StyleProperty, "Nav");
             item.Checked += (_, _) => Open(info.Id);
-            Nav.Children.Add(item);
+            if (help) HelpSlot.Child = item; else Nav.Children.Add(item);
+            navigation.Add((info, item));
         }
+        ChoiceKeys.Attach(Nav);
         Session.Attach(this);
-        AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) => { if (e.OriginalSource is HelpLink link) ShowAbout(link.Topic); }));
+        AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, e) => { if (e.OriginalSource is HelpLink link) ShowHelp(link.Topic, link.Section); }));
         Tips.Apply(this);
         ShowPage();
         Draft.Changed += Refresh;
@@ -210,9 +214,9 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         var names = next == 2; var narrow = next == 0;
         NavColumn.Width = new GridLength(names ? 204 : 64); NavPane.Padding = names ? new Thickness(14, 18, 0, 14) : new Thickness(6, 14, 0, 10);
         Logo.Width = names ? 112 : 46; Logo.Margin = names ? new Thickness(14, 0, 0, 20) : new Thickness(3, 0, 0, 14);
-        foreach (var (item, label) in Nav.Children.Cast<RadioButton>().Zip(pages.Select(p => p.Label))) { item.Content = names ? label : null; item.ToolTip = names ? null : label; }
-        HelpAbout.Content = names ? "Help and about" : null; UpdateAvailable.Content = names ? "New version" : null; LauncherView.Content = names ? "Advanced" : null; ViewLabel.Visibility = DrivePage.Shown(!names);
-        AutomationProperties.SetName(HelpAbout, "Help and about"); AutomationProperties.SetName(UpdateAvailable, "New version available"); AutomationProperties.SetName(LauncherView, "Advanced view");
+        foreach (var (info, item) in navigation) { item.Content = names ? info.Label : null; if (info.Id != "Help") item.ToolTip = names ? null : info.Label; }
+        UpdateAvailable.Content = names ? "New version" : null; LauncherView.Content = names ? "Advanced" : null; ViewLabel.Visibility = DrivePage.Shown(!names);
+        AutomationProperties.SetName(UpdateAvailable, "New version available"); AutomationProperties.SetName(LauncherView, "Advanced view");
         VersionText.Visibility = DrivePage.Shown(names);
         Page.Margin = narrow ? new Thickness(18, 18, 18, 18) : new Thickness(30, 24, 30, 24);
         Bar.Visibility = DrivePage.Shown(narrow);
@@ -231,8 +235,9 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     internal void Open(string id)
     {
+        if (id == "Help" && page != "Help") { HelpFrom = page; helpFromOffset = PageScroll.VerticalOffset; }
         page = id; ShowPage();
-        foreach (RadioButton item in Nav.Children) item.IsChecked = item.Name == "Nav" + id;
+        foreach (var (info, item) in navigation) item.IsChecked = info.Id == id;
         SessionToggle.IsChecked = false;
         PageScroll.ScrollToTop();
     }
@@ -300,6 +305,12 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     public void Say(string text) => Notice(text);
     public bool Ask(string title, string heading, string text, string answer) { var ask = new QuestionView(title, heading, text, [answer]); Present(ask); return ask.Answer == 0; }
+    // The question itself is the heading, and what it means follows.
+    private bool AskAboutTrack(string title, string text, string answer, bool careful)
+    {
+        var end = text.IndexOf('?') + 1;
+        var ask = new QuestionView(title, text[..end], text[end..].Trim(), [answer], first: careful ? -1 : 0); Present(ask); return ask.Answer == 0;
+    }
     private void Notice(string text) { NoticeText = text.Trim(); Refresh(); }
     internal void Report(Exception error) { if (!closed) Notice("Something went wrong: " + error.Message); }
 
@@ -427,6 +438,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     void ILaunchWindow.LayersRemembered() { if (made.TryGetValue("System", out var system)) ((SystemPage)system).ShowLayers(); }
     string? ILaunchWindow.PrepareCockpitTextures() { var view = new CockpitTextureView(client); Present(view); return view.Problem; }
     VrLayerRecoveryChoice ILaunchWindow.AskLayerRecovery(VrLayerRecovery request) { var view = new LayerRecoveryView(request); Present(view); return view.Choice; }
+    (bool Launch, bool DontAskAgain) ILaunchWindow.AskMissingDevices(IReadOnlyList<string> names) { var view = new MissingDevicesView(names); Present(view); return view.Choice; }
     void ILaunchWindow.ShowProblem(string title, string text) => Present(new QuestionView(title, title, text, []));
 
     // --- Careers, layers and updates ----------------------------------------------------
@@ -443,28 +455,42 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
 
     // --- Help ---------------------------------------------------------------------------
 
-    private void AboutClick(object sender, RoutedEventArgs e) => ShowAbout();
-    // Simple view has no System page; Help / About offers the same update.
+    // Simple view has no System page; Help and about offers the same update.
     private void UpdateClick(object sender, RoutedEventArgs e)
     {
-        if (!Advanced) { ShowAbout(); return; }
+        if (!Advanced) { ShowHelp(HelpPage.About); return; }
         Open("System"); ((SystemPage)made["System"]).Select("Updates");
     }
-    public async void ShowAbout(string? topic = null)
+    // The page Help was opened from, and where it was scrolled to.
+    public string HelpFrom { get; private set; } = "Drive";
+    private double helpFromOffset;
+    // Without a topic: the one about the page in front.
+    public void ShowHelp(string topic = "", string section = "")
     {
-        using (var dialog = new AboutForm(client.Root, Draft.Current.RecenterKey, Draft.Current.RecenterModifiers, topic, launcherUpdates: Updating, knownUpdate: release))
-        {
-            dialog.UpdateAvailable += ShowUpdate;
-            dialog.ShowDialog(this);
-            if (closed) return;
-            await Updating.Start(checkAtStartup: false);
-            if (!closed) Updating.SetRelease(dialog.AvailableUpdate);
-        }
+        if (topic.Length == 0 && page == "Help") return;
+        if (topic.Length == 0) topic = page;
+        Open("Help"); ((HelpPage)made["Help"]).Select(topic, section);
+    }
+    public void CloseHelp()
+    {
+        var offset = helpFromOffset; Open(HelpFrom);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => PageScroll.ScrollToVerticalOffset(offset));
+    }
+    // Brings a height inside a part of the page to the top.
+    internal void ScrollTo(UIElement part, double height) => PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset + part.TranslatePoint(new(0, height), PageScroll).Y - 20);
+    public void Browse(string address)
+    {
+        try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true }); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { Notice(error.Message); }
+    }
+    public void OpenReadme()
+    {
+        try { Process.Start(new ProcessStartInfo("notepad.exe", [Path.Combine(client.Root, "README.md")])); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { Notice(error.Message); }
     }
     private void ShowUpdate(AppRelease? value)
     {
         if (closed) return;
-        release = value;
         UpdateAvailable.Visibility = DrivePage.Shown(value is not null);
         if (value is not null) Tips.Set(UpdateAvailable, $"Version {value.Tag} is available. Open this to review and install it.");
     }

@@ -204,7 +204,7 @@ internal static class LauncherRulesTests
         Check(!Launch(Wheel(), [], (false, true)) && DrivingControls.Load(root).WarnMissingDevices);
         Check(Launch(Wheel(), [], (true, false)) && asked == 1 && said.Count == 0 && DrivingControls.Load(root).WarnMissingDevices);
         Check(Launch(Wheel(), [], (true, true)) && said.Single().StartsWith("This warning is off now.", StringComparison.Ordinal) && !DrivingControls.Load(root).WarnMissingDevices);
-        Check(Launch(Wheel(warn: false), []) && asked == 0 && said.Single() == "Not connected: G29. Launching without it; Driving controls can turn this warning back on.");
+        Check(Launch(Wheel(warn: false), []) && asked == 0 && said.Single() == "Not connected: G29. Launching without it; your driving bindings can turn this warning back on.");
     }
 
     private static void KeyPresses()

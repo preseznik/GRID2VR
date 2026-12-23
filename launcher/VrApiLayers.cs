@@ -96,7 +96,7 @@ internal static class VrApiLayers
     {
         if (layers.Count > MaxLayers || layers.Any(layer => !layer.Valid)) throw new IOException("Invalid OpenXR layer bypass.");
         var text = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(layers, Json));
-        return text.Length <= 16384 ? text : throw new IOException("Too many OpenXR layer bypasses. Re-enable some under Settings → VR compatibility.");
+        return text.Length <= 16384 ? text : throw new IOException("Too many OpenXR layer bypasses. Re-enable some under VR compatibility.");
     }
 
     internal static List<VrLayerBypass> Read(JsonElement root, string property)

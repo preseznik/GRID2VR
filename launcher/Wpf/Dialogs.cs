@@ -78,6 +78,22 @@ internal sealed class QuestionView : DialogView
     }
 }
 
+/// <summary>Bound controllers are not connected: launch without them, or stop and connect them.</summary>
+internal sealed class MissingDevicesView : DialogView
+{
+    private readonly CheckBox dontAsk = new() { Name = "DontAskAgain", Content = "Don't ask again", Margin = new Thickness(0, 18, 0, 0) };
+    private bool launch;
+    public (bool Launch, bool DontAskAgain) Choice => (launch, dontAsk.IsChecked == true);
+
+    public MissingDevicesView(IReadOnlyList<string> names) : base("Controls")
+    {
+        var (heading, text) = LaunchDialogs.MissingDevices(names, "your bindings");
+        Text(heading, "Section", 10, "Heading"); Text(text, "Text", name: "Explanation"); Body.Children.Add(dontAsk);
+        Button("Launch anyway", "LaunchAnyway", () => { launch = true; Finish(); });
+        First = Button("Cancel launch", "CancelDialog", Finish, cancels: true);
+    }
+}
+
 /// <summary>An OpenXR layer stops VR: what stops working without it, and whether to retry that way.</summary>
 internal sealed class LayerRecoveryView : DialogView
 {
@@ -92,7 +108,7 @@ internal sealed class LayerRecoveryView : DialogView
         Text(string.Join("\n\n", request.Layers.Select(layer => layer.DisplayName + ": " + layer.Consequence)), "Text", 12, "LayerConsequences");
         Text("Retry with these layers disabled for GRID2VR? Other applications keep their current settings.", "Text");
         Body.Children.Add(remember);
-        Text("Remembered choices can be removed in System → VR.", "Hint");
+        Text("Remembered choices can be removed under System › VR.", "Hint");
         details.Text = request.Message + "\n\n" + request.Report; details.SetResourceReference(StyleProperty, "Message"); AutomationProperties.SetName(details, "Details");
         Body.Children.Add(details);
         Button show = null!;

@@ -53,9 +53,9 @@ internal static class Program
             }
             var client = new SessionClient(root);
             string? failure = null;
-            if (args is ["--modern"])
+            if (ModernLauncher.Wanted(args, client))
             {
-                failure = ModernLauncher.Run(client);
+                failure = ModernLauncher.Run(client, retry: args is ["--modern"]);
                 if (failure is null) return 0;
             }
             Application.Run(new MainForm(client) { StartNotice = failure });

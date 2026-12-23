@@ -27,17 +27,21 @@ internal static class Theme
         else target.MergedDictionaries[0] = colours;
     }
 
+    // The contrast theme chosen in Windows. Tests draw with those Windows comes with.
+    internal static Func<(Color Back, Color Text, Color Mark, Color OnMark, Color Off)> Chosen { get; set; } =
+        () => (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor, SystemColors.GrayTextColor);
+
     internal static Dictionary<string, Color> Colours(bool dark, bool contrast)
     {
         static Color C(Drawing value) => Color.FromRgb(value.R, value.G, value.B);
         static Color H(int rgb) => Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
         if (contrast)
         {
-            Color back = SystemColors.WindowColor, text = SystemColors.WindowTextColor, mark = SystemColors.HighlightColor, onMark = SystemColors.HighlightTextColor;
+            var (back, text, mark, onMark, off) = Chosen();
             return new()
             {
                 ["Surface"] = back, ["Cell"] = back, ["Side"] = back, ["Tint"] = back, ["Ink"] = text, ["Muted"] = text, ["Line"] = text, ["Edge"] = text,
-                ["Accent"] = mark, ["OnAccent"] = onMark, ["Go"] = mark, ["GoHover"] = mark, ["OnGo"] = onMark, ["Off"] = SystemColors.GrayTextColor, ["Divider"] = text,
+                ["Accent"] = mark, ["OnAccent"] = onMark, ["Go"] = mark, ["GoHover"] = mark, ["OnGo"] = onMark, ["Off"] = off, ["Divider"] = text,
             };
         }
         return new()

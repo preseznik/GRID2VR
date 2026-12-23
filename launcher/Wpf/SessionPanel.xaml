@@ -1,6 +1,7 @@
 <UserControl x:Class="GRID2VR.Wpf.SessionPanel" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf" Focusable="False">
-  <DockPanel>
-    <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+  <!-- Tab goes from top to bottom, as it looks. -->
+  <DockPanel KeyboardNavigation.TabNavigation="Local">
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
       <TextBox x:Name="SessionNotice" Style="{DynamicResource Message}" MaxHeight="132" Margin="0,0,0,14" AutomationProperties.Name="Session message" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="LaunchBlock" Style="{DynamicResource Hint}" Margin="0,0,0,14" AutomationProperties.LiveSetting="Polite"/>
       <DockPanel Margin="0,0,0,12"><Button x:Name="SaveSettings" DockPanel.Dock="Right" Style="{DynamicResource Link}" Content="Save settings" Click="SaveClick"/><TextBlock x:Name="SavedText" Style="{DynamicResource Label}" VerticalAlignment="Center"/></DockPanel>
@@ -18,7 +19,7 @@
       </StackPanel>
       <Button x:Name="OpenLogs" Style="{DynamicResource Link}" Margin="0,12,0,0" Content="Open logs" Click="LogsClick"/>
     </StackPanel>
-    <ScrollViewer x:Name="Facts" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-14,0"><Grid Margin="0,0,14,0">
+    <ScrollViewer x:Name="Facts" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-14,0" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0"><Grid Margin="0,0,14,0">
       <StackPanel x:Name="ReadyPart">
         <TextBlock x:Name="SessionStatus" Style="{DynamicResource Text}" Foreground="{DynamicResource Muted}" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="Headline" Style="{DynamicResource Title}" FontSize="23" LineHeight="27" Margin="0,8,0,4"/>

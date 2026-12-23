@@ -1,0 +1,21 @@
+<g:SettingsPage x:Class="GRID2VR.Wpf.HelpPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf" SizeChanged="Arrange">
+  <StackPanel>
+    <Button x:Name="LeaveHelp" Style="{DynamicResource Link}" Margin="0,0,0,8" Click="LeaveClick"/>
+    <g:PageHead Title="Help and about"/>
+    <ComboBox x:Name="TopicPicker" AutomationProperties.Name="Topic" Margin="0,4,0,24" SelectionChanged="PickerChosen"/>
+    <Grid Margin="0,6,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="TopicColumn"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <ListBox x:Name="HelpTopic" AutomationProperties.Name="Topics" VerticalAlignment="Top" Margin="0,0,28,0" SelectionChanged="ListChosen"/>
+      <RichTextBox x:Name="InstructionText" Grid.Column="1" Style="{DynamicResource Reading}" AutomationProperties.Name="Instructions" PreviewKeyDown="ReadingKeyDown" RequestBringIntoView="ReadingShown"/>
+      <StackPanel x:Name="AboutPart" Grid.Column="1">
+        <TextBlock Style="{DynamicResource Section}" Text="GRID2VR"/>
+        <TextBlock Style="{DynamicResource Text}" Margin="0,6,0,14" Text="Native cockpit VR and a desktop launcher for GRID 2, with direct practice, AI races and configurable controls."/>
+        <TextBox x:Name="BuildVersion" Style="{DynamicResource Message}" AutomationProperties.Name="Version and build"/>
+        <TextBlock Style="{DynamicResource Text}" Margin="0,14,0,14" FontWeight="SemiBold" Text="Developed by Bohloney"/>
+        <WrapPanel><Button x:Name="SupportPatreon" Style="{DynamicResource Link}" Content="Support on Patreon" Margin="0,0,24,0" Click="PatreonClick"/><Button x:Name="ReportIssue" Style="{DynamicResource Link}" Content="Report an issue" Margin="0,0,24,0" Click="IssueClick"/><Button x:Name="OpenReadme" Style="{DynamicResource Link}" Content="README" Click="ReadmeClick"/></WrapPanel>
+        <TextBlock Style="{DynamicResource Section}" Text="Updates" Margin="0,28,0,8"/>
+        <g:UpdatesView x:Name="Updates"/>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</g:SettingsPage>

@@ -60,7 +60,7 @@ internal static class DrivingDeviceCheck
         if (!controls.WarnMissingDevices)
         {
             notice("Not connected: " + string.Join(", ", names) + ". Launching without " + (names.Count == 1 ? "it" : "them") +
-                "; Driving controls can turn this warning back on.");
+                "; your driving bindings can turn this warning back on.");
             return true;
         }
         var (launch, dontAskAgain) = ask(names);
@@ -71,7 +71,7 @@ internal static class DrivingDeviceCheck
         }
         if (!dontAskAgain) return true;
         controls.WarnMissingDevices = false;
-        try { controls.Save(root); notice("This warning is off now. Driving controls can turn it back on."); }
+        try { controls.Save(root); notice("This warning is off now. Your driving bindings can turn it back on."); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice("Don't ask again was not saved: " + error.Message); }
         return true;
     }

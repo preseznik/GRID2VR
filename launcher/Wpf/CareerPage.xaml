@@ -1,6 +1,6 @@
 <g:SettingsPage x:Class="GRID2VR.Wpf.CareerPage" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf">
   <StackPanel>
-    <g:PageHead Title="Career" Topic="Profile"/>
+    <g:PageHead Title="Career" Topic="Career"/>
     <TextBlock x:Name="CareerUsed" Style="{DynamicResource Text}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
     <TextBlock x:Name="CareerMessage" Style="{DynamicResource Hint}" Margin="0,4,0,16" AutomationProperties.LiveSetting="Polite"/>
     <g:Columns MinColumn="250" Gap="24" RowGap="16">

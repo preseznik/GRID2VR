@@ -25,6 +25,24 @@ GitHub's **Latest** link selects Stable. **0.2.38 Experimental** improves SteamV
 
 Supported installed DLC appears in the Practice / Race car and track lists. Stable 0.2.0 includes cockpit views and per-car seat adjustment for the **25 supported DLC cars**, introduced in Experimental 0.1.9. Enable **VR cockpit** to start VR Practice / Race in cockpit view, and adjust each car under **Controls → Seat**. Cockpit preparation requires supported, unchanged DLC sources; if preparation fails, original cameras are retained. The game's DLC ownership requirements still apply. These implemented views do not imply completed headset validation: DLC startup, cockpit placement and per-car headset checks remain pending.
 
+## The new launcher window
+
+In the current development build, GRID2VR opens a new launcher window. It is not yet in the published downloads above. **Drive**, **Graphics**, **Cockpit**, **Controls**, **Career** and **System** are pages on the left. Your car, the headset connection, your last VR session and the launch buttons stay in view on the right. Settings, seats, bindings and careers are the same ones as before.
+
+If you had **Modern interface** off, you keep the Classic launcher. To change windows, set **Modern interface** (new window: **System → Launcher**, Classic: **Advanced → Settings**), save, and open GRID2VR again. If the new window cannot open, Classic opens instead and says why.
+
+The rest of this page uses Classic's names. In the new window, look here:
+
+| Classic | New window |
+| --- | --- |
+| **Simple / Advanced** beside **?** | **Advanced**, at the lower left |
+| **Controls → Seat** | **Cockpit**, under **Seat position** |
+| **Graphics → Cockpit textures** | **Cockpit**, under **Cockpit view** |
+| **Graphics**: HUD settings | **Cockpit**, under **HUD in VR** |
+| **Settings → VR compatibility**, FPS/GPU display | **System → VR** |
+| **Settings → Log history** | **System → Diagnostics** |
+| **Help / About** | **Help and about**, and **System → Updates** |
+
 ## While playing
 
 In the current development build, **Simple / Advanced** beside **?** switches between quick setup and the full options without changing your choices. **Quality preset** mirrors the game's five DX11 quality presets; Advanced exposes individual quality controls. **Potato / Low-End** selects Ultra Low quality, VR MSAA Off and 70% VR render scale. Save settings or launch to keep it. These additions are not yet in the published downloads above and still need game/headset acceptance.

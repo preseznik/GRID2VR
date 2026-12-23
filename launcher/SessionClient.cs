@@ -137,7 +137,8 @@ internal sealed class SessionClient(string root)
     {
         if (!File.Exists(SettingsPath)) return new();
         if (new FileInfo(SettingsPath).Length > 8192) throw new IOException("Launcher settings exceed their size limit.");
-        return ParseChoices(File.ReadAllText(SettingsPath));
+        try { return ParseChoices(File.ReadAllText(SettingsPath)); }
+        catch (JsonException error) { throw new IOException($"The launcher settings file is damaged. Delete {SettingsPath} and open GRID2VR again to start with the defaults.", error); }
     }
 
     internal static Choices ParseChoices(string text)
