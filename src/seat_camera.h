@@ -59,6 +59,32 @@ inline bool ExpectedPair(const CameraSettings& settings,uint32_t table,CameraPai
     }
     output=next;return true;
 }
+// The finished pose of a view, which the game copies for drawing every frame, also while
+// the race stands still: rotation (x,y,z,w), world position and vertical view angle.
+struct ViewPose {
+    std::array<float,4> rotation{};std::array<float,3> position{};float fov{};
+    bool operator==(const ViewPose&) const=default;
+};
+inline constexpr size_t viewRotation=0xb0,viewPosition=0xc0,viewFov=0xf0; // fov in radians
+inline ViewPose PoseOf(std::span<const uint8_t> object) {
+    ViewPose pose;std::memcpy(pose.rotation.data(),object.data()+viewRotation,16);std::memcpy(pose.position.data(),object.data()+viewPosition,12);
+    std::memcpy(&pose.fov,object.data()+viewFov,4);return pose;
+}
+// Where the game itself would put the cockpit view after the seat moves from `from` to `to` in
+// a car that stands still. Forward cockpit views are mounted straight in every car, so their
+// rotation is the car's.
+inline bool MovePose(ViewPose& pose,const CameraSettings& from,const CameraSettings& to) {
+    const auto& q=pose.rotation;float length{};
+    for(auto value:q)length+=value*value;
+    if(from.car!=to.car || !Valid(from) || !Valid(to) || !(std::abs(length-1)<.001f) || !(pose.fov>.1f && pose.fov<3.f))return false;
+    for(auto value:pose.position)if(!std::isfinite(value))return false;
+    const float x=(from.position.right-to.position.right)/100.f,y=(to.position.height-from.position.height)/100.f,z=(to.position.forward-from.position.forward)/100.f;
+    const float a=2*(q[1]*z-q[2]*y),b=2*(q[2]*x-q[0]*z),c=2*(q[0]*y-q[1]*x);
+    pose.position[0]+=x+q[3]*a+q[1]*c-q[2]*b;
+    pose.position[1]+=y+q[3]*b+q[2]*a-q[0]*c;
+    pose.position[2]+=z+q[3]*c+q[0]*b-q[1]*a;
+    pose.fov+=(to.fov-from.fov)*.0174532925f;return true;
+}
 inline bool Matches(std::span<const uint8_t> object,const CameraObject& expected,const CameraSettings& settings,size_t view,uint32_t table);
 // A base cockpit's reverse view loads from its camera bank at the seat. In VR, accept exactly
 // that complete authored view as the rear Look Back view still to be written: the snapshot

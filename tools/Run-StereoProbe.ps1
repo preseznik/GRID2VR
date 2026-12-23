@@ -43,6 +43,10 @@ param(
     [string]$CareerProfile='current',
     [ValidateRange(1.0,20.0)][ValidateScript({ $_ * 2 -eq [decimal]::Truncate($_ * 2) })][decimal]$HudDistance=1,
     [ValidateSet(0,1)][int]$HudFollowView=0,
+    # Size (%), height and sideways (degrees) of the VR HUD; empty is 100,0,0.
+    [ValidatePattern('^$|^\d{2,3},-?\d{1,2},-?\d{1,2}$')][string]$HudPlacement='',
+    # The player's wheel rotation in degrees, lock to lock, for the cockpit wheel; 0 leaves the game's 90 degrees each way.
+    [ValidateScript({ $_ -eq 0 -or ($_ -ge 180 -and $_ -le 2520) })][int]$WheelRotation=0,
     [ValidateSet(0,1)][int]$VrReplayCameras=1,
     [ValidateSet(0,1)][int]$VrGarageMenus=1,
     [ValidateRange(0,31)][int]$HudHiddenElements=1,
@@ -270,7 +274,8 @@ $preflight.diagnosticLogging=[bool]$DiagnosticLogging
 . (Join-Path $PSScriptRoot 'Driving-Controls.ps1')
 $validatedDrivingControls=Read-DrivingControls $DrivingControls
 $preflight.drivingControls=if($validatedDrivingControls){@{sha256=$validatedDrivingControls.sha256;bindings=$validatedDrivingControls.bindings;sessionOnly=$true}}else{$null}
-$preflight.vrHud=@{enabled=([bool]$RuntimeSession -and !$PlayerControlOnly);distance=$HudDistance;followView=[bool]$HudFollowView;hiddenElements=$HudHiddenElements}
+$preflight.vrHud=@{enabled=([bool]$RuntimeSession -and !$PlayerControlOnly);distance=$HudDistance;followView=[bool]$HudFollowView;hiddenElements=$HudHiddenElements;placement=$HudPlacement}
+$preflight.wheelRotationRequested=$WheelRotation
 $preflight.vrReplayCameras=[bool]$VrReplayCameras
 $preflight.vrGarageMenus=[bool]$VrGarageMenus
 $preflight.frontendSceneAudit=[bool]$FrontendSceneAudit
@@ -399,7 +404,7 @@ try {
         NativeCockpitExposure=[bool]$NativeCockpitExposure;NativeImpactEffect=[bool]$NativeImpactEffect;HideLensDust=[bool]$HideLensDust;RearMirrors=[bool]$RearMirrors
         RuntimeSession=[bool]$RuntimeSession
         SkipIntro=[bool]$SkipIntro;RemoveCinemaMatte=[bool]$RemoveCinemaMatte;DiagnosticLogging=[bool]$DiagnosticLogging;MsaaAudit=[bool]$MsaaAudit;ExposureAudit=[bool]$ExposureAudit;DrivingControls=$DrivingControls;ForceFeedback=$ForceFeedback;Rumble=$Rumble;DeviceClaim=$DeviceClaim;CockpitS2000=$CockpitS2000;CockpitMode=$CockpitMode
-        HudDistance=$HudDistance;HudFollowView=$HudFollowView;HudHiddenElements=$HudHiddenElements;PerformanceDisplay=[bool]$PerformanceDisplay;PerformanceFollowView=$PerformanceFollowView
+        HudDistance=$HudDistance;HudFollowView=$HudFollowView;HudHiddenElements=$HudHiddenElements;HudPlacement=$HudPlacement;PerformanceDisplay=[bool]$PerformanceDisplay;PerformanceFollowView=$PerformanceFollowView
         VrReplayCameras=$VrReplayCameras;VrGarageMenus=$VrGarageMenus;FrontendSceneAudit=[bool]$FrontendSceneAudit
         SceneWidth=$sceneWidth;SceneHeight=$sceneHeight
         VrMirrorBorderless=[bool]$VrMirrorBorderless
@@ -436,6 +441,7 @@ try {
     }
     $parameters.CareerProfile=$career.id
     $parameters.DesktopBorderless=$DesktopBorderless
+    $parameters.WheelRotation=$WheelRotation
     $parameters.RunLogDirectory=$RunLogDirectory
     $parameters.ChaseCameraObserver=[bool]$ChaseCameraObserver
     $parameters.ChaseFreeLook=$ChaseFreeLook; $parameters.ChaseKeepAngle=$ChaseKeepAngle; $parameters.ChaseMouseMode=$ChaseMouseMode
@@ -514,8 +520,9 @@ try {
         Copy-Item -LiteralPath $sessionJournal -Destination (Join-Path $backup 'user-session-restored.json')
         Remove-Item -LiteralPath $sessionJournal
     }
-    if($run -and (Test-Path -LiteralPath (Join-Path $run 'seat-menu.commit'))) {
+    if($run -and ((Test-Path -LiteralPath (Join-Path $run 'seat-menu.commit')) -or (Test-Path -LiteralPath (Join-Path $run 'seat-hud.commit')))) {
         . (Join-Path $PSScriptRoot 'Seat-Session.ps1')
+        Save-HudSessionCommit $root $run
         Save-SeatSessionCommit $root $run
     }
 }

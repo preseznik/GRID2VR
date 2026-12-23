@@ -44,6 +44,25 @@ int main() {
         CHECK(menu.Select(1,{12,0,0},10,true,false));press(Open);press(Up);press(Wider);press(Save);
         saved=menu.TakeCommit();CHECK(saved && !saved->positions && saved->desktop && saved->position.height==12 && saved->fov==11);
         CHECK(menu.Select(1,{12,0,0},10,false,true));press(Open);press(Wider);press(Save);CHECK(menu.Fov()==0 && !menu.TakeCommit());
+        // The HUD page: VR only, one placement for every car, saved and cancelled with the seat.
+        using grid2vr::HudPlacement;Menu hud;
+        auto hudPress=[&](unsigned key) {for(unsigned held:{0u,key,0u}) {hud.Tick(held,now,true,true,true);now+=10;}};
+        CHECK(hud.Select(2,{10,0,0},0,false,true));hudPress(Open);hudPress(SwitchPage);CHECK(!hud.HudPage()); // Not enabled.
+        CHECK(!hud.EnableHud({1,100,0,0}) && !hud.EnableHud({2,103,0,0}) && !hud.EnableHud({2,100,31,0}) && !hud.EnableHud({2,100,0,-31}));
+        CHECK(hud.EnableHud({2,100,0,0}) && !hud.Opened());hudPress(Open);CHECK(!hud.HudPage());hudPress(Up);hudPress(SwitchPage);CHECK(hud.HudPage());
+        hudPress(Up);hudPress(Up);hudPress(Right);hudPress(Forward);hudPress(Narrower);
+        CHECK((hud.Hud()==HudPlacement{3,95,2,1}) && hud.Current().height==11 && !hud.TakeHudCommit());
+        hudPress(Cancel);CHECK(!hud.Opened() && (hud.Hud()==HudPlacement{}) && hud.Current().height==10 && !hud.TakeHudCommit());
+        hudPress(Open);CHECK(hud.HudPage());hudPress(Back);CHECK(hud.Hud().distance==2);hudPress(Down);hudPress(SwitchPage);hudPress(Up);hudPress(Save);
+        auto placed=hud.TakeHudCommit();saved=hud.TakeCommit();CHECK(placed && placed->height==-1 && saved && saved->position.height==11 && !hud.TakeHudCommit());
+        // The placement stays while the car changes; another car's seat does not.
+        CHECK(hud.Select(3,{},0,false,true) && hud.Hud().height==-1);hudPress(Open);hudPress(SwitchPage);hudPress(Reset);CHECK((hud.Hud()==HudPlacement{}));
+        hudPress(Save);CHECK(hud.TakeHudCommit() && !hud.TakeCommit());
+        hud.RejectHudSave({2,100,-1,0});CHECK(hud.Opened() && hud.Hud().height==0);hudPress(Cancel);CHECK(hud.Hud().height==-1);
+        hudPress(Open);for(unsigned i=0;i<45;++i) {hudPress(Forward|Up|Right|Wider);}CHECK((hud.Hud()==HudPlacement{40,200,30,30}));
+        for(unsigned i=0;i<70;++i)hudPress(Back|Down|Left|Narrower);CHECK((hud.Hud()==HudPlacement{2,50,-30,-30}));hudPress(Cancel);
+        CHECK(hud.Select(1,{4,0,0},5,true,true));hudPress(Open);hudPress(SwitchPage);CHECK(!hud.HudPage());hudPress(Reset);
+        CHECK((hud.Current()==Position{}) && hud.Fov()==0);hudPress(Save);CHECK(!hud.TakeHudCommit() && hud.TakeCommit());
         for(auto bad: {Position{51,0,0},Position{0,-51,0},Position{0,0,51}})CHECK(!menu.Select(0,bad,0,true,true));
         CHECK(!menu.Select(96,{},0,true,true) && !menu.Select(0,{},31,true,true));press(Open);CHECK(!menu.Opened());
         std::cout<<"Seat menu: save/cancel, fresh input, eligibility/focus loss, car change, bounded repeat, limits and Desktop/VR separation passed\n";

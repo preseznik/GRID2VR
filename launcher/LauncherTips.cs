@@ -58,6 +58,9 @@ internal static class LauncherTips
         ["GraphicsPreset"] = "Quality presets mirror the game's DX11 settings, without its first-boot resolution or physics changes. MSAA and render scale stay independent except for Potato. In-game edits last only for that session.",
         ["LauncherView"] = "Simple shows essential setup. Advanced shows all options. Switching views never changes or saves gameplay settings.",
         ["MeasuredScene"] = "Actual native scene dimensions from the current or last session, compared with that session's request. A requested size alone does not prove the game rendered it. No measurement means the scene has not been observed or the build did not report it.",
+        ["HudSize"] = "The size of the race HUD and results in VR, 50–200%. Default: 100%. In the cockpit, Tab and then H changes it while you look at it.",
+        ["HudHeight"] = "Move the VR HUD up or down, up to 30°. 0° is the game's place.",
+        ["HudRight"] = "Move the VR HUD to the right or left, up to 30°. 0° is the middle.",
         ["HudDistance"] = "HUD and results text stereo depth from 1–20 metres in 0.5 m steps. Apparent text size stays the same. Default: 1 m. Applies to the next VR launch.",
         ["HideImpactGlitch"] = "Hard impacts flash a screen-wide glitch that looks like a second flat picture over the scene in VR. Hidden by default; untick to keep the game's effect. Applies on the next VR launch.",
         ["HideLensDust"] = "Looking towards the sun lights up dust spots that stay fixed in your view, like dirt on the headset lens. Shown by default, as in the game; tick to hide them. Applies on the next VR launch.",
@@ -66,7 +69,7 @@ internal static class LauncherTips
         ["VrCockpit"] = "Calibrated cars start VR in the cockpit. Use your camera-cycle control to change views. DLC cars without calibration keep their original cameras. Applies to the next VR launch, including cars chosen through the game's menus.",
         ["CockpitTextures"] = "Choose New cockpit textures to download and install the optional pack automatically (123 MB, once). Applies to the next desktop or VR launch. Old cockpit textures restores the original artwork.",
         ["CleanTrackZips"] = "On by default. Daily cleanup removes ZIPs over 24 hours old from the local updates and track-packs folders only after verifying the ZIP and installed track. Turn this off to keep offline copies.",
-        ["CockpitDriver"] = "Hide head keeps the driver's body and arms. Hide entire driver helps when a particular interior has obstructions.",
+        ["CockpitDriver"] = "Hide head keeps the driver's body and arms. Hide entire driver helps when a particular interior has obstructions, and lets the wheel in the car turn all the way with yours in Normal too.",
         ["LogHistory"] = $"Open a dated folder to find {DownloadCleanup.ReportArchive} and, for failed sessions, {DownloadCleanup.LogArchive}.",
         ["PerformanceFollowView"] = "On keeps the panel attached to your view. Off holds it level and fixed below your recentered forward view; recenter to reposition it.",
         ["LauncherDefaults"] = "Reset all launcher choices, including startup and diagnostics options. Save settings or launch to keep the reset. Installed game settings, seat positions and driving bindings are unchanged.",
@@ -74,7 +77,7 @@ internal static class LauncherTips
         ["SeatCar"] = "Positions are saved per car. DLC cars without calibration keep their original cameras and are not listed.",
         ["DesktopSeatPosition"] = "Use these positions in Desktop launches too. Needed to move the seat in the game on desktop.",
         ["DesktopCockpitFov"] = "Applies to every car on desktop: negative is narrower, positive is wider and 0° keeps the original field of view. It works without the desktop seat positions. VR keeps the headset's field of view.",
-        ["InGameSeatAdjustment"] = "In the cockpit, Tab opens the seat panel. Arrows move, Shift moves sideways, Enter saves and Esc cancels. Page Up and Page Down adjust the desktop field of view.",
+        ["InGameSeatAdjustment"] = "In the cockpit, Tab opens the panel and pauses the race; online races never have it. Arrows move the seat, Shift moves it sideways, Enter saves and Esc cancels. In VR, H switches to the HUD. Page Up and Page Down adjust the desktop field of view.",
         ["CareerProfiles"] = "The careers on this PC. The marked one is used by every launch.",
         ["ProfileName"] = "1–24 letters (A–Z) or numbers (0–9). No spaces or symbols.",
         ["UseProfile"] = "Use this career for every launch from now on.",
@@ -91,7 +94,9 @@ internal static class LauncherTips
         ["SteeringLinearity"] = "Assigned wheel steering only. 0 is linear; negative values respond faster near the centre.",
         ["ClutchShiftThreshold"] = "With Manual H-pattern + clutch, a held gear engages at this clutch level. Analogue response is unchanged.",
         // Every installed car's in-car wheel animation spans ±90° (docs/evidence/wheel-rotation-20261110).
-        ["WheelRotation"] = "Set your wheel's rotation to 180° in its driver software (G HUB, Fanatec, Thrustmaster) so the in-car wheel turns with yours; GRID 2 reaches full lock at the ends of that range.",
+        ["MatchWheel"] = "The steering wheel in the car turns as far as your own, instead of the game's 90° each way at full lock. For wheels; leave it off with a controller. Only what you see changes, not how the car steers. Practice, Race and offline races in Normal; online keeps the game's wheel. Applies from the next launch.",
+        ["WheelRotation"] = "Lock to lock, 180–2520°. Use the rotation set in your wheel's driver software (G HUB, Fanatec, Thrustmaster). Default: 900°.",
+        ["CockpitWheel"] = "Opens Cockpit, where Steering wheel makes the wheel in the car turn as far as yours.",
         ["DrivingWarnMissing"] = "Asks before a launch when a controller in your bindings is not connected.",
         ["ForceFeedbackOverride"] = "When on, GRID2VR adjusts the force GRID 2 sends to your wheel on every Desktop or VR launch. " +
             "Wheel weight scales the steady steering force, Vibration the kerbs, road surface and impacts, and Strength both. " +

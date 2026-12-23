@@ -172,7 +172,7 @@ uint8_t* Image(const char* fixture) {
     std::ifstream in(fixture,std::ios::binary);CHECK(in.good());
     auto* image=static_cast<uint8_t*>(VirtualAlloc(nullptr,imageBytes,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));CHECK(image);
     const auto base=reinterpret_cast<uintptr_t>(image);std::vector<uint32_t> starts;
-    const auto count=Word(in);CHECK(count==32);
+    const auto count=Word(in);CHECK(count==35);
     for(uint32_t i=0;i<count;++i) {
         const auto rva=Word(in),size=Word(in),relocations=Word(in);CHECK(size<4096 && rva+size<imageBytes && relocations<256);
         in.read(reinterpret_cast<char*>(image+rva),size);CHECK(in.good());starts.push_back(rva);
@@ -183,9 +183,10 @@ uint8_t* Image(const char* fixture) {
     }
     Put(image,mountedTableRva+0x30,static_cast<uint32_t>(base+0x4b3830));
     Put(image,mountedTableRva+0x6c,static_cast<uint32_t>(base+0x5dbd50));
+    Put(image,mountedTableRva+0x5c,static_cast<uint32_t>(base+0x281b00));
     Put(image,mountedTableRva+0x70,static_cast<uint32_t>(base+0x7af7d0));CHECK(TestCodeMatches(base));
     for(auto at:starts) {image[at]^=1;CHECK(!TestCodeMatches(base));image[at]^=1;}
-    for(auto slot:{0x30,0x6c,0x70}) {
+    for(auto slot:{0x30,0x5c,0x6c,0x70}) {
         image[mountedTableRva+slot]^=1;CHECK(!TestCodeMatches(base));image[mountedTableRva+slot]^=1;
     }
     return image;
@@ -317,6 +318,41 @@ void SeatHostTests(uint8_t* image) {
         const auto initial=request.Applied(seat::CarCount-1);seat::CameraPair expected;
         CHECK(seat::ExpectedPair(initial,table,expected));
         CHECK(seat::Matches(graph.front,expected[0],initial,0,table) && seat::Matches(graph.rear,expected[1],initial,1,table));
+    }
+    {
+        // The panel holds the race paused: the game does not update its cameras, so the view on
+        // screen moves along. Rotation, positions and results are from a GRID 2 session.
+        request.desktop=true;request.fov=0;load(0);seat::CameraHost host;CHECK(host.TestInitialize(Address(image),request));
+        const std::array<float,4> turn{.004496f,-.322451f,-.00016f,.946576f};const std::array<float,3> start{1556.940063f,-136.232056f,-4.71342f};
+        const float angle=1.04719755f;const auto launch=request.Applied(0);auto want=launch;
+        const auto pose=[&](const std::array<float,3>& at,float fov) {
+            std::memcpy(graph.front.data()+seat::viewRotation,turn.data(),16);std::memcpy(graph.front.data()+seat::viewPosition,at.data(),12);
+            std::memcpy(graph.front.data()+seat::viewFov,&fov,4);graph.front[poseCacheValidOffset]=0;
+        };
+        const auto step=[&](bool paused) {CHECK(host.Update([&](size_t,bool){return want;},paused));};
+        const auto shows=[&](float x,float y,float z,float fov) {
+            const auto now=seat::PoseOf(graph.front);
+            return std::abs(now.position[0]-x)<.0003f && std::abs(now.position[1]-y)<.0003f && std::abs(now.position[2]-z)<.0003f && std::abs(now.fov-fov)<.0001f && now.rotation==turn;
+        };
+        pose(start,angle);step(true);step(true);CHECK(host.PausedMoves()==0 && shows(start[0],start[1],start[2],angle));
+        for(int i=1;i<=10;++i) {++want.position.height;want.fov=i<4?i:3;step(true);step(true);}
+        CHECK(host.PausedMoves()==10 && shows(1556.939819f,-136.132034f,-4.712578f,1.09955743f));
+        want.position.forward+=10;step(true);CHECK(shows(1556.878784f,-136.132904f,-4.633359f,1.09955743f));
+        want.position.right+=10;step(true);CHECK(shows(1556.799561f,-136.132553f,-4.694404f,1.09955743f));
+        // Only the seat, its view angle and the shown pose of the forward view change; going back is exact.
+        const auto rear=graph.rear;want=launch;step(true);CHECK(shows(start[0],start[1],start[2],angle) && graph.rear!=rear);
+        // A late native update starts again from the game's own pose.
+        want.position.height+=2;step(true);pose({start[0]+1,start[1],start[2]},angle);step(true);CHECK(shows(start[0]+1,start[1],start[2],angle));
+        ++want.position.height;step(true);CHECK(shows(start[0]+1,start[1]+.01f,start[2]+.0001f,angle));
+        // Without the pause the game does it all; an unusable pose or another view is left alone.
+        auto moves=host.PausedMoves();want.position.height=20;step(false);CHECK(host.PausedMoves()==moves);
+        const auto left=[&] {const auto before=seat::PoseOf(graph.front);const auto count=host.PausedMoves();++want.position.height;step(true);++want.position.height;step(true);
+            CHECK(host.PausedMoves()==count && seat::PoseOf(graph.front)==before);};
+        pose(start,std::numeric_limits<float>::infinity());left();
+        pose(start,angle);const float bent=.5f;std::memcpy(graph.front.data()+seat::viewRotation,&bent,4);left();
+        pose(start,angle);Put(graph.manager.data(),0x748,Address(graph.rear.data()));left();
+        Put(graph.manager.data(),0x748,Address(graph.front.data()));Put(graph.manager.data(),0x759,uint8_t(1));left();
+        Put(graph.manager.data(),0x759,uint8_t(0));host.Stop();
     }
     load(0);seat::CameraHost host;CHECK(host.TestInitialize(Address(image),request));
     unsigned edits{};
@@ -456,6 +492,6 @@ void LiveTests(uint8_t* image) {
 int main(int argc,char** argv) {
     try {
         CHECK(argc==2);RequestTests();PairTests();LookBackTests();DesktopFovTests();auto* image=Image(argv[1]);LiveTests(image);SeatHostTests(image);VirtualFree(image,0,MEM_RELEASE);
-        std::cout<<"25 DLC and 2 embedded base-car pairs, 32 relocated code guards, one-time pose cache refresh, unchanged executable bytes, readiness, live ownership, AI/provider refusal and reloaded graph tests passed.\n";return 0;
+        std::cout<<"25 DLC and 2 embedded base-car pairs, 35 relocated code guards, one-time pose cache refresh, unchanged executable bytes, readiness, live ownership, AI/provider refusal and reloaded graph tests passed.\n";return 0;
     } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
 }

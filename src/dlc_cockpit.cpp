@@ -22,7 +22,7 @@ std::array<uint64_t,cars.size()> applied{},rejected{};
 struct Guard {uint32_t rva,length;const char* hash;std::vector<uint32_t> relocations;};
 // Complete native consumers/parsers, including all field offsets, are pinned.
 // Normalize only recorded PE HIGHLOW relocation operands for ASLR.
-const std::array<Guard,32> guards{{
+const std::array<Guard,35> guards{{
     {0x2f9e0,0x131,"18da29f82a8aa7b92ff7759cc87a7d9152517e5c02e8efc0ccd2a5279e51ecab",{0x8,0x27}},
     {0xfb38f,0x3a,"772c73998f620bbb076cab486a088d0b2425ddec6651829b9ce94a2f70c264c5",{0x2,0x20}},
     {0x34a4f0,0x94,"49d7d4b0e7027943dfb8947dca187f46b714cab4b4034c19fdcbfa18c6544d6c",{0x31}},
@@ -55,6 +55,10 @@ const std::array<Guard,32> guards{{
     {0x1151e0,0x46,"cb2ccadd2639f6ef46bdc6dcf4ce8ae658c378e12b3ed9125d09979b43f25bc2",{}},
     {0x7af7d0,0x3ba,"75d15df528d190cadc524d88516cd52dee60bbb6aa06a3adde269fc73557e518",{0x119,0x123,0x129,0x131,0x139,0x141,0x182,0x18a,0x2b9,0x2c3,0x2c9,0x2d1,0x2d9,0x2e1,0x322,0x32a}},
     {0x5dbd50,0x65,"b71fd5f89a85526fe3339f806d15b4852f1c55d39b8c7362be7df45348aa3624",{0x1e}},
+    // The finished pose at view+0xb0 and its copy for drawing (rotation, position, view angle).
+    {0x281b00,0x7,"07370f3bf9af1ccfdf7e4d94825bcc82587190a22845ffbf5f24fd22d3d80b1f",{}},
+    {0x118556,0x59,"05a5813731828eb3e4b221b18e4958322135f85bf6e401d8fb5133ec6a51b260",{}},
+    {0x804780,0x171,"fadded84f405e47a160c2fb060046eda9721bbed2abc16d9a7d8379ae9f3104e",{0x27,0x31,0x37,0x3f,0x4b,0x53,0x8c,0xaa,0xbb,0x13a,0x144}},
 }};
 bool CodeMatches(uintptr_t imageBase) {
     for(const auto& guard:guards) {
@@ -66,10 +70,11 @@ bool CodeMatches(uintptr_t imageBase) {
         }
         if(gameexe::Digest(bytes.data(),static_cast<ULONG>(bytes.size()))!=guard.hash)return false;
     }
-    uint32_t parser{},activation{},update{};
+    uint32_t parser{},activation{},update{},pose{};
     return ReadMemory(reinterpret_cast<void*>(imageBase+mountedTableRva+0x30),&parser,4) && parser==imageBase+0x4b3830 &&
         ReadMemory(reinterpret_cast<void*>(imageBase+mountedTableRva+0x6c),&activation,4) && activation==imageBase+0x5dbd50 &&
-        ReadMemory(reinterpret_cast<void*>(imageBase+mountedTableRva+0x70),&update,4) && update==imageBase+0x7af7d0;
+        ReadMemory(reinterpret_cast<void*>(imageBase+mountedTableRva+0x70),&update,4) && update==imageBase+0x7af7d0 &&
+        ReadMemory(reinterpret_cast<void*>(imageBase+mountedTableRva+0x5c),&pose,4) && pose==imageBase+0x281b00;
 }
 template<class T> bool Read(uintptr_t address,T& value) {
     return ReadMemory(reinterpret_cast<void*>(address),&value,sizeof(value));
@@ -354,6 +359,11 @@ struct CameraHost::Impl {
     uintptr_t base{};SessionRequest request;
     dlccockpit::Graph last;
     CameraSettings applied;
+    // Paused view: the game's own pose with the seat it was made for, and the one shown.
+    ViewPose native,shown;
+    CameraSettings nativeSeat;
+    bool following{};
+    uint64_t pausedMoves{};
     bool enabled{},failed{},haveLast{};
     DWORD thread{};
     const char* reason="not_requested";
@@ -374,6 +384,16 @@ struct CameraHost::Impl {
         // A foreign alternate must not make an unrelated camera eligible.
         return !alternate || (dlccockpit::Read(selected+0x70,alternateView) &&
             (!alternateView || alternateView==graph.views[0] || alternateView==graph.views[1]));
+    }
+    bool Follow(const dlccockpit::Graph& graph,const CameraObject& forward,const CameraSettings& before,const CameraSettings& now) {
+        uint32_t selected{};uint8_t alternate{};
+        if(!dlccockpit::Read(graph.manager+0x748,selected) || selected!=graph.views[0] || !dlccockpit::Read(graph.manager+0x759,alternate) || alternate)return true; // Look Back or another view is not moved.
+        const auto pose=PoseOf(forward);
+        if(!following || pose!=shown) {native=shown=pose;nativeSeat=before;following=true;} // The game's last updates before it stood still.
+        auto next=native;
+        if(!MovePose(next,nativeSeat,now) || next==shown)return true;
+        if(!dlccockpit::Store(graph.views[0]+viewPosition,next.position.data(),12) || !dlccockpit::Store(graph.views[0]+viewFov,&next.fov,4))return false;
+        shown=next;++pausedMoves;return true;
     }
     bool Capture(dlccockpit::Graph& graph,CameraPair& pair) {
         if(!NormalLocalRaceReady(base) && !NormalSoloRaceReady(base) && !(dlccockpit::seatNativeMenus && NativeMenuLocalRaceReady(base))) {reason="local_offline_race_not_ready";return false;}
@@ -398,7 +418,7 @@ bool CameraHost::Initialize(uintptr_t image,const SessionRequest& request) {
     if(dlccockpit::base!=image) {s.reason="camera_host_not_prepared";return false;}
     s.base=image;s.request=request;s.thread=GetCurrentThreadId();s.enabled=true;s.reason="waiting_for_local_cockpit";return true;
 }
-bool CameraHost::Update(const std::function<CameraSettings(size_t,bool)>& edit) {
+bool CameraHost::Update(const std::function<CameraSettings(size_t,bool)>& edit,bool paused) {
     auto& s=*impl_;
     if(!s.enabled || s.failed || s.thread!=GetCurrentThreadId())return false;
     std::lock_guard lock(dlccockpit::mutex);
@@ -432,6 +452,8 @@ bool CameraHost::Update(const std::function<CameraSettings(size_t,bool)>& edit) 
     for(size_t view=0;view<2 && written;++view)
         if(before[view][dlccockpit::poseCacheValidOffset]!=pair[view][dlccockpit::poseCacheValidOffset])
             written=dlccockpit::Store(graph.views[view]+dlccockpit::poseCacheValidOffset,pair[view].data()+dlccockpit::poseCacheValidOffset,1);
+    if(!paused || changed)s.following=false;
+    if(paused && written)written=s.Follow(graph,current[0],from,to);
     if(!written) {s.failed=true;s.enabled=false;s.reason="camera_data_write_failed";return false;}
     s.last=graph;s.applied=to;s.haveLast=true;s.reason="local_cockpit_ready";
     dlccockpit::seatOwnedGraph=graph;dlccockpit::seatOwnedSettings=to;dlccockpit::seatOwnsPair=true;return true;
@@ -444,6 +466,7 @@ void CameraHost::Stop() {
     std::lock_guard lock(dlccockpit::mutex);dlccockpit::seatOwnsPair=false;
 }
 const char* CameraHost::Reason() const {return impl_->reason;}
+uint64_t CameraHost::PausedMoves() const {return impl_->pausedMoves;}
 #ifdef GRID2VR_DLC_COCKPIT_TEST
 bool CameraHost::TestInitialize(uintptr_t image,const SessionRequest& request) {
     auto& s=*impl_;

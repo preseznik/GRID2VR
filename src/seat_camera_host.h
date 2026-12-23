@@ -16,7 +16,10 @@ public:
     // Called at Present, after the initial DLC calibration. The editor is only
     // called for the currently selected, identified local cockpit. It returns
     // the absolute settings it wants; both native views are updated together.
-    bool Update(const std::function<CameraSettings(size_t car,bool changed)>& edit);
+    // While the panel holds the race paused the game does not update its cameras, so
+    // the view on screen is moved along here; the game rebuilds it when it goes on.
+    bool Update(const std::function<CameraSettings(size_t car,bool changed)>& edit,bool paused=false);
+    uint64_t PausedMoves() const;
     void Stop();
     const char* Reason() const;
 #ifdef GRID2VR_DLC_COCKPIT_TEST

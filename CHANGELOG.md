@@ -2,6 +2,9 @@
 
 - **New launcher window.** Drive, Graphics, Cockpit, Controls, Career and System are now pages in one window. Your car, headset connection, last VR session and launch buttons stay in view beside them. Your settings, seats, bindings and careers carry over.
 - **The earlier window is gone**, along with the **Modern interface** switch between its two looks. If your graphics driver stops the new window from opening, open GRID2VR again: it then draws the window without the graphics card.
+- **The race waits while you adjust your seat.** Press **Tab** in the cockpit: the panel opens and the race pauses until you save or cancel. Online races don’t have the panel.
+- **Place the VR HUD from the cockpit.** Press **Tab**, then **H**. Move the HUD up, down or sideways, and change its distance and size while you look at it. The same settings are in **Cockpit → HUD in VR**.
+- **The wheel in the car can turn with yours.** Turn on **Turn the wheel in the car with mine** in **Cockpit** and set your wheel’s rotation, 180–2520°. It turns all the way in **Practice** and **Race**. In **Normal** it stops at 90° each way, as far as the driver’s hands go, unless you choose **Hide entire driver**. Off by default, and not used online.
 - **Easier bindings.** Press **Bind…**, then the key, button or axis you want. The launcher finds the device for you. When you press a bound key or button, its action lights up in the list.
 - **Unsaved changes.** The launcher asks before it closes if you have settings you haven’t saved.
 - **Help and about** is now a page with a topic for each part of the launcher. Every page links to its own instructions.

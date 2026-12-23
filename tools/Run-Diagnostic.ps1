@@ -66,6 +66,10 @@ param(
     [string]$CareerProfile='current',
     [ValidateRange(1.0,20.0)][ValidateScript({ $_ * 2 -eq [decimal]::Truncate($_ * 2) })][decimal]$HudDistance=1,
     [ValidateSet(0,1)][int]$HudFollowView=0,
+    # Size (%), height and sideways (degrees) of the VR HUD; empty is 100,0,0.
+    [ValidatePattern('^$|^\d{2,3},-?\d{1,2},-?\d{1,2}$')][string]$HudPlacement='',
+    # The player's wheel rotation in degrees, lock to lock, for the cockpit wheel; 0 leaves the game's 90 degrees each way.
+    [ValidateScript({ $_ -eq 0 -or ($_ -ge 180 -and $_ -le 2520) })][int]$WheelRotation=0,
     [ValidateSet(0,1)][int]$VrReplayCameras=1,
     [ValidateSet(0,1)][int]$VrGarageMenus=1,
     [ValidateRange(0,31)][int]$HudHiddenElements=1,
@@ -405,7 +409,18 @@ if($RuntimeSession -and $ReplayStereo -and !$PlayerControlOnly -and $HideLensDus
 if($RuntimeSession -and $ReplayStereo -and !$PlayerControlOnly -and !$OnlineLaunch) { [IO.File]::WriteAllText((Join-Path $run 'intro-near-plane.request'),'Use a 5 cm near plane for VR pre-race and replay shots so the ground is not cut away.') }
 if ($RuntimeSession -and $ReplayStereo -and !$PlayerControlOnly) {
     $hudRequest=$HudDistance.ToString([Globalization.CultureInfo]::InvariantCulture)+" $HudFollowView $HudHiddenElements"
+    if($HudPlacement -and $HudPlacement -ne '100,0,0') {
+        $hudValues=@($HudPlacement -split ',' | ForEach-Object { [int]$_ })
+        if($hudValues[0] -lt 50 -or $hudValues[0] -gt 200 -or $hudValues[0] % 5 -or [Math]::Abs($hudValues[1]) -gt 30 -or [Math]::Abs($hudValues[2]) -gt 30) { throw 'HUD size must be 50-200% in 5% steps, and height and sideways within 30 degrees.' }
+        if(![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($proxy)).Contains('grid2vr-hud-commit-v1')) { throw 'This renderer does not support HUD size and position. Update GRID2VR or restore the HUD in VR defaults in Cockpit.' }
+        $hudRequest+=' '+$HudPlacement.Replace(',',' ') # Not from the numbers: some languages write another minus sign.
+    }
     [IO.File]::WriteAllText((Join-Path $run 'vr-hud.request'),$hudRequest,[Text.Encoding]::ASCII)
+}
+# Like the seat tool, only for local races: online keeps the game's own animation.
+if($RuntimeSession -and $WheelRotation -and !$OnlineLaunch) {
+    if(![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($proxy)).Contains('grid2vr-wheel-rotation-v1')) { throw 'This renderer cannot turn the cockpit wheel with yours. Update GRID2VR or turn off Turn the wheel in the car with mine in Cockpit.' }
+    [IO.File]::WriteAllText((Join-Path $run 'wheel-rotation.request'),"grid2vr-wheel-rotation-v1 $WheelRotation`n",[Text.Encoding]::ASCII)
 }
 if ($PerformanceDisplay) {
     [IO.File]::WriteAllText((Join-Path $run 'performance-display.request'),'Show submitted app FPS and adapter-wide GPU usage in VR; unavailable readings remain N/A.')
@@ -559,7 +574,8 @@ if($InstanceCapacity -eq 'Expand') {
 }
 @{gameRoot=$game;run=$run;files=$entries;practiceFlow=$practiceFlow;devicePreset=$devicePreset;startupMovies=$startupMovies;cinemaMatte=$cinemaMatte;cockpitCamera=$cockpitCamera;cockpitAssets=$cockpitAssets;instanceCapacity=$instanceDeployment} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $journalPath
 $receipt=[ordered]@{startedUtc=[DateTime]::UtcNow.ToString('o');runKind=$RunKind;timeoutSeconds=$TimeoutSeconds;captureAfterSeconds=$CaptureAfterSeconds;proxyMode=$ProxyMode;engineTrace=[bool]$EngineTrace;captureStageTargets=[bool]$CaptureStageTargets;traceSceneBoundary=[bool]$TraceSceneBoundary;replayOnce=[bool]$ReplayOnce;executableSha256=$expected;executableBuild='grid2-avx-1.0.85.8679';proxySha256=$entries[0].sha256;processes=@();terminatedOwnedProcessIds=@();result='prepared';uiAutomation=$false}
-$receipt.vrHud=@{enabled=([bool]$RuntimeSession -and [bool]$ReplayStereo -and !$PlayerControlOnly);distance=$HudDistance;followView=[bool]$HudFollowView;hiddenElements=$HudHiddenElements}
+$receipt.vrHud=@{enabled=([bool]$RuntimeSession -and [bool]$ReplayStereo -and !$PlayerControlOnly);distance=$HudDistance;followView=[bool]$HudFollowView;hiddenElements=$HudHiddenElements;placement=$HudPlacement}
+$receipt.wheelRotation=if($RuntimeSession -and !$OnlineLaunch){$WheelRotation}else{0}
 $receipt.performanceDisplay=[bool]$PerformanceDisplay
 $receipt.performanceFollowView=[bool]$PerformanceFollowView
 $receipt.career=$career

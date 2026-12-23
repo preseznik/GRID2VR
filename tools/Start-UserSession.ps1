@@ -56,6 +56,10 @@ param(
     [Alias('FocusCockpit')][ValidateSet('Off','Observe','Replace')][string]$CockpitTextures='Off',
     [ValidateRange(1.0,20.0)][ValidateScript({ $_ * 2 -eq [decimal]::Truncate($_ * 2) })][decimal]$HudDistance=1,
     [ValidateSet(0,1)][int]$HudFollowView=0,
+    # Size (%), height and sideways (degrees) of the VR HUD; empty is 100,0,0.
+    [ValidatePattern('^$|^\d{2,3},-?\d{1,2},-?\d{1,2}$')][string]$HudPlacement='',
+    # The player's wheel rotation in degrees, lock to lock, for the cockpit wheel; 0 leaves the game's 90 degrees each way.
+    [ValidateScript({ $_ -eq 0 -or ($_ -ge 180 -and $_ -le 2520) })][int]$WheelRotation=0,
     [ValidateSet(0,1)][int]$VrReplayCameras=1,
     [ValidateSet(0,1)][int]$VrGarageMenus=1,
     [switch]$NativeLeftEye,
@@ -115,7 +119,8 @@ try {
     $receipt.chaseCameraObserver=[bool]$ChaseCameraObserver
     $receipt.chaseCameraRequested=$chase.requested
     $receipt.vrMirrorBorderlessRequested=($Mode -eq 'VR' -and [bool]$VrMirrorBorderless)
-    $receipt.vrHud=@{enabled=($Mode -eq 'VR');distance=$HudDistance;followView=[bool]$HudFollowView;hiddenElements=$HudHiddenElements}
+    $receipt.vrHud=@{enabled=($Mode -eq 'VR');distance=$HudDistance;followView=[bool]$HudFollowView;hiddenElements=$HudHiddenElements;placement=$HudPlacement}
+    $receipt.wheelRotationRequested=$WheelRotation
     Write-UserSessionStatus $root $receipt
     $headsetResolution=$null
     $sceneArguments=@()
@@ -256,6 +261,8 @@ try {
     $parameters.ChaseMaxZoomOut=$ChaseMaxZoomOut; $parameters.ChaseMouseSensitivity=$ChaseMouseSensitivity
     $parameters.ChaseStickSensitivity=$ChaseStickSensitivity; $parameters.ChaseInvertVertical=$ChaseInvertVertical; $parameters.ChaseHorizontalOnly=$ChaseHorizontalOnly
     $parameters.HudDistance=$HudDistance; $parameters.HudFollowView=$HudFollowView; $parameters.HudHiddenElements=$HudHiddenElements
+    $parameters.HudPlacement=$HudPlacement
+    $parameters.WheelRotation=$WheelRotation
     $parameters.VrReplayCameras=$VrReplayCameras
     $parameters.VrGarageMenus=$VrGarageMenus
     $parameters.NativeLeftEye=$(if($Mode -eq 'VR' -and $NativeLeftEye){'Replace'}else{'Off'})

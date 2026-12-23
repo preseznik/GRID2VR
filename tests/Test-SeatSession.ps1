@@ -22,6 +22,16 @@ try {
     Require ($saved.Cars.s20.Height -eq -12 -and $saved.Cars.s20.Forward -eq 5 -and $saved.Cars.s20.Right -eq -3 -and $saved.DesktopFov -eq 20) 'Session commit values were lost.'
     Require ($saved.Cars.pag.Height -eq 30 -and $saved.FutureSetting -eq 'retain' -and $saved.ApplyToDesktop) 'An unrelated preference was overwritten.'
     Require (Test-Path -LiteralPath (Join-Path $run 'seat-commit-applied.json')) 'Missing seat commit receipt.'
+    $settings=Join-Path $fixture 'artifacts/launcher-settings.json'
+    [IO.File]::WriteAllText($settings,'{"Car":"s20","Graphics":{"HudDistance":1,"Shadows":"high"}}');[IO.File]::WriteAllText((Join-Path $run 'vr-hud.request'),'1 0 1')
+    Save-HudSessionCommit $fixture $run
+    Require (!(Test-Path -LiteralPath (Join-Path $run 'hud-commit-applied.json'))) 'A HUD receipt appeared without a commit.'
+    $hash=(Get-FileHash -LiteralPath (Join-Path $run 'vr-hud.request')).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText((Join-Path $run 'seat-hud.commit'),"grid2vr-hud-commit-v1 $hash 3 85 -6 4`n")
+    Save-HudSessionCommit $fixture $run
+    $saved=(Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json).Graphics
+    Require ($saved.HudDistance -eq 1.5 -and $saved.HudSize -eq 85 -and $saved.HudHeight -eq -6 -and $saved.HudRight -eq 4 -and $saved.Shadows -eq 'high') 'The HUD placement was lost.'
+    Require (Test-Path -LiteralPath (Join-Path $run 'hud-commit-applied.json')) 'Missing HUD commit receipt.'
     $value.InGameSeat=$false;$value | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $seats
     $disabled=New-SeatSessionRequest $fixture (Join-Path $fixture 'disabled') $false $true 0 $false
     Require (!$disabled.enabled -and !(Test-Path -LiteralPath (Join-Path $fixture 'disabled/seat-menu.request'))) 'Disabling the tool still armed it.'

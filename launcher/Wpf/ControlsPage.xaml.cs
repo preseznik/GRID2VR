@@ -118,6 +118,7 @@ internal sealed partial class ControlsPage : SettingsPage
         if (DrivingActions.SelectedItem is null) { DrivingActions.SelectedItem = rows[0]; return; } // Ctrl+click clears it.
         Shell.Refresh();
     }
+    private void CockpitWheelClick(object sender, RoutedEventArgs e) => Shell.Open("Cockpit");
     private void Change(Action<DrivingControls> change) { if (!Showing) Shell.EditDriving(change); }
 
     private void WizardClick(object sender, RoutedEventArgs e) => Capture(null);

@@ -117,7 +117,7 @@ internal static class PageTests
                 {
                     case Option box:
                         // The next options need these on, or this one off.
-                        bool[] parent = box.Name is "VrCockpit" or "PerformanceDisplay" or "ForceFeedbackOverride" or "ChaseFreeLook" ? [true] : box.Name is "ChaseHorizontalOnly" ? [false] : [];
+                        bool[] parent = box.Name is "VrCockpit" or "PerformanceDisplay" or "ForceFeedbackOverride" or "ChaseFreeLook" or "MatchWheel" ? [true] : box.Name is "ChaseHorizontalOnly" ? [false] : [];
                         foreach (var value in (bool[])[box.IsChecked != true, box.IsChecked == true, box.IsChecked != true, .. parent]) { Set(box, value); Changes(box.Name, value); }
                         break;
                     case Segments { Tabs: false } box:
@@ -255,7 +255,7 @@ internal static class PageTests
         var choices = shell.Draft.Saved;
         foreach (var (name, status) in Statuses) foreach (var on in new[] { false, true })
         {
-            shell.Draft.Load(choices with { VrCockpit = on, PerformanceDisplay = on, ForceFeedbackOverride = on, ChaseFreeLook = on, ChaseHorizontalOnly = false }); shell.SetStatus(Json(status));
+            shell.Draft.Load(choices with { VrCockpit = on, PerformanceDisplay = on, ForceFeedbackOverride = on, ChaseFreeLook = on, ChaseHorizontalOnly = false, MatchWheel = on }); shell.SetStatus(Json(status));
             foreach (var (page, tab) in places)
             {
                 Go(shell, page, tab); Lay(shell, 1200, 900); var now = shell.Now;
@@ -268,7 +268,7 @@ internal static class PageTests
                         "DrivingEnabled" or "DrivingWizard" or "DrivingXboxPreset" or "DrivingLiveInput" or "DrivingBind" or "DrivingSaveProfile" or "DrivingLoadProfile" or "DrivingTransmission" or "DrivingDirectLaunchDevice" or "DrivingWarnMissing"
                             or "SteeringLinearity" or "ChosenBindings" or "RecenterKey" => now.CanChangeControls,
                         "ClutchShiftThreshold" or "DrivingResetAction" => false, "ClearRecenterDevice" => now.Editable && choices.RecenterDevice is not null,
-                        "ForceFeedbackOverride" or "ControllerRumble" or "RumbleEngine" or "RumbleBraking" or "ChaseFreeLook" => now.CanPrepareNext,
+                        "ForceFeedbackOverride" or "ControllerRumble" or "RumbleEngine" or "RumbleBraking" or "ChaseFreeLook" => now.CanPrepareNext, "WheelRotation" => now.Editable && on, "CockpitWheel" => true,
                         "ForceFeedbackStrength" or "ForceFeedbackWeight" or "ForceFeedbackEffects" or "ChaseMouseMode" or "ChaseMaxZoomOut" or "ChaseMouseSensitivity" or "ChaseStickSensitivity" or "ChaseKeepAngle" or "ChaseHorizontalOnly" or "ChaseInvertVertical" => now.CanPrepareNext && on,
                         "ControlsTabs" or "DrivingActions" or "ChaseInstructions" => true,
                         "GraphicsTabs" or "SystemTabs" or "LogHistory" or "GitHubReleases" or "RefreshProfiles" or "CareerProfiles" or "RememberedLayerBypasses" or "GraphicsPresetHint" or "SessionDetails" or "GameFolder" => true,
@@ -308,6 +308,25 @@ internal static class PageTests
         shell.SetStatus(Json(Statuses.Single(s => s.Name == "vr").Status)); positions.Save(client.Root); Check(shell.Draft.Seats.For("s15") != new SeatOffset(4, 5, 6));
         shell.SetStatus(Json(Statuses[0].Status)); shell.Open("Cockpit");
         Check(!shell.Draft.SeatsUnsaved && Part<SliderField>(shell, "SeatHeight").Slider.Value == 4 && Part<SliderField>(shell, "SeatForward").Slider.Value == 5 && Part<SliderField>(shell, "SeatRight").Slider.Value == 6 && Part<SliderField>(shell, "DesktopCockpitFov").Slider.Value == -8);
+        // The game's panel also saves the HUD's place in the settings file. Other edits stay, and so does the HUD when the game left it alone.
+        var file = shell.Draft.Saved; client.Save(file); shell.Edit(c => c with { Laps = 11 }); shell.SetStatus(Json(Statuses.Single(s => s.Name == "vr").Status));
+        client.Save(file with { Graphics = file.Graphics with { HudDistance = 3.5m, HudSize = 85, HudHeight = -6, HudRight = 4 } }); shell.SetStatus(Json(Statuses[0].Status));
+        Check((Part<SliderField>(shell, "HudDistance").Slider.Value, Part<SliderField>(shell, "HudSize").Slider.Value, Part<SliderField>(shell, "HudHeight").Slider.Value, Part<SliderField>(shell, "HudRight").Slider.Value) == (3.5, 85, -6, 4));
+        Check(shell.Draft.Saved == client.Load() && shell.Draft.Current == shell.Draft.Saved with { Laps = 11 });
+        Part<SliderField>(shell, "HudSize").Slider.Value = 120; shell.SetStatus(Json(Statuses.Single(s => s.Name == "vr").Status)); shell.SetStatus(Json(Statuses[0].Status)); Check(shell.Draft.Current.Graphics.HudSize == 120);
+        client.Save(file); shell.Draft.Load(file); Wheel(shell);
+    }
+
+    // The cockpit wheel says how far it turns and what lets it turn all the way.
+    private static void Wheel(Shell shell)
+    {
+        var before = shell.Draft.Saved; var saved = before with { MatchWheel = false, WheelRotation = 900, CockpitDriver = "HeadOnly" }; shell.Draft.Load(saved);
+        shell.Open("Controls"); Click(Part<C.Button>(shell, "CockpitWheel")); string Note() => Part<C.TextBlock>(shell, "WheelNote").Text; var rotation = Part<SliderField>(shell, "WheelRotation");
+        Check(!rotation.IsEnabled && !Note().Contains("90°")); Set(Part<Option>(shell, "MatchWheel"), true);
+        Check(rotation.IsEnabled && rotation.Slider.Value == 900 && Note().Contains("90° each way") && Note().Contains("Hide entire driver"));
+        rotation.Slider.Value = 180; Check(!Note().Contains("90°")); rotation.Slider.Value = 540; Pick(Part<Segments>(shell, "CockpitDriver"), "HideDriver"); // The hands reach 180° in all.
+        Check(Note().Contains("all the way") && !Note().Contains("90°") && shell.Draft.Current == saved with { MatchWheel = true, WheelRotation = 540, CockpitDriver = "HideDriver" });
+        shell.Draft.Load(before);
     }
 
     // Every career with its details, and only the actions that are possible with it.

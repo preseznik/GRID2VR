@@ -1,4 +1,5 @@
 #pragma once
+#include "hud_placement.h"
 #include "scene_views.h"
 #include <span>
 #include <sstream>
@@ -135,15 +136,21 @@ struct ScreenUiOptions {
     float distanceMetres=2;
     bool followView=true;
     unsigned hiddenMask{}; // Recorded only: GRID race-only element mapping is unverified.
+    int sizePercent=100,heightDegrees{},rightDegrees{}; // From straight ahead of the anchor.
+    HudPlacement Placement() const {return {int(std::lround(distanceMetres*2)),sizePercent,heightDegrees,rightDegrees};}
+    void Place(const HudPlacement& value) {distanceMetres=value.distance*.5f;sizePercent=value.size;heightDegrees=value.height;rightDegrees=value.right;}
 };
 inline bool ValidScreenUiOptions(const ScreenUiOptions& value) {
     return std::isfinite(value.distanceMetres) && value.distanceMetres>=1 && value.distanceMetres<=20 &&
-        std::abs(value.distanceMetres*2-std::round(value.distanceMetres*2))<1e-5 && value.hiddenMask<=31;
+        std::abs(value.distanceMetres*2-std::round(value.distanceMetres*2))<1e-5 && value.hiddenMask<=31 && value.Placement().Valid();
 }
 inline bool ReadScreenUiOptions(std::istream& input,ScreenUiOptions& result) {
     ScreenUiOptions candidate;int follow{};
     if (!(input>>candidate.distanceMetres>>follow>>candidate.hiddenMask) || (follow!=0 && follow!=1)) return false;
     candidate.followView=follow!=0;input>>std::ws;
+    // Size, height and sideways are only written when they differ from the defaults.
+    if (!input.eof() && !(input>>candidate.sizePercent>>candidate.heightDegrees>>candidate.rightDegrees)) return false;
+    if (!input.eof()) input>>std::ws;
     if (!input.eof() || !ValidScreenUiOptions(candidate)) return false;
     result=candidate;return true;
 }
@@ -169,12 +176,16 @@ inline bool ScreenUiPlaneProjection(const SceneViews& views,unsigned eye,const S
     }
     PoseRotation anchorAxes{};if (!PoseAxes(anchor,anchorAxes)) return false;
     constexpr double px=1.4894007444381714,py=2.6478235721588135;
-    const double depth=options.distanceMetres;
+    // Size scales the artwork about its centre; height and sideways move that centre
+    // on the same plane, so distance alone still changes parallax only.
+    const double depth=options.distanceMetres,scale=options.sizePercent*.01;
+    constexpr double radians=3.14159265358979323846/180;
+    const double right=depth*std::tan(options.rightDegrees*radians),up=depth*std::tan(options.heightDegrees*radians);
     std::array<std::array<double,3>,3> local{};
     for (unsigned axis=0;axis<3;++axis) for (unsigned k=0;k<3;++k) {
-        local[axis][0]+=depth/px*anchorAxes[0][k]*axes[axis][k];
-        local[axis][1]+=depth/py*anchorAxes[1][k]*axes[axis][k];
-        local[axis][2]+=(anchor.position[k]-depth*anchorAxes[2][k]-views.poses[eye].position[k])*axes[axis][k];
+        local[axis][0]+=scale*depth/px*anchorAxes[0][k]*axes[axis][k];
+        local[axis][1]+=scale*depth/py*anchorAxes[1][k]*axes[axis][k];
+        local[axis][2]+=(anchor.position[k]-depth*anchorAxes[2][k]+right*anchorAxes[0][k]+up*anchorAxes[1][k]-views.poses[eye].position[k])*axes[axis][k];
     }
     const auto& f=views.frusta[eye];ScreenUiPlane candidate;
     for (unsigned i=0;i<3;++i) {

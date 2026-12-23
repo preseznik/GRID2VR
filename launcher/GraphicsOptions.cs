@@ -41,6 +41,10 @@ internal sealed record GraphicsOptions(int RenderScale = 100, bool DesktopVSync 
     public string IntelAOIT { get; init; } = "off";
     public string IntelAVSM { get; init; } = "off";
     public decimal HudDistance { get; init; } = 1m;
+    // Size in percent, and height and sideways in degrees. The game's own panel can change these four (tools/seat_session.py).
+    public int HudSize { get; init; } = 100;
+    public int HudHeight { get; init; }
+    public int HudRight { get; init; }
     public bool HudFollowView { get; init; }
     public bool HudGauges { get; init; }
     public bool HudLapTime { get; init; } = true;
@@ -60,6 +64,8 @@ internal sealed record GraphicsOptions(int RenderScale = 100, bool DesktopVSync 
             throw new ArgumentException("Invalid graphics settings. Restore graphics defaults or choose a listed option.");
         if (HudDistance is < 1m or > 20m || HudDistance * 2m != decimal.Truncate(HudDistance * 2m))
             throw new ArgumentException("HUD distance must be 1–20 metres in 0.5 m steps.");
+        if (HudSize is < 50 or > 200 || HudSize % 5 != 0 || HudHeight is < -30 or > 30 || HudRight is < -30 or > 30)
+            throw new ArgumentException("HUD size must be 50–200% in 5% steps, and up / down and right / left within 30°.");
         GraphicsCatalog.Validate(this);
     }
 

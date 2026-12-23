@@ -79,6 +79,9 @@ internal static class SelfTests
                 defaults with { Graphics = graphics with { HeadsetScale = 201 } }, defaults with { Graphics = graphics with { HeadsetScale = 99 } }, defaults with { Graphics = graphics with { DesktopMsaa = "16xmsaa" } },
                 defaults with { Graphics = graphics with { VrMsaa = "16xmsaa" } }, defaults with { Graphics = graphics with { VrMsaa = "4x" } },
                 defaults with { Graphics = graphics with { HudDistance = 0.5m } }, defaults with { Graphics = graphics with { HudDistance = 20.5m } }, defaults with { Graphics = graphics with { HudDistance = 1.25m } },
+                defaults with { Graphics = graphics with { HudSize = 45 } }, defaults with { Graphics = graphics with { HudSize = 205 } }, defaults with { Graphics = graphics with { HudSize = 101 } },
+                defaults with { Graphics = graphics with { HudHeight = 31 } }, defaults with { Graphics = graphics with { HudHeight = -31 } }, defaults with { Graphics = graphics with { HudRight = 31 } }, defaults with { Graphics = graphics with { HudRight = -31 } },
+                defaults with { WheelRotation = 170 }, defaults with { WheelRotation = 2530 }, defaults with { WheelRotation = 905 },
                 defaults with { Graphics = graphics with { TreeDetail = "low" } }, defaults with { Graphics = graphics with { ObjectDetail = "off" } },
                 defaults with { Graphics = graphics with { CrowdDetail = "unknown" } }, defaults with { Graphics = graphics with { TextureFiltering = "custom" } } })
             {
@@ -103,11 +106,14 @@ internal static class SelfTests
                     Check(command.ArgumentList[command.ArgumentList.IndexOf(flag) + 1] == value);
                 Check(!command.ArgumentList.Contains("-SkipIntro") && !command.ArgumentList.Contains("-DiagnosticLogging"));
                 Check(!command.ArgumentList.Contains("-PerformanceDisplay"));
-                Check(command.ArgumentList.Contains("-HudDistance") == vr);
+                Check(command.ArgumentList.Contains("-HudDistance") == vr && command.ArgumentList.Contains("-HudPlacement") == vr);
+                Check(!command.ArgumentList.Contains("-WheelRotation")); // The game's own wheel unless it is asked for.
+                var wheel = client.LaunchCommand(selection with { MatchWheel = true, WheelRotation = 1080 }, vr).ArgumentList;
+                Check(wheel[wheel.IndexOf("-WheelRotation") + 1] == "1080" && wheel.Where((_, i) => i != wheel.IndexOf("-WheelRotation") && i != wheel.IndexOf("-WheelRotation") + 1).SequenceEqual(client.LaunchCommand(selection, vr).ArgumentList));
                 if (vr)
                 {
                     Check(command.ArgumentList[command.ArgumentList.IndexOf("-HudDistance") + 1] == "1");
-                    Check(command.ArgumentList[command.ArgumentList.IndexOf("-HudFollowView") + 1] == "0");
+                    Check(command.ArgumentList[command.ArgumentList.IndexOf("-HudFollowView") + 1] == "0" && command.ArgumentList[command.ArgumentList.IndexOf("-HudPlacement") + 1] == "100,0,0");
                     Check(command.ArgumentList[command.ArgumentList.IndexOf("-HudHiddenElements") + 1] == "1");
                 }
                 foreach (var skip in new[] { false, true })
@@ -138,7 +144,7 @@ internal static class SelfTests
             client.Save(selection);
             for (var mask = 0; mask < 32; ++mask)
             {
-                var options = selection with { PerformanceDisplay = true, Graphics = graphics with { HudDistance = 7.5m, HudFollowView = true,
+                var options = selection with { PerformanceDisplay = true, Graphics = graphics with { HudDistance = 7.5m, HudSize = 85, HudHeight = -6, HudRight = 4, HudFollowView = true,
                     HudGauges = (mask & 1) == 0, HudLapTime = (mask & 2) == 0, HudPosition = (mask & 4) == 0, HudMap = (mask & 8) == 0, HudProgress = (mask & 16) == 0 } };
                 client.Save(options); Check(client.Load() == options && options.Graphics.HiddenHudElements == mask);
                 var oldCulture = System.Globalization.CultureInfo.CurrentCulture;
@@ -148,7 +154,7 @@ internal static class SelfTests
                     var args = client.LaunchCommand(options, true).ArgumentList;
                     Check(args[args.IndexOf("-HudDistance") + 1] == "7.5" && args[args.IndexOf("-HudFollowView") + 1] == "1");
                     Check(args[args.IndexOf("-HudHiddenElements") + 1] == mask.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    Check(args.Contains("-PerformanceDisplay"));
+                    Check(args.Contains("-PerformanceDisplay") && args[args.IndexOf("-HudPlacement") + 1] == "85,-6,4"); // Slovenian writes another minus sign.
                     Check(client.LaunchCommand(options, false).ArgumentList.SequenceEqual(client.LaunchCommand(selection, false).ArgumentList));
                 }
                 finally { System.Globalization.CultureInfo.CurrentCulture = oldCulture; }

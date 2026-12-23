@@ -20,14 +20,19 @@ bool PanelImage::Paint(const std::wstring& name,const Menu& menu,bool sideways,c
         if(Gdiplus::GdiplusStartup(&next->token,&startup,nullptr)!=Gdiplus::Ok)return false;
         next->bitmap=std::make_unique<Gdiplus::Bitmap>(Width,Height,PixelFormat32bppPARGB);gdi_=std::move(next);
     }
-    const auto seat=menu.Current();wchar_t values[256]{};
-    if(menu.PositionsEnabled())swprintf_s(values,L"Height      %+d cm\nDepth       %+d cm\nSideways   %+d cm",seat.height,seat.forward,seat.right);
+    const bool hudPage=menu.HudPage();
+    const auto seat=menu.Current();const auto hud=menu.Hud();wchar_t values[256]{};
+    if(hudPage)swprintf_s(values,L"Distance   %d.%d m\nHeight      %+d\u00b0\nSideways   %+d\u00b0\nSize           %d%%",
+        hud.distance/2,hud.distance%2*5,hud.height,hud.right,hud.size);
+    else if(menu.PositionsEnabled())swprintf_s(values,L"Height      %+d cm\nDepth       %+d cm\nSideways   %+d cm",seat.height,seat.forward,seat.right);
     else swprintf_s(values,L"Height      Off\nDepth       Off\nSideways   Off");
     std::wstring valueText=values;
     if(menu.Desktop())valueText+=L"\nView angle "+std::wstring(menu.Fov()>=0?L"+":L"")+std::to_wstring(menu.Fov())+L"\u00b0";
-    const std::wstring hint=L"Shift: sideways   Enter: save   Esc: cancel"+std::wstring(menu.Desktop()?L"\nPgUp/PgDn: view angle":L"");
-    const std::wstring status=!statusText.empty()?statusText:menu.PositionsEnabled()?L"Arrows: move the seat":L"Desktop seat positions are off";
-    const auto signature=name+L'\n'+valueText+L'\n'+hint+L'\n'+status+(sideways?L"\nside":L"\ndepth");
+    const bool fourLines=hudPage || menu.Desktop();
+    const std::wstring hint=L"Shift: sideways   Enter: save   Esc: cancel\n"+std::wstring(hudPage?L"+ / \u2212: size   H: seat   Backspace: reset":
+        menu.Desktop()?L"PgUp/PgDn: view angle   Backspace: reset":menu.HudEnabled()?L"H: move the HUD   Backspace: reset":L"Backspace: reset");
+    const std::wstring status=!statusText.empty()?statusText:hudPage?L"Arrows: move the HUD":menu.PositionsEnabled()?L"Arrows: move the seat":L"Desktop seat positions are off";
+    const auto signature=name+L'\n'+valueText+L'\n'+hint+L'\n'+status+(sideways?L"\nside":L"\ndepth")+(hudPage?L"\nhud":L"");
     if(signature==signature_)return true;
     auto& bitmap=*gdi_->bitmap;Gdiplus::Graphics g(&bitmap);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
@@ -38,18 +43,24 @@ bool PanelImage::Paint(const std::wstring& name,const Menu& menu,bool sideways,c
     const auto label=[&](const wchar_t* text,float x,float y,float width,float height,Gdiplus::Font& font,Gdiplus::Brush& brush){
         g.DrawString(text,-1,&font,Gdiplus::RectF(x,y,width,height),nullptr,&brush);
     };
-    label(L"SEAT POSITION",40,30,690,65,title,white);label(name.c_str(),40,98,690,80,normal,white);
+    label(hudPage?L"HUD POSITION":L"SEAT POSITION",40,30,690,65,title,white);label(hudPage?L"The same for every car":name.c_str(),40,98,690,80,normal,white);
     label(L"Tab: save & close",40,174,690,45,normal,accent);
-    Gdiplus::Pen seatPen(Gdiplus::Color(255,245,245,245),24);
-    const Gdiplus::PointF seatPoints[]={{330,315},{347,426},{364,480},{445,480},{480,520}};g.DrawLines(&seatPen,seatPoints,5);
+    if(hudPage) {
+        // A HUD sheet: its frame, a lap line and a speed readout.
+        Gdiplus::Pen frame(Gdiplus::Color(255,245,245,245),10);g.DrawRectangle(&frame,284,350,200,116);
+        g.FillRectangle(&white,304,370,64,12);g.FillRectangle(&white,304,392,40,12);g.FillRectangle(&white,416,420,48,26);
+    } else {
+        Gdiplus::Pen seatPen(Gdiplus::Color(255,245,245,245),24);
+        const Gdiplus::PointF seatPoints[]={{330,315},{347,426},{364,480},{445,480},{480,520}};g.DrawLines(&seatPen,seatPoints,5);
+    }
     const auto arrow=[&](float x,float y,float dx,float dy){
         Gdiplus::Pen pen(redAccent,9);g.DrawLine(&pen,x-dx*23,y-dy*23,x+dx*23,y+dy*23);
         const Gdiplus::PointF triangle[]={{x+dx*40,y+dy*40},{x+dx*12-dy*20,y+dy*12+dx*20},{x+dx*12+dy*20,y+dy*12-dx*20}};g.FillPolygon(&accent,triangle,3);
     };
     arrow(384,254,0,-1);arrow(384,555,0,1);arrow(126,406,-1,0);arrow(642,406,1,0);
     label(L"UP",356,286,90,45,bold,white);label(L"DOWN",335,597,130,45,bold,white);
-    label(sideways?L"LEFT":L"BACK",55,451,180,45,bold,white);label(sideways?L"RIGHT":L"FORWARD",550,451,205,45,bold,white);
-    label(valueText.c_str(),175,menu.Desktop()?640.f:670.f,550,menu.Desktop()?200.f:145.f,bold,white);
+    label(sideways?L"LEFT":hudPage?L"CLOSER":L"BACK",55,451,180,45,bold,white);label(sideways?L"RIGHT":hudPage?L"FURTHER":L"FORWARD",550,451,205,45,bold,white);
+    label(valueText.c_str(),175,fourLines?640.f:670.f,550,fourLines?200.f:145.f,bold,white);
     label(status.c_str(),40,838,690,45,normal,white);label(hint.c_str(),40,886,690,120,normal,white);
     signature_=signature;dirty_=true;return true;
 }

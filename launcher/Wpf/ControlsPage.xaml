@@ -56,7 +56,7 @@
         <StackPanel><g:SliderField x:Name="SteeringLinearity" Label="Wheel steering linearity" Small="True" Minimum="-10" Maximum="10" Signed="True"/><TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="0 is linear. Negative values respond faster near the centre."/></StackPanel>
         <StackPanel><g:SliderField x:Name="ClutchShiftThreshold" Label="Clutch shift threshold" Small="True" Minimum="10" Maximum="100" Jump="5" Suffix="%"/><TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="A held gear engages at this clutch level. For H-pattern + clutch."/></StackPanel>
       </g:Columns>
-      <TextBlock x:Name="WheelRotation" Style="{DynamicResource Hint}" Margin="0,14,0,16" Text="Set your wheel to 180° in its driver software, so that the wheel in the car turns with yours."/>
+      <Button x:Name="CockpitWheel" Style="{DynamicResource Link}" Content="Turn the wheel in the car with yours…" HorizontalAlignment="Left" Margin="0,18,0,18" Click="CockpitWheelClick"/>
       <g:Option x:Name="DrivingWarnMissing" Content="Warn when a bound controller is not connected" Note="Asks before a launch."/>
     </StackPanel>
 

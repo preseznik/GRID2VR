@@ -25,6 +25,7 @@
 #include "depth_clamp.h"
 #include "dlc_cockpit.h"
 #include "seat_runtime.h"
+#include "wheel_rotation.h"
 #include "replay_profile.h"
 #include "bounded_log.h"
 #include "flicker_capture.h"
@@ -252,7 +253,7 @@ const char* BeforeGameExit() {
     }
     runtimeStopped=true;
     frontendvideo::Stop();
-    playercontrol::Stop();backgroundplay::Stop();ffbobserver::Stop();flashbackobserver::Stop();drivingcontrols::Stop();chaseobserver::Stop();chasecamera::Stop();seat::Stop();dlccockpit::Stop();cockpitanimation::Stop();opponentlod::runtime::Stop();
+    playercontrol::Stop();backgroundplay::Stop();ffbobserver::Stop();flashbackobserver::Stop();drivingcontrols::Stop();chaseobserver::Stop();chasecamera::Stop();seat::Stop();wheelrotation::Stop();dlccockpit::Stop();cockpitanimation::Stop();opponentlod::runtime::Stop();
     if (!flatMenuUi.Reset()) return "flat_menu_not_restored";
 #ifdef GRID2VR_ENABLE_XR_SESSION
     recenter::Enable(false);
@@ -870,6 +871,7 @@ HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* chain,UINT sync,UINT flags) {
     backgroundplay::ObserveWindow(windowState);
     dlccockpit::Present();
     if(runtimeSession)seat::Present(chain,realDraw);
+    wheelrotation::Present();
     if(runtimeSession) {
         // Lab promo footage: hold one named car camera view (camera-view.request), polled
         // every 15 frames; results go to camera-view.log (at most 64 lines).
@@ -2096,6 +2098,7 @@ bool Active() {
             gameBase=reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
             if(runtimeSession)dlccockpit::Prepare(gameBase,output);
             if(runtimeSession)seat::Prepare(gameBase,output,Log);
+            if(runtimeSession)wheelrotation::Prepare(gameBase,output,Log);
             if(runtimeSession) {chaseobserver::Prepare(gameBase,output);chasecamera::Prepare(gameBase,output);}
             engine::ObserveFaults(gameBase,output);
             Log("GRID2VR diagnostic supported AVX host; engine replay and game-device OpenXR probe separately opt-in; no headset image submission");

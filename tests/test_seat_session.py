@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from seat_session import prepare, request, apply
+from seat_session import prepare, request, apply, apply_hud
 
 def fixture():
     return tempfile.TemporaryDirectory(prefix='seat-session-',dir=Path(__file__).resolve().parents[1]/'build')
@@ -52,6 +52,22 @@ class SeatSessionTests(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())['DesktopFov'],-5);self.assertEqual(json.loads(path.read_text())['Cars'],{})
             before=path.read_bytes();self.assertFalse(apply(path,raw,commit(raw,0))['changed']);self.assertEqual(path.read_bytes(),before)
             with self.assertRaises(ValueError):apply(path,raw,commit(raw,1))
+
+    def test_hud_commit_updates_only_the_launchers_hud(self):
+        with fixture() as folder:
+            path=Path(folder)/'launcher-settings.json';raw=b'1 0 1'
+            commit=lambda text,digest=hashlib.sha256(raw).hexdigest():f'grid2vr-hud-commit-v1 {digest} {text}\n'.encode()
+            self.assertEqual(apply_hud(path,raw,commit('3 85 -6 4')),dict(changed=False,reason='no_launcher_settings'));self.assertFalse(path.exists())
+            initial=dict(Car='s20',Graphics=dict(HudDistance=1.0,HudFollowView=True,Shadows='high'),Future='ohranjeno š')
+            path.write_text(json.dumps(initial,ensure_ascii=False),encoding='utf-8');before=path.read_bytes()
+            for text in ['1 100 0 0','41 100 0 0','2 101 0 0','2 45 0 0','2 205 0 0','2 100 31 0','2 100 0 -31','2 100 0','2 100 0 0 0','2.5 100 0 0']:
+                with self.assertRaises(ValueError):apply_hud(path,raw,commit(text))
+            with self.assertRaises(ValueError):apply_hud(path,b'2 0 1',commit('3 85 -6 4'))
+            self.assertFalse(apply_hud(path,raw,commit('2 100 0 0'))['changed']);self.assertEqual(path.read_bytes(),before)
+            self.assertTrue(apply_hud(path,raw,commit('3 85 -6 4'))['changed'])
+            expected=json.loads(before);expected['Graphics'].update(HudDistance=1.5,HudSize=85,HudHeight=-6,HudRight=4)
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8')),expected);self.assertEqual(list(Path(folder).glob('*.tmp')),[])
+            self.assertFalse(apply_hud(path,raw,commit('3 85 -6 4'))['changed'])
 
 
 if __name__=='__main__':unittest.main()

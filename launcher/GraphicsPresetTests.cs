@@ -21,7 +21,7 @@ internal static class GraphicsPresetTests
         Check(!client.UseAdvancedView(new())); // Fresh install starts Simple.
         var original = fixture.Load();
         var legacy = new GraphicsOptions(237, false, "8xmsaa", "medium", "high", "low", "high", 175, "4xmsaa")
-        { VrRenderScale = 137, DesktopRenderScale = 219, HudDistance = 4.5m, HudFollowView = true, DesktopBorderless = false };
+        { VrRenderScale = 137, DesktopRenderScale = 219, HudDistance = 4.5m, HudSize = 130, HudHeight = -7, HudRight = 2, HudFollowView = true, DesktopBorderless = false };
         var choices = original with { Graphics = legacy };
         client.Save(choices);
         Check(client.UseAdvancedView(new())); // Existing install keeps Advanced.

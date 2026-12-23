@@ -116,12 +116,12 @@ int main(int argc,char** argv) {
     }
     CHECK(!ScreenUiCamera(std::span(perspective).first(128)) && !ScreenUiVertexShader(0xac1fbbd477a609bdull));
     ScreenUiOptions options;CHECK(options.distanceMetres==2 && options.followView);
-    for (const auto input:{"1 0 1","1.5 1 31","20 0 0"}) {
+    for (const auto input:{"1 0 1","1.5 1 31","20 0 0","1 0 1 100 0 0","2.5 1 0 50 -30 30\n","1 0 1 200 30 -30"}) {
         std::istringstream request(input);CHECK(ReadScreenUiOptions(request,options));
     }
-    for (const auto input:{"0.5 0 1","20.5 0 1","1.1 0 1","1 2 1","1 0 32","1 0 -1","1 0 1 extra","1 0"}) {
+    for (const auto input:{"0.5 0 1","20.5 0 1","1.1 0 1","1 2 1","1 0 32","1 0 -1","1 0 1 extra","1 0","1 0 1 100","1 0 1 100 0","1 0 1 45 0 0","1 0 1 205 0 0","1 0 1 103 0 0","1 0 1 100 31 0","1 0 1 100 0 -31","1 0 1 100 0 0 0"}) {
         const auto previous=options;std::istringstream request(input);CHECK(!ReadScreenUiOptions(request,options));
-        CHECK(options.distanceMetres==previous.distanceMetres && options.followView==previous.followView && options.hiddenMask==previous.hiddenMask);
+        CHECK(options.Placement()==previous.Placement() && options.followView==previous.followView && options.hiddenMask==previous.hiddenMask);
     }
     // Both eyes must intersect one physical plane. Fixed-to-car remains in
     // the native camera frame while turning/translating the head; follow mode
@@ -140,6 +140,27 @@ int main(int argc,char** argv) {
             if (follow) {expected={.5,.2,0};for (unsigned k=0;k<3;++k) for (unsigned r=0;r<3;++r) expected[k]+=original[r]*axes[r][k];}
             for (unsigned k=0;k<3;++k) CHECK(std::abs(world[k]-expected[k])<4e-6);
         }
+    }
+    // Size scales about the centre and height/sideways move it by whole degrees,
+    // whatever the distance: the same screen position at every distance from the eye midpoint.
+    for (float distance:{1.f,2.f,20.f}) for (unsigned eye=0;eye<2;++eye) {
+        options={distance,false,1,60,10,-5};ScreenUiPlane plane;CHECK(ScreenUiPlaneProjection(turned,eye,options,plane));
+        for (const auto point:{std::array<double,3>{0,0,1},{.6,-.4,1},{-1,1,1}}) {
+            std::array<double,3> projected{};for (unsigned r=0;r<3;++r) for (unsigned c=0;c<3;++c) projected[r]+=plane.rows[r][c]*point[c];
+            const auto& f=turned.frusta[eye];PoseRotation axes{};CHECK(PoseAxes(turned.poses[eye],axes));
+            const std::array<double,3> local{(projected[0]*(f.right-f.left)+(f.right+f.left)*projected[2])/2,
+                (projected[1]*(f.up-f.down)+(f.up+f.down)*projected[2])/2,-projected[2]};
+            std::array<double,3> world{};for (unsigned k=0;k<3;++k) {world[k]=turned.poses[eye].position[k];for (unsigned r=0;r<3;++r) world[k]+=local[r]*axes[r][k];}
+            const std::array<double,3> expected{distance*(.6*point[0]/1.4894007444381714-std::tan(5*3.14159265358979323846/180)),
+                distance*(.6*point[1]/2.6478235721588135+std::tan(10*3.14159265358979323846/180)),-distance};
+            for (unsigned k=0;k<3;++k) CHECK(std::abs(world[k]-expected[k])<4e-6*distance);
+        }
+    }
+    {
+        LiveHudPlacement live;CHECK(!live.Get());
+        for (const HudPlacement value:{HudPlacement{},HudPlacement{2,50,-30,30},HudPlacement{40,200,30,-30}}) {live.Set(value);CHECK(live.Get() && *live.Get()==value);}
+        live.Set({1,100,0,0});CHECK((*live.Get()==HudPlacement{40,200,30,-30}));live.Clear();CHECK(!live.Get());
+        ScreenUiOptions placed;placed.Place({3,85,-6,4});CHECK(placed.distanceMetres==1.5f && placed.sizePercent==85 && placed.heightDegrees==-6 && placed.rightDegrees==4);
     }
     ScreenUiPlane canted;invalid=views;invalid.poses[1].orientation={0,.1f,0,std::sqrt(.99f)};
     CHECK(ScreenUiPlaneProjection(invalid,1,ScreenUiOptions{},canted));

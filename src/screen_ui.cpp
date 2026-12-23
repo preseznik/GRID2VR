@@ -155,6 +155,7 @@ void ScreenUi::Diagnose(const std::filesystem::path& folder,bool late) {
     receipt << "{\"schema\":1,\"projection\":\"post_vs_native_clip\",\"requestPresent\":" << (supplied?"true":"false")
         << ",\"requestValid\":" << (invalidOptions_?"false":"true") << ",\"distanceMetres\":" << options_.distanceMetres
         << ",\"followView\":" << (options_.followView?"true":"false") << ",\"hiddenMask\":" << options_.hiddenMask
+        << ",\"sizePercent\":" << options_.sizePercent << ",\"heightDegrees\":" << options_.heightDegrees << ",\"rightDegrees\":" << options_.rightDegrees
         << ",\"maskApplied\":false,\"scope\":\"supported_ui_including_menus_and_results\"}\n";
 }
 void ScreenUi::Upload(ID3D11Resource* resource,const void* data,UINT bytes) {
@@ -227,7 +228,8 @@ ScreenUi::Result ScreenUi::Apply(ID3D11DeviceContext* context,uint64_t vertexSha
         (owner_ && (owner_!=context || thread_!=GetCurrentThreadId()))) return Result::Failed;
     if (invalidOptions_ || !ScreenUiVertexShader(vertexShader)) return Result::Skipped;
     ProjectionConstants constants;
-    if (!ScreenUiPlaneProjection(views,eye,options_,constants.plane)) return Result::Skipped;
+    auto options=options_;if (const auto live=liveHudPlacement.Get()) options.Place(*live);
+    if (!ScreenUiPlaneProjection(views,eye,options,constants.plane)) return Result::Skipped;
     D3D11_PRIMITIVE_TOPOLOGY topology{};context->IAGetPrimitiveTopology(&topology);
     if (topology!=D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST && topology!=D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP) return Result::Skipped;
     ComPtr<ID3D11Buffer> source;context->VSGetConstantBuffers(3,1,&source);

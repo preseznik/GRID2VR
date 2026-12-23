@@ -43,6 +43,11 @@ The rest of this page uses the names in 0.2.38 and earlier. In the new window, l
 | **Settings → Log history** | **System → Diagnostics** |
 | **Help / About** | **Help and about**, and **System → Updates** |
 
+The development build also adds, not yet in the published downloads:
+
+- **Tab** in the cockpit opens the seat panel and pauses the race. In VR, **H** switches the panel to the HUD's position and size. Online races don't have the panel.
+- **Cockpit → Steering wheel** turns the wheel in the car as far as your own, 180–2520°. In **Normal** the driver’s hands stop it at 90° each way unless you choose **Hide entire driver**.
+
 ## While playing
 
 **Simple / Advanced** beside **?** switches between quick setup and the full options without changing your choices. **Quality preset** mirrors the game's five DX11 quality presets; Advanced exposes individual quality controls. **Potato / Low-End** selects Ultra Low quality, VR MSAA Off and 70% VR render scale. Save settings or launch to keep it. These additions are not yet in the published downloads above and still need game/headset acceptance.

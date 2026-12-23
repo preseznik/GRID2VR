@@ -51,12 +51,16 @@ internal static class HelpTopics
         new("Cockpit", "Cockpit and HUD",
         [
             new("Cockpit view", "Calibrated cars start VR in the driver's seat. The game's camera button still changes the view. DLC cars without calibration keep their original cameras.\n" +
-                "Hide head keeps the driver's body and arms. Hide entire driver helps if something blocks your view in a car.\n" +
+                "Hide head keeps the driver's body and arms. Hide entire driver helps if something blocks your view in a car. In Practice and Race the car has no driver, so both look the same.\n" +
                 "Limit cockpit exposure stops a dark interior from over-brightening the track outside."),
+            new("Steering wheel", "GRID 2 turns the wheel in the car 90° each way at full lock, whatever your wheel's rotation. With Turn the wheel in the car with mine on, it turns as far as yours. Set Your wheel's rotation to the value in your wheel's driver software, lock to lock.\n" +
+                "In Practice and Race the wheel turns all the way. In Normal the driver's hands can follow only 90° each way: the wheel turns with yours up to there and then holds. Hide entire driver lets it turn all the way; on desktop that also needs Use seat positions in Desktop.\n" +
+                "Leave it off with a controller. Online races keep the game's wheel. Without this option, 180° in your wheel's driver software gives the same match."),
             new("Seat position", "Choose a car and move the seat in centimetres. Each car keeps its own position, also for cars you choose inside the game. Zero is the calibrated position.\n" +
-                "With in-game seat adjustment on, Tab opens the seat panel in the cockpit. Arrows move the seat, Shift moves it sideways, Enter saves and Escape cancels. On desktop this also needs Use seat positions in Desktop, and Page Up and Page Down change the field of view."),
+                "With in-game seat adjustment on, Tab opens the panel in the cockpit. The race pauses until you close it; online races do not have the panel. Arrows move the seat, Shift moves it sideways, Backspace puts it back, Enter saves and Escape cancels. On desktop this also needs Use seat positions in Desktop, and Page Up and Page Down change the field of view."),
             new("Cockpit textures", "New cockpit textures download once, 123 MB, and are checked and installed for you. Choose Original to go back at any time."),
-            new("HUD in VR", "Distance changes the stereo depth of the HUD and of results. Text keeps its apparent size.\n" +
+            new("HUD in VR", "Distance changes the stereo depth of the HUD and of results. Text keeps its apparent size. Size, Up / down and Right / left change how large it is and where you see it.\n" +
+                "To place it while you look at it, press Tab in the cockpit and then H. Up and Down move it, Shift with Left and Right moves it sideways, Left and Right alone change the distance, and + and − the size. Enter saves it here too.\n" +
                 "With HUD follows your view on, it stays in front of your head. Off keeps it in front of the seat, and recentering moves it. Loading and pause screens have their own fixed place."),
         ]),
         new("Controls", "Controls",

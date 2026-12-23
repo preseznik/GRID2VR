@@ -389,8 +389,8 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         var session = new SessionStatus(data); var last = session.Last;
         var wasActive = active;
         pending = session.Pending; active = session.Active; headset = session.Headset; stopped = session.Stopped;
-        // The seat panel in the game may have moved the seat.
-        if (loaded && wasActive && !active) Draft.LoadSeats(SeatAlignment.Load(client.Root));
+        // The panel in the game may have moved the seat and the HUD.
+        if (loaded && wasActive && !active) { Draft.LoadSeats(SeatAlignment.Load(client.Root)); Draft.LoadHud(client.Load().Graphics); }
         // A running VR session knows its headset better than the query before it.
         if (active && TextValue(last, "mode") == "VR" && last.TryGetProperty("headset", out var used) && used.ValueKind == JsonValueKind.Object && TextValue(last, "runtime") == Draft.Current.Runtime)
             HeadsetResolution = HeadsetResolution.Parse(used.GetRawText(), TextValue(last, "runtime"));

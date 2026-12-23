@@ -9,6 +9,19 @@ function New-SeatSessionRequest([string]$Root,[string]$Run,[bool]$Desktop,[bool]
     return $result | ConvertFrom-Json
 }
 
+# The HUD page of the in-game panel: its last save becomes the launcher's HUD in VR settings.
+function Save-HudSessionCommit([string]$Root,[string]$Run) {
+    $request=Join-Path $Run 'vr-hud.request';$commit=Join-Path $Run 'seat-hud.commit'
+    if(!(Test-Path -LiteralPath $commit)) { return }
+    if(Get-Process grid2,grid2_avx -ErrorAction SilentlyContinue) { throw 'In-game HUD commit retained while GRID 2 is running.' }
+    $arguments=@((Join-Path $Root 'tools/seat_session.py'),'--hud','--settings',(Join-Path (Get-Grid2DataRoot $Root) 'launcher-settings.json'),
+        '--request',$request,'--commit',$commit)
+    $result=& (Get-Grid2Python $Root) @arguments
+    if($LASTEXITCODE) { throw "In-game HUD placement could not be saved; commit retained in: $Run" }
+    $null=$result | ConvertFrom-Json
+    [IO.File]::WriteAllText((Join-Path $Run 'hud-commit-applied.json'),[string]$result)
+}
+
 function Save-SeatSessionCommit([string]$Root,[string]$Run) {
     $request=Join-Path $Run 'seat-menu.request';$commit=Join-Path $Run 'seat-menu.commit'
     if(!(Test-Path -LiteralPath $commit)) { return }

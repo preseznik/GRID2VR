@@ -10,7 +10,7 @@ internal static class NewFeatures
     // The next release. After each release, set the next version and remove the released entries
     // (NewFeaturesTests fails once this build is past NextVersion). Marks should stay until the next
     // Stable (ProJict 93f6bbb7), so until that rule lands, 0.2.16's entries carry forward.
-    public const string NextVersion = "0.2.38";
+    public const string NextVersion = "0.2.39";
 
     // Control or section names, and the version that first marks them. 0.2.15 shipped before the
     // marks existed, so its launcher additions are marked in 0.2.16.
@@ -23,6 +23,7 @@ internal static class NewFeatures
         ["SponsorDepthBias"] = NextVersion,
         ["CockpitDepthPrecision"] = NextVersion,
         ["DesktopSeatPosition"] = NextVersion, ["Desktop cockpit FOV"] = NextVersion, ["InGameSeatAdjustment"] = NextVersion,
+        ["MatchWheel"] = NextVersion, ["HudSize"] = NextVersion, ["HudHeight"] = NextVersion, ["HudRight"] = NextVersion,
         ["ForceFeedbackOverride"] = NextVersion,
         ["ChaseHorizontalOnly"] = NextVersion,
         ["Conditions"] = NextVersion, ["HideLensDust"] = NextVersion, ["CustomTracks"] = NextVersion,

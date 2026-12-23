@@ -135,19 +135,52 @@ def apply(settings, request_raw, commit_raw):
     fov_changed = expected['desktop'] and fov != expected['fov'] and fov != previous_fov
     if not changed and not fov_changed:
         return dict(changed=False, cars=[], fovChanged=False)
+    replace(settings, before, (json.dumps(value, indent=2) + '\n').encode('utf-8'), 'Seat settings')
+    return dict(changed=True, cars=changed, fovChanged=fov_changed)
+
+
+def apply_hud(settings, request_raw, commit_raw):
+    """The HUD placement saved in game becomes the launcher's: the latest save wins."""
+    settings = plain_path(settings)
+    if len(commit_raw) > 256:
+        raise ValueError('HUD commit exceeds its bound')
+    fields = commit_raw.decode('ascii').split()
+    if len(fields) != 6 or fields[:2] != ['grid2vr-hud-commit-v1', hashlib.sha256(request_raw).hexdigest()]:
+        raise ValueError('HUD commit does not belong to this session')
+    distance, size = whole(fields[2], 2, 40), whole(fields[3], 50, 200)
+    height, right = whole(fields[4], -30, 30), whole(fields[5], -30, 30)
+    if size % 5:
+        raise ValueError('HUD size must be in 5% steps')
+    if not settings.exists():
+        return dict(changed=False, reason='no_launcher_settings')
+    before = settings.read_bytes()
+    if len(before) > 8192:
+        raise ValueError('Launcher settings exceed their bound')
+    value = json.loads(before.decode('utf-8-sig'))
+    if not isinstance(value, dict) or not isinstance(value.setdefault('Graphics', {}), dict):
+        raise ValueError('Invalid launcher settings')
+    placement = dict(HudDistance=distance // 2 if distance % 2 == 0 else distance / 2, HudSize=size, HudHeight=height, HudRight=right)
+    defaults = dict(HudDistance=1, HudSize=100, HudHeight=0, HudRight=0)
+    if all(value['Graphics'].get(key, defaults[key]) == wanted for key, wanted in placement.items()):
+        return dict(changed=False, **placement)
+    value['Graphics'].update(placement)
+    replace(settings, before, (json.dumps(value, indent=2, ensure_ascii=False) + '\n').encode('utf-8'), 'Launcher settings')
+    return dict(changed=True, **placement)
+
+
+def replace(settings, before, after, what):
     temporary = settings.with_name(settings.name + '.' + uuid.uuid4().hex + '.tmp')
     try:
         with plain_path(temporary).open('xb') as stream:
-            stream.write((json.dumps(value, indent=2) + '\n').encode('utf-8'))
+            stream.write(after)
             stream.flush()
             os.fsync(stream.fileno())
         if (settings.read_bytes() if settings.exists() else b'{"Version":1,"Cars":{}}') != before:
-            raise ValueError('Seat settings changed during commit; session commit retained')
+            raise ValueError(what + ' changed during commit; session commit retained')
         os.replace(temporary, settings)
     finally:
         if temporary.exists():
             temporary.unlink()
-    return dict(changed=True, cars=changed, fovChanged=fov_changed)
 
 
 if __name__ == '__main__':
@@ -156,12 +189,17 @@ if __name__ == '__main__':
     parser.add_argument('--request', type=Path, required=True)
     parser.add_argument('--commit', type=Path)
     parser.add_argument('--prepare', action='store_true')
+    parser.add_argument('--hud', action='store_true', help='Apply a HUD placement commit to the launcher settings')
     parser.add_argument('--desktop', type=int, choices=(0, 1), default=0)
     parser.add_argument('--positions', type=int, choices=(0, 1), default=1)
     parser.add_argument('--fov', type=int, default=0)
     parser.add_argument('--hide-driver', type=int, choices=(0, 1), default=0)
     args = parser.parse_args()
-    if args.prepare:
+    if args.hud:
+        if not args.commit:
+            parser.error('--hud needs --commit')
+        print(json.dumps(apply_hud(args.settings, plain_path(args.request).read_bytes(), plain_path(args.commit).read_bytes())))
+    elif args.prepare:
         _, settings = load_settings(args.settings)
         enabled = settings.get('InGameSeat', True)
         if enabled:

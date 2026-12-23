@@ -27,6 +27,10 @@ internal sealed record Choices(string Car = "pag", string Track = "p2p/okutama/r
     public bool CockpitDepthPrecision { get; init; } = true;
     public bool VrCockpit { get; init; } = true;
     public string CockpitDriver { get; init; } = "HeadOnly";
+    // The cockpit wheel turns as far as the player's (src/wheel_rotation.h). Off is the game's 90° each way at full lock.
+    public const int MinWheelRotation = 180, MaxWheelRotation = 2520, WheelRotationStep = 10;
+    public bool MatchWheel { get; init; }
+    public int WheelRotation { get; init; } = 900;
     public bool CockpitExposureLimit { get; init; } = true;
     public bool HideImpactGlitch { get; init; } = true;
     // Head-locked lens dust (ProJict 41e89b79): the game's look by default; opt-in to hide in VR.
@@ -117,6 +121,7 @@ internal sealed class SessionClient(string root)
         if (value.Opponents is < 1 or > 7) throw new ArgumentException("Choose between 1 and 7 opponents.");
         if (value.OpponentCars is not ("same" or "mixed" or "class")) throw new ArgumentException("Choose Same car, Mixed or Same class.");
         if (value.CockpitDriver is not ("HeadOnly" or "HideDriver")) throw new ArgumentException("Choose a cockpit driver visibility option.");
+        if (value.WheelRotation is < Choices.MinWheelRotation or > Choices.MaxWheelRotation || value.WheelRotation % Choices.WheelRotationStep != 0) throw new ArgumentException("Choose your wheel's rotation between 180° and 2520°, in 10° steps.");
         if (value.CockpitTextures is not ("Off" or "Replace")) throw new ArgumentException("Choose old or new cockpit textures.");
         if (!RecenterShortcut.Valid(value.RecenterKey, value.RecenterModifiers)) throw new ArgumentException("Invalid recenter shortcut; system shortcuts are reserved.");
         if (value.Laps is < 1 or > 20) throw new ArgumentException("Choose between 1 and 20 circuit laps.");
@@ -279,6 +284,7 @@ internal sealed class SessionClient(string root)
         if (vr)
         {
             foreach (var arg in new[] { "-HudDistance", value.Graphics.HudDistance.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "-HudPlacement", string.Join(',', new[] { value.Graphics.HudSize, value.Graphics.HudHeight, value.Graphics.HudRight }.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))),
                 "-CockpitMode", value.VrCockpit ? value.CockpitDriver : "Off",
                 "-VrReplayCameras", value.VrReplayCameras ? "1" : "0",
                 "-VrGarageMenus", value.VrGarageMenus ? "1" : "0",
@@ -325,6 +331,7 @@ internal sealed class SessionClient(string root)
             : value.CustomTracks ? CustomTracks.Lighting(value.CustomTrack, value.CustomConditions) : TrackNames.Lighting(value.SessionTrack, value.Conditions);
         if (lighting != "day") { command.ArgumentList.Add("-Lighting"); command.ArgumentList.Add(lighting); }
         if (vr && value.RecenterDevice is not null) { command.ArgumentList.Add("-RecenterDeviceBase64"); command.ArgumentList.Add(DeviceRecenter.Encode(value.RecenterDevice)); }
+        if (value.MatchWheel) { command.ArgumentList.Add("-WheelRotation"); command.ArgumentList.Add(value.WheelRotation.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
         if (value.ForceFeedbackOverride)
         {
             command.ArgumentList.Add("-ForceFeedback");

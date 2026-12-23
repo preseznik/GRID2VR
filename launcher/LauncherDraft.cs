@@ -42,6 +42,14 @@ internal sealed class LauncherDraft
     // The settings file as it is now; drops unsaved edits.
     public void Load(Choices saved) { Saved = saved; Current = Fit(saved); GraphicsUndo = null; Changed?.Invoke(); }
     public void LoadSeats(SeatAlignment saved) { SavedSeats = saved; Seats = saved.Copy(); Changed?.Invoke(); }
+    // The panel in the game can also place the HUD. Only what it changed is taken over; other edits stay.
+    public void LoadHud(GraphicsOptions saved)
+    {
+        static (decimal, int, int, int) Hud(GraphicsOptions g) => (g.HudDistance, g.HudSize, g.HudHeight, g.HudRight);
+        if (Hud(saved) == Hud(Saved.Graphics)) return;
+        Choices Take(Choices c) => c with { Graphics = c.Graphics with { HudDistance = saved.HudDistance, HudSize = saved.HudSize, HudHeight = saved.HudHeight, HudRight = saved.HudRight } };
+        Saved = Take(Saved); Current = Take(Current); GraphicsUndo = null; Changed?.Invoke();
+    }
     public void LoadDriving(DrivingControls saved) { SavedDriving = saved; Driving = saved.Copy(); Changed?.Invoke(); }
 
     // The settings file now holds the edits.

@@ -10,6 +10,11 @@
         <TextBlock Style="{DynamicResource Hint}" Margin="0,6,0,0" Text="New textures download once, 123 MB. Used on desktop and in VR."/></StackPanel>
     </g:Columns>
 
+    <DockPanel Margin="0,30,0,12" LastChildFill="False"><g:HelpLink DockPanel.Dock="Right" Topic="Cockpit" Section="Steering wheel" AutomationProperties.Name="Instructions for the steering wheel"/><TextBlock Style="{DynamicResource Section}" Text="Steering wheel"/></DockPanel>
+    <g:Option x:Name="MatchWheel" Content="Turn the wheel in the car with mine" Note="Off keeps the game's 90° each way at full lock. For wheels, not controllers."/>
+    <g:SliderField x:Name="WheelRotation" Label="Your wheel's rotation" Small="True" Suffix="°"/>
+    <TextBlock x:Name="WheelNote" Style="{DynamicResource Hint}" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+
     <TextBlock Style="{DynamicResource Section}" Text="Seat position" Margin="0,30,0,12"/>
     <DockPanel><Button x:Name="ResetSeat" DockPanel.Dock="Right" Style="{DynamicResource Link}" Content="Reset this car" Margin="16,0,0,0" Click="ResetClick"/><ComboBox x:Name="SeatCar" AutomationProperties.Name="Car to align" SelectionChanged="SeatCarChanged"/></DockPanel>
     <g:Columns MinColumn="160" Gap="24" RowGap="8" Margin="0,16,0,0">
@@ -18,7 +23,7 @@
       <g:SliderField x:Name="SeatRight" Label="Right / left" Small="True" Minimum="-50" Maximum="50" Suffix=" cm" Signed="True"/>
     </g:Columns>
     <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,16" Text="Saved for each car. Positive values move up, forward and right."/>
-    <g:Option x:Name="InGameSeatAdjustment" Content="In-game seat adjustment (Tab)" Note="Tab opens the seat panel in the cockpit."/>
+    <g:Option x:Name="InGameSeatAdjustment" Content="In-game seat and HUD adjustment (Tab)" Note="Tab opens the panel in the cockpit and pauses the race. H switches to the HUD in VR."/>
     <g:Option x:Name="DesktopSeatPosition" Content="Use seat positions in Desktop"/>
     <g:SliderField x:Name="DesktopCockpitFov" Label="Desktop cockpit field of view" NewName="Desktop cockpit FOV" Small="True" Minimum="-30" Maximum="30" Suffix="°" Signed="True" Margin="0,4,0,0"/>
     <TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="Every car on desktop. 0° keeps the car's own field of view."/>
@@ -26,6 +31,12 @@
     <DockPanel Margin="0,30,0,12" LastChildFill="False"><g:HelpLink DockPanel.Dock="Right" Topic="Cockpit" Section="HUD in VR" AutomationProperties.Name="Instructions for the HUD in VR"/><TextBlock Style="{DynamicResource Section}" Text="HUD in VR"/></DockPanel>
     <g:SliderField x:Name="HudDistance" Label="Distance" Small="True" Minimum="1" Maximum="20" Step="0.5" Jump="1" Suffix=" m"/>
     <TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,14" Text="Changes stereo depth. Text keeps the same apparent size."/>
+    <g:Columns MinColumn="160" Gap="24" RowGap="8">
+      <g:SliderField x:Name="HudSize" Label="Size" Small="True" Minimum="50" Maximum="200" Step="5" Jump="10" Suffix="%"/>
+      <g:SliderField x:Name="HudHeight" Label="Up / down" Small="True" Minimum="-30" Maximum="30" Jump="5" Suffix="°" Signed="True"/>
+      <g:SliderField x:Name="HudRight" Label="Right / left" Small="True" Minimum="-30" Maximum="30" Jump="5" Suffix="°" Signed="True"/>
+    </g:Columns>
+    <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,14" Text="To place it while you look at it, press Tab in the cockpit, then H."/>
     <g:Option x:Name="HudFollowView" Content="HUD follows your view" Note="Off keeps it in front of the seat. Recenter to move it."/>
   </StackPanel>
 </g:SettingsPage>
