@@ -1,14 +1,15 @@
 <UserControl x:Class="GRID2VR.Wpf.CustomTracksView" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:g="clr-namespace:GRID2VR.Wpf" Focusable="False">
   <StackPanel>
     <g:Columns MinColumn="270" Gap="24" RowGap="18">
-      <ListBox x:Name="CustomTrackList" AutomationProperties.Name="Custom tracks" MaxHeight="430" SelectionChanged="TrackChanged">
-        <ListBox.GroupStyle><GroupStyle>
-          <GroupStyle.ContainerStyle><Style TargetType="GroupItem"><Setter Property="Focusable" Value="False"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GroupItem"><StackPanel><ContentPresenter/><ItemsPresenter/></StackPanel></ControlTemplate></Setter.Value></Setter></Style></GroupStyle.ContainerStyle>
-          <GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Style="{DynamicResource Label}" Margin="14,12,0,5"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
-        <ListBox.ItemTemplate><DataTemplate>
-          <StackPanel Margin="0,8,0,9"><TextBlock Text="{Binding Title}"/><TextBlock Text="{Binding Summary}" Style="{DynamicResource Label}" FontWeight="Normal" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/><TextBlock Text="{Binding State}" FontSize="12.5" FontWeight="Normal" Margin="0,2,0,0"/></StackPanel>
-        </DataTemplate></ListBox.ItemTemplate>
-      </ListBox>
+      <Border VerticalAlignment="Top" BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Cell}"><StackPanel>
+        <StackPanel.Resources>
+          <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}"><Setter Property="BorderThickness" Value="0"/><Setter Property="FocusVisualStyle" Value="{StaticResource FocusInside}"/><Setter Property="ItemTemplate"><Setter.Value><DataTemplate>
+            <StackPanel Margin="0,8,0,9"><TextBlock Text="{Binding Title}"/><TextBlock Text="{Binding Summary}" Style="{DynamicResource Label}" FontWeight="Normal" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/><TextBlock Text="{Binding State}" FontSize="12.5" FontWeight="Normal" Margin="0,2,0,0"/></StackPanel>
+          </DataTemplate></Setter.Value></Setter></Style>
+        </StackPanel.Resources>
+        <Expander x:Name="ManualTracks" Header="Manual install" Expanded="GroupFolded" Collapsed="GroupFolded"><ListBox x:Name="CustomTrackList" AutomationProperties.Name="Manual install" SelectionChanged="TrackChanged"/></Expander>
+        <Expander x:Name="DownloadTracks" Header="In-app download" Expanded="GroupFolded" Collapsed="GroupFolded"><ListBox x:Name="CustomTrackDownloads" AutomationProperties.Name="In-app download" SelectionChanged="TrackChanged"/></Expander>
+      </StackPanel></Border>
       <StackPanel x:Name="CustomTrackDetail">
         <TextBlock x:Name="CustomTrackTitle" Style="{DynamicResource Value}" TextWrapping="Wrap"/>
         <TextBlock x:Name="CustomTrackStatus" FontWeight="SemiBold" Margin="0,4,0,10" TextWrapping="Wrap"/>

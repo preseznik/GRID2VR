@@ -25,6 +25,7 @@ internal static class HelpTopics
                 "SteamVR: connect the headset through SteamVR.\n" +
                 "Default: uses the 32-bit OpenXR runtime chosen on this PC. The Windows setting is never changed."),
             new("Custom tracks", "Turn on custom tracks on Drive, choose a track and install it. The launcher copies the files it needs from your own GRID 2 and patches the copies; the game itself is not changed. Keep GRID 2 closed until it finishes.\n" +
+                "Click Manual install or In-app download to fold that part of the list.\n" +
                 "Custom tracks run in Practice and Race. Turn the option off to return to GRID 2's own tracks."),
             new("Saving your choices", "Save settings keeps your choices, and so does every launch. The launcher asks before it closes with unsaved changes. The career in use, update settings and the Simple or Advanced view are saved at once."),
             new("Simple and Advanced", "Simple shows the essential choices. Advanced, at the lower left, adds every other setting. Changing the view never changes a setting."),

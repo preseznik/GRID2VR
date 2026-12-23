@@ -224,9 +224,26 @@
   </Style>
   <!-- Scrolls smoothly: a list with groups would otherwise jump by a whole group. -->
   <Style TargetType="ListBox">
-    <Setter Property="ScrollViewer.CanContentScroll" Value="False"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><Border BorderBrush="{DynamicResource Edge}" BorderThickness="1" Background="{DynamicResource Cell}"><ScrollViewer Focusable="False"><ItemsPresenter/></ScrollViewer></Border>
+    <Setter Property="ScrollViewer.CanContentScroll" Value="False"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox"><Border BorderBrush="{DynamicResource Edge}" BorderThickness="{TemplateBinding BorderThickness}" Background="{DynamicResource Cell}"><ScrollViewer Focusable="False"><ItemsPresenter/></ScrollViewer></Border>
       <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource OffOpacity}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- A group in a list. Its heading folds it, and then shows Tag at its end. -->
+  <Style TargetType="Expander">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander"><StackPanel>
+      <ToggleButton x:Name="HeaderSite" Height="40" FontSize="12.5" Foreground="{DynamicResource Muted}" FocusVisualStyle="{StaticResource FocusInside}" Content="{TemplateBinding Header}" Tag="{TemplateBinding Tag}" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="b" Background="Transparent"><DockPanel Margin="14,0,10,0"><TextBlock x:Name="arrow" Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="10" Width="20" VerticalAlignment="Center"/><ContentPresenter VerticalAlignment="Center"/>
+            <TextBlock Text="{TemplateBinding Tag}" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0,0,0"/></DockPanel></Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True"><Setter TargetName="arrow" Property="Text" Value="&#xE70D;"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Tint}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></ToggleButton.Template>
+      </ToggleButton>
+      <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed"/></StackPanel>
+      <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
   </Style>
 
   <Style TargetType="ScrollBar">

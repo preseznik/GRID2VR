@@ -1,19 +1,21 @@
 namespace GRID2VR.Wpf;
 
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 
 /// <summary>The custom track in place of the game's tracks, and its installation. The words, the
 /// rules and the installation are in CustomTrackLibrary; this only shows them.</summary>
 internal sealed partial class CustomTracksView : UserControl
 {
     // One browser row: a track, or a venue with several layouts.
-    private sealed record Row(CustomTrackSource Source, string Title, string Summary, string State, string Group);
+    private sealed record Row(CustomTrackSource Source, string Title, string Summary, string State)
+    {
+        public override string ToString() => $"{Title}, {Summary}, {State}"; // Read aloud, and found by typing.
+    }
 
     private Shell shell = null!;
-    private Row[] rows = [];
     private bool showing;
     private bool highQuality;
     private string? qualityFor;
@@ -28,21 +30,9 @@ internal sealed partial class CustomTracksView : UserControl
         try
         {
             var library = shell.Library; var selected = shell.CustomTrack;
-            Row[] listed = [.. library.Listed().DistinctBy(s => s.BrowserKey).OrderBy(CustomTrackLibrary.Supplied).Select(s =>
-            {
-                var (summary, state) = CustomTrackText.Row(library, s);
-                return new Row(s, s.Venue ?? s.Label, summary, state, CustomTrackLibrary.Supplied(s) ? "In-app download" : "Manual install");
-            })];
-            if (!listed.SequenceEqual(rows))
-            {
-                rows = listed;
-                var view = new ListCollectionView(rows); view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Row.Group)));
-                CustomTrackList.ItemsSource = view;
-            }
-            var row = rows.FirstOrDefault(r => r.Source.BrowserKey == selected?.BrowserKey);
-            if (!Equals(CustomTrackList.SelectedItem, row)) { CustomTrackList.SelectedItem = row; if (row is not null) CustomTrackList.ScrollIntoView(row); }
             var working = library.IsWorking; var change = now.Editable && !working;
-            CustomTrackList.IsEnabled = change;
+            ShowGroup(ManualTracks, CustomTrackList, supplied: false); ShowGroup(DownloadTracks, CustomTrackDownloads, supplied: true);
+            CustomTrackList.IsEnabled = CustomTrackDownloads.IsEnabled = change;
             CustomTrackDetail.Visibility = DrivePage.Shown(selected is not null);
             if (selected is null) return;
 
@@ -78,6 +68,23 @@ internal sealed partial class CustomTracksView : UserControl
         finally { showing = false; }
     }
 
+    private void ShowGroup(Expander group, ListBox list, bool supplied)
+    {
+        var library = shell.Library; var title = (string)group.Header;
+        Row[] rows = [.. library.Listed().Where(s => CustomTrackLibrary.Supplied(s) == supplied).DistinctBy(s => s.BrowserKey).Select(s =>
+        {
+            var (summary, state) = CustomTrackText.Row(library, s);
+            return new Row(s, s.Venue ?? s.Label, summary, state);
+        })];
+        DrivePage.Fill(list, rows, r => r.Source.BrowserKey == shell.CustomTrack?.BrowserKey);
+        group.Visibility = DrivePage.Shown(rows.Length > 0);
+        group.IsExpanded = !shell.Folded.Contains(title);
+        // Folding does not change the chosen track: the heading names it instead.
+        var chosen = group.IsExpanded ? "" : (list.SelectedItem as Row)?.Title ?? "";
+        group.Tag = chosen; AutomationProperties.SetName(group, chosen.Length == 0 ? title : $"{title}, {chosen}");
+    }
+    private void GroupFolded(object sender, RoutedEventArgs e) { if (!showing) shell.Fold((string)((Expander)sender).Header, !((Expander)sender).IsExpanded); }
+
     internal void ShowProgress(int percent, string line)
     {
         CustomTrackProgress.Value = Math.Clamp(percent, 0, 100);
@@ -86,7 +93,7 @@ internal sealed partial class CustomTracksView : UserControl
 
     private void TrackChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (showing || CustomTrackList.SelectedItem is not Row row) return;
+        if (showing || ((ListBox)sender).SelectedItem is not Row row) return;
         var layouts = shell.Library.Layouts(row.Source);
         shell.SelectCustomTrack(layouts.FirstOrDefault(shell.Library.Installed) ?? row.Source);
     }

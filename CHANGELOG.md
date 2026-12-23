@@ -6,6 +6,7 @@
 - **Unsaved changes.** The launcher asks before it closes if you have settings you haven’t saved.
 - **Help and about** is now a page with a topic for each part of the launcher. Every page links to its own instructions.
 - **Clearer messages.** If you launch without a bound controller, the launcher keeps telling you which one is missing. If the settings file is damaged, it tells you which file to delete.
+- **Custom tracks.** You can now collapse **Manual install** as well as **In-app download**. A collapsed group still shows the track you chose.
 
 # GRID2VR 0.2.38 — Experimental
 

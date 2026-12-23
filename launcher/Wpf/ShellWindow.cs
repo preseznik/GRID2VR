@@ -28,16 +28,18 @@ internal sealed class ShellWindow : Window
         Content = Shell;
         saved = client.LoadWindow();
         // The default size, from before the panel beside the page, is too narrow for it.
-        var size = saved with { Maximized = false, AdvancedView = null } == new LauncherWindow() ? new Size(1180, 820) : new Size(saved.Width, saved.Height);
+        var size = saved with { Maximized = false, AdvancedView = null, CollapsedSections = null } == new LauncherWindow() ? new Size(1180, 820) : new Size(saved.Width, saved.Height);
         Shell.Width = size.Width; Shell.Height = size.Height;
         SizeToContent = SizeToContent.WidthAndHeight;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (passive) { WindowStartupLocation = WindowStartupLocation.Manual; ShowActivated = ShowInTaskbar = false; Left = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth + 400; Top = 0; }
+        Shell.Folded.UnionWith(saved.Collapsed());
         Shell.SetAdvanced(client.UseAdvancedView(saved));
         saved = saved with { AdvancedView = Shell.Advanced };
         // An update closes the launcher once its installer has started.
         Shell.Updating.ExitLauncher = () => Dispatcher.BeginInvoke(Leave);
         Shell.AdvancedChanged += advanced => { saved = saved with { AdvancedView = advanced }; SaveWindow(); };
+        Shell.FoldedChanged += () => { saved = saved.WithCollapsed(Shell.Folded); SaveWindow(); };
         SourceInitialized += (_, _) => Theme.TitleBar(this);
         Loaded += (_, _) => Restore();
         SystemEvents.UserPreferenceChanged += PreferencesChanged;

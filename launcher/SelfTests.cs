@@ -192,9 +192,11 @@ internal static class SelfTests
             client.SaveWindow(new LauncherWindow(-1, 810)); Check(client.LoadWindow() == window);
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-window.json"), "{invalid"); Check(client.LoadWindow() == new LauncherWindow());
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-window.json"), "{\"Width\":99999,\"Height\":720}"); Check(client.LoadWindow() == new LauncherWindow());
-            // Up to 0.2.38 the file also listed collapsed sections. The rest of it still counts.
+            // Folded groups are kept with the window, in order; an oversized list is refused.
+            Check(new LauncherWindow().WithCollapsed(["Manual install", "In-app download"]).CollapsedSections == "In-app download|Manual install" && new LauncherWindow().WithCollapsed([]).CollapsedSections is null);
+            Check(new LauncherWindow().Collapsed().Count == 0 && !new LauncherWindow(CollapsedSections: new string('x', 2049)).Valid);
             File.WriteAllText(Path.Combine(client.Artifacts, "launcher-window.json"), "{\"Width\":1100,\"Height\":810,\"Maximized\":true,\"AdvancedView\":true,\"CollapsedSections\":\"VR HUD\"}");
-            Check(client.LoadWindow() == (window with { AdvancedView = true }));
+            Check(client.LoadWindow() == (window with { AdvancedView = true, CollapsedSections = "VR HUD" }) && client.LoadWindow().Collapsed().SetEquals(["VR HUD"]));
             File.Delete(Path.Combine(client.Artifacts, "launcher-window.json"));
             Check(client.LogsFolder() == client.Artifacts);
             var olderLogs = Path.Combine(client.Artifacts, "diagnostic-20260101-000000-001");

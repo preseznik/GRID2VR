@@ -65,6 +65,9 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     public bool Advanced { get; private set; }
     // The view changed and should be remembered.
     public event Action<bool>? AdvancedChanged;
+    // The titles of folded groups. They are remembered too; up to 0.2.38 one was spelled "In-app Download".
+    public HashSet<string> Folded { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public event Action? FoldedChanged;
 
     // Opens a dialog and returns when it closes. Tests answer it themselves.
     internal Action<DialogView> Present { get; set; }
@@ -324,6 +327,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     private void AskAdvanced() { if (Ask("Switch to Advanced mode", "This switches to Advanced mode.", "Your settings will stay unchanged.", "Approve")) ChangeView(true); }
     private void ChangeView(bool advanced) { if (advanced == Advanced) return; SetAdvanced(advanced); AdvancedChanged?.Invoke(advanced); }
     internal void SetAdvanced(bool value) { Advanced = value; ShowPage(); Refresh(); }
+    public void Fold(string title, bool folded) { if (folded ? Folded.Add(title) : Folded.Remove(title)) { FoldedChanged?.Invoke(); Refresh(); } }
 
     // --- Actions ------------------------------------------------------------------------
 

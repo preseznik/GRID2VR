@@ -21,7 +21,7 @@
     </StackPanel>
     <ScrollViewer x:Name="Facts" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,0,-14,0" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0"><Grid Margin="0,0,14,0">
       <StackPanel x:Name="ReadyPart">
-        <TextBlock x:Name="SessionStatus" Style="{DynamicResource Text}" Foreground="{DynamicResource Muted}" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+        <TextBox x:Name="SessionStatus" Style="{DynamicResource Message}" Foreground="{DynamicResource Muted}" AutomationProperties.Name="Session status" AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="Headline" Style="{DynamicResource Title}" FontSize="23" LineHeight="27" Margin="0,8,0,4"/>
         <TextBlock x:Name="Route" Style="{DynamicResource Text}"/>
         <TextBlock x:Name="CockpitNote" Style="{DynamicResource Hint}" Margin="0,6,0,0"/>

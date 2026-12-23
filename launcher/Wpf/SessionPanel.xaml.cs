@@ -28,7 +28,7 @@ internal sealed partial class SessionPanel : UserControl
         {
             var draft = shell.Draft; var value = draft.Current; var progress = shell.Progress;
             ReadyPart.Visibility = DrivePage.Shown(progress is null); StartingPart.Visibility = DrivePage.Shown(progress is not null);
-            Set(SessionStatus, shell.StatusText);
+            ShowText(SessionStatus, shell.StatusText);
             var (headline, route) = Describe(draft, shell.CustomTrack, now.PointToPoint);
             Set(Headline, headline); Set(Route, route);
             ShowText(CockpitNote, !LauncherState.ChosenInGame(value.LaunchMode) && draft.Car is { } car ? LauncherPresentation.CockpitNote(car) : "");

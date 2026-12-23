@@ -112,12 +112,14 @@ internal static class ShellTests
             shell.SetContent(Cars, Tracks, saved);
             Rules(shell, saved);
             Names(shell);
+            Messages(shell);
             Editing(shell, client, saved);
             Check(!shell.Advanced && approvals == 0);
             var view = Part<C.CheckBox>(shell, "LauncherView"); Toggle(view);
             Check(approvals == 1 && !shell.Advanced && view.IsChecked == false); // Cancelled approval keeps Simple.
             Pictures(root, shell, saved, app);
             CustomTrackStates(root, client, shell, saved);
+            FoldedGroups(client, saved);
         }
         finally { host.Content = null; host.Close(); shell.Close(); }
         PageTests.Run(root, client, app);
@@ -192,7 +194,7 @@ internal static class ShellTests
     // Tooltips and marks belong to a control by its name, and every control says what it is.
     private static void Names(Shell shell)
     {
-        string[] names = ["LaunchMode", "PracticeEvent", "PracticeTrack", "Conditions", "CarSearch", "PracticeCar", "Opponents", "OpponentCars", "Laps", "Runtime", "CustomTracks", "CustomTrackList",
+        string[] names = ["LaunchMode", "PracticeEvent", "PracticeTrack", "Conditions", "CarSearch", "PracticeCar", "Opponents", "OpponentCars", "Laps", "Runtime", "CustomTracks", "CustomTrackList", "CustomTrackDownloads",
             "CustomTrackLayout", "CustomTrackConditions", "CustomTrackHighQuality", "BuildCustomTrack", "InstallAllLayouts", "ChooseCustomTrackSource", "ManageCustomTrack", "RebuildCustomTrack",
             "ManageCustomTrackSource", "UninstallCustomTrack", "StopCustomTrack", "LaunchDesktop", "LaunchVR", "SaveSettings", "RestoreOriginalFiles", "StopVR", "EndSession", "OpenLogs",
             "HelpAbout", "UpdateAvailable", "SessionStatus", "SessionNotice", "RefreshHeadset", "VrResolutionSummary", "LastVrPerformance", "LauncherView"];
@@ -203,6 +205,19 @@ internal static class ShellTests
         }
         foreach (var control in All(shell).OfType<C.Control>().Where(c => c is C.Primitives.Selector or C.Slider or C.TextBox && c.TemplatedParent is null))
             if (W.Automation.AutomationProperties.GetName(control).Length == 0) throw new Exception("Launcher window: no accessible name for " + control.Name);
+    }
+
+    // Both messages can be selected and copied, for a report, and a refresh keeps the selection.
+    private static void Messages(Shell shell)
+    {
+        const string text = "Game exception recorded; inspect engine-faults.txt in: C:\\Users\\Driver & tester\\GRID2VR\\logs\\20261029-115519-843";
+        ILaunchWindow launching = shell; launching.SetState(text); launching.SetNotice(text); Lay(shell, 1200, 860);
+        foreach (var name in new[] { "SessionStatus", "SessionNotice" })
+        {
+            var box = Part<C.TextBox>(shell, name); box.Select(5, 20); shell.Refresh();
+            Check(box is { IsReadOnly: true, Text: text, SelectionStart: 5, SelectionLength: 20 } && box.IsVisibleIn(shell));
+        }
+        launching.SetNotice(""); shell.SetStatus(Json(Statuses[0].Status));
     }
 
     // The controls edit the draft, and nothing is written until Save settings.
@@ -254,7 +269,7 @@ internal static class ShellTests
         shell.SetStatus(Json(Statuses[0].Status)); shell.Act(() => { });
         shell.Draft.Edit(c => c with { LaunchMode = "Normal" }); Save(root, shell, 1180, 820, "normal");
         shell.Draft.Load(saved);
-        Toggle(Part<C.Primitives.ToggleButton>(shell, "SessionToggle")); Save(root, shell, 560, 720, "session-narrow"); Check(!Part<W.FrameworkElement>(shell, "PageScroll").IsVisibleIn(shell));
+        Toggle(Part<C.Primitives.ToggleButton>(shell, "SessionToggle")); Save(root, shell, 560, 720, "session-narrow"); Check(!Part<W.FrameworkElement>(shell, "PageScroll").IsVisibleIn(shell)); Toggle(Part<C.Primitives.ToggleButton>(shell, "SessionToggle"));
     }
 
     // Every custom track in every state shows its words and exactly the actions that are possible.
@@ -316,10 +331,54 @@ internal static class ShellTests
         shell.Draft.Load(shell.Draft.Current with { Track = saved.Track }); shell.Refresh();
         Save(root, shell, 1180, 1240, "custom"); Save(root, shell, 560, 1240, "custom-narrow");
         var spillway = CustomTracks.PackSource("spillway_nine")!; shell.Library.Preview(new(spillway, null, null, Download: CustomTracks.Downloads["spillway_nine"])); shell.SelectCustomTrack(spillway); Save(root, shell, 1180, 1240, "custom-download");
+        TrackGroups(root, shell, spillway);
         shell.Library.Preview(new(spillway, null, null, Download: CustomTracks.Downloads["spillway_nine"]), working: true); shell.Refresh();
         Part<CustomTracksView>(shell, "Custom").ShowProgress(62, "Installed 30/91: overlay/tracks/locations/circuits/g2vr_spillway_nine/route_0/track.jpk");
         Check(!shell.Now.CanLaunch && shell.CustomTrackBlock.StartsWith("Wait for the custom track", StringComparison.Ordinal) && Part<C.Button>(shell, "StopCustomTrack") is { Visibility: W.Visibility.Visible, IsEnabled: true });
         Save(root, shell, 1180, 1240, "custom-installing");
+    }
+
+    // Each group of custom tracks folds by its heading, which then names the chosen track. Nothing else changes.
+    private static void TrackGroups(string root, Shell shell, CustomTrackSource chosen)
+    {
+        var manual = Part<C.Expander>(shell, "ManualTracks"); var downloads = Part<C.Expander>(shell, "DownloadTracks");
+        var list = Part<C.ListBox>(shell, "CustomTrackList"); var offered = Part<C.ListBox>(shell, "CustomTrackDownloads");
+        void Is(bool manualOpen, bool downloadsOpen, string manualChoice, string downloadsChoice)
+        {
+            Lay(shell, 1180, 1240);
+            Check(list.IsVisibleIn(shell) == manualOpen && offered.IsVisibleIn(shell) == downloadsOpen && manual.IsVisibleIn(shell) && downloads.IsVisibleIn(shell));
+            Check(Equals(manual.Tag, manualChoice) && Equals(downloads.Tag, downloadsChoice) && shell.Folded.Count == (manualOpen ? 0 : 1) + (downloadsOpen ? 0 : 1));
+        }
+        var draft = shell.Draft.Current; Is(true, true, "", ""); Check(list.SelectedItem is null && offered.SelectedItem is not null);
+        Fold(downloads); Is(true, false, "", "Spillway Nine"); Save(root, shell, 1180, 1240, "custom-folded"); Save(root, shell, 560, 1240, "custom-folded-narrow");
+        Check(W.Automation.AutomationProperties.GetName(downloads) == "In-app download, Spillway Nine" && W.Automation.AutomationProperties.GetName(manual) == "Manual install");
+        Fold(manual); Is(false, false, "", "Spillway Nine"); Save(root, shell, 1180, 1240, "custom-folded-both"); Check(shell.CustomTrack == chosen && shell.Draft.Current == draft);
+        Fold(manual); list.SelectedIndex = 0; Is(true, false, "", ""); Check(shell.CustomTrack == CustomTracks.Supported[0] && offered.SelectedItem is null);
+        Fold(downloads); Is(true, true, "", ""); offered.SelectedIndex = offered.Items.Count - 1;
+        Check(list.SelectedItem is null && shell.CustomTrack == shell.Library.Layouts(chosen).First(shell.Library.Installed)); // One that is installed comes first.
+        Check(offered.SelectedItem!.ToString()!.StartsWith("Spillway Nine, 3 layouts, ", StringComparison.Ordinal));
+        shell.SelectCustomTrack(chosen);
+    }
+    private static void Fold(C.Expander group) => Toggle((C.Primitives.ToggleButton)group.Template.FindName("HeaderSite", group));
+
+    // The window remembers folded groups at once, and starts with those 0.2.38 saved.
+    private static void FoldedGroups(SessionClient client, Choices saved)
+    {
+        var path = Path.Combine(client.Artifacts, "launcher-window.json"); File.WriteAllText(path, "{\"Width\":1100,\"Height\":810,\"CollapsedSections\":\"In-app Download|VR HUD\"}");
+        void With(Action<Shell> act)
+        {
+            var window = new ShellWindow(client, new Shell(client, (_, _) => Task.FromResult<AppRelease?>(null)), passive: true); // Never shown.
+            try { window.Shell.SetContent(Cars, Tracks, saved with { CustomTracks = true }); foreach (var pack in CustomTracks.Downloads) window.Shell.Library.Preview(new(CustomTracks.PackSource(pack.Key)!, null, null, Download: pack.Value)); window.Shell.Refresh(); Lay(window.Shell, 1180, 1240); act(window.Shell); }
+            finally { window.Leave(); }
+        }
+        With(shell =>
+        {
+            Check(!Part<C.Expander>(shell, "DownloadTracks").IsExpanded && Part<C.Expander>(shell, "ManualTracks").IsExpanded);
+            Fold(Part<C.Expander>(shell, "ManualTracks")); Fold(Part<C.Expander>(shell, "DownloadTracks"));
+            Check(client.LoadWindow() is { Width: 1100, Height: 810, CollapsedSections: "Manual install|VR HUD" });
+        });
+        With(shell => { Check(!Part<C.Expander>(shell, "ManualTracks").IsExpanded && Part<C.Expander>(shell, "DownloadTracks").IsExpanded); Fold(Part<C.Expander>(shell, "ManualTracks")); });
+        Check(client.LoadWindow().CollapsedSections == "VR HUD"); File.Delete(path);
     }
 
     internal const double Scale = 1.5; // As on a display set to 150%.
