@@ -252,7 +252,7 @@ ScreenUi::Result ScreenUi::Apply(ID3D11DeviceContext* context,uint64_t vertexSha
     // The full logical 16:9 canvas may extend outside portrait native clip XY.
     // Recover that extent before hardware clipping without changing the native
     // shader's UVs. Partial control scissors retain their original coordinates.
-    constants.bounds={-1/canvas[0],1/canvas[0],-1/canvas[1],1/canvas[1]};
+    constants.bounds=ScreenUiClipBounds(canvas);
     ComPtr<ID3D11RasterizerState> raster;context->RSGetState(&raster);D3D11_RASTERIZER_DESC rd{};
     if (raster) raster->GetDesc(&rd);
     changedScissors_=false;

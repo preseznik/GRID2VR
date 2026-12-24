@@ -130,6 +130,14 @@ inline uint64_t ScreenUiCanvasIdentity(std::span<const uint8_t> source,unsigned 
     if (candidate[0]==1 && candidate[1]==1) return 0;
     scale=candidate;return ScreenUiCameraIdentity(canonical);
 }
+// How far native clip XY stays visible: left, right, bottom, top. Menus use the whole
+// 16:9 canvas, which is wider than a headset picture. The race HUD is laid out against
+// the picture itself, which is taller than that canvas: 16:9 alone cut its top line.
+// Beyond both edges the game parks what nobody should see, such as its cinema bars.
+inline std::array<float,4> ScreenUiClipBounds(const std::array<float,2>& canvas) {
+    const float x=std::max(1.f,1/canvas[0]),y=std::max(1.f,1/canvas[1]);
+    return {-x,x,-y,y};
+}
 struct ScreenUiOptions {
     // Preserve legacy request-less diagnostics. The launcher supplies its own
     // explicit defaults (one metre, fixed to the native car camera).

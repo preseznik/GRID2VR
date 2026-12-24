@@ -539,6 +539,10 @@ int main(int argc,char** argv) {
             const auto& native=capture.data;const auto& canonical=capture.orthographic?ortho:perspective;
             const auto f=[](const auto& bytes,size_t offset){float value{};memcpy(&value,bytes.data()+offset,4);return value;};
             const double sx=f(native,0)/f(canonical,0),sy=f(native,20)/f(canonical,20);
+            // Visible to the 16:9 canvas edge sideways and to the picture's own edge above and
+            // below: the race HUD's first line lies between the two (87.5% of the picture).
+            const double side=std::max(1.,1/sx),edge=std::max(1.,1/sy);
+            CHECK(side==1 && (capture.orthographic?edge==1:std::abs(edge-1/.875)<1e-5));
             // A camera created before tracking starts still qualifies through
             // the same bounded readback path as the original 16:9 cameras.
             ComPtr<ID3D11Buffer> early;D3D11_SUBRESOURCE_DATA initial{native.data(),0,0};
@@ -582,8 +586,8 @@ int main(int argc,char** argv) {
                         context->Draw(6,0);CHECK(gpuUi.Restore(context.Get()));const auto actual=image();
                         if (rect.left==rect.right || rect.top==rect.bottom) {CHECK(std::all_of(actual.begin(),actual.end(),[](uint8_t v){return v==0;}));continue;}
                         ScreenUiPlane plane;CHECK(ScreenUiPlaneProjection(views,eye,gpuUi.Options(),plane));
-                        const double top=rect.top?(1-2.*rect.top/height)/sy:1,right=rect.right==width/2?0:1;
-                        unsigned inside{},outside{},recoveredEdge{},bottom{};
+                        const double top=rect.top?(1-2.*rect.top/height)/sy:edge,right=rect.right==width/2?0:1;
+                        unsigned inside{},outside{},recoveredEdge{},hudLine{},bottom{};
                         for (unsigned y=0;y<height;++y) for (unsigned x=0;x<width;++x) {
                             const double nx=2.*(x+.5)/width-1,ny=1-2.*(y+.5)/height;const auto& a=plane.rows;
                             const double aa=a[0][0]-nx*a[2][0],ab=a[0][1]-nx*a[2][1],ac=nx*a[2][2]-a[0][2];
@@ -591,14 +595,14 @@ int main(int argc,char** argv) {
                             const double det=aa*bb-ab*ba;if (std::abs(det)<1e-8) continue;
                             const double u=(ac*bb-ab*bc)/det,v=(aa*bc-ac*ba)/det;const auto* rgba=actual.data()+4*(y*width+x);
                             bottom+=y>=bottomStart && rgba[3];
-                            if (u>-.9 && u<right-.1 && v>-.9 && v<top-.1) {
-                                ++inside;recoveredEdge+=std::abs(u*sx)>1.1;
+                            if (u>-.9 && u<right-.1 && v>.1-edge && v<top-.1) {
+                                ++inside;recoveredEdge+=std::abs(u*sx)>1.1;hudLine+=v>1;
                                 CHECK(rgba[3]==255 && std::abs(rgba[0]/255.-std::clamp((u*sx+1)/2,1./64,63./64))<.018 &&
                                     std::abs(rgba[1]/255.-std::clamp((1-v*sy)/2,1./64,63./64))<.018);
                                 CHECK(std::abs(rgba[2]/255.-(text?.5+.1*u:64./255))<.018);
-                            } else if (u<-1.15 || u>right+.15 || v<-1.15 || v>top+.15) {++outside;CHECK(!rgba[3]);}
+                            } else if (u<-1.15 || u>right+.15 || v<-edge-.15 || v>top+.15) {++outside;CHECK(!rgba[3]);}
                         }
-                        CHECK(inside>20 && outside>1000 && recoveredEdge>8 && !bottom);
+                        CHECK(inside>20 && outside>1000 && recoveredEdge>8 && !bottom && (hudLine>0)==(!rect.top && !capture.orthographic));
                         if (!rect.top && rect.right==width) {
                             if (distance==1) nearImages[eye]=actual;
                             else CHECK(nearImages[eye]!=actual); // Binocular distance changes rendered parallax.
