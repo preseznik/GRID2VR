@@ -1,4 +1,5 @@
 #include "quiesced_heap_transaction.h"
+#include "peer_stop.h"
 #include <tlhelp32.h>
 #include <winternl.h>
 
@@ -243,7 +244,7 @@ Failure Execute(const Request& request,Work& work,QuerySystem query,DWORD proces
     // Everything needed below (scratch, handles, contexts, imports and callback
     // addresses) has been prepared. No snapshots, allocators, loggers or waits.
     for(std::size_t i=0;i<result.peerCount;++i) {
-        auto& peer=work.peers[i];result.threadId=peer.id;
+        auto& peer=work.peers[i];result.threadId=peer.id;const PeerStop prompt(peer.handle);
         peer.priorCount=SuspendThread(peer.handle);
         if(peer.priorCount==DWORD(-1)){result.win32Error=GetLastError();return Failure::ThreadSuspend;}
         peer.suspended=true;++result.suspendedCount;
@@ -368,7 +369,7 @@ Result Run(const Request& input,const TestHooks* hooks) noexcept {
         const auto identity=work->baseline[i];
         const bool self=identity.id==caller;
         const auto handle=self?GetCurrentThread():OpenThread(
-            THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_QUERY_INFORMATION,FALSE,identity.id);
+            PeerStopAccess|THREAD_QUERY_INFORMATION,FALSE,identity.id);
         if(!handle){result.failure=Failure::ThreadOpen;result.win32Error=GetLastError();break;}
         Peer* peer=nullptr;
         if(!self) {

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include "peer_stop.h"
 
 namespace grid2vr::drivingcontrols {
 struct InstanceBusyRange { uintptr_t begin,end; };
@@ -35,7 +36,7 @@ inline const char* AttachInputInstance(void* object,void* expected,void* shadow,
     while(more) {
         if(entry.th32OwnerProcessID==GetCurrentProcessId() && entry.th32ThreadID!=GetCurrentThreadId()) {
             if(peers.count==peers.items.size()){failure="input_thread_limit";break;}
-            const auto thread=OpenThread(THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_QUERY_LIMITED_INFORMATION,FALSE,entry.th32ThreadID);
+            const auto thread=OpenThread(PeerStopAccess,FALSE,entry.th32ThreadID);
             if(thread)peers.items[peers.count++].handle=thread;
             else if(GetLastError()!=ERROR_INVALID_PARAMETER){failure="input_thread_open";break;}
         }
@@ -44,7 +45,7 @@ inline const char* AttachInputInstance(void* object,void* expected,void* shadow,
     if(!failure && GetLastError()!=ERROR_NO_MORE_FILES)failure="input_thread_enumeration";
     CloseHandle(snapshot);if(failure)return failure;
     for(size_t i=0;i<peers.count;++i) {
-        auto& peer=peers.items[i];
+        auto& peer=peers.items[i];const PeerStop prompt(peer.handle);
         if(SuspendThread(peer.handle)==DWORD(-1)) {
             DWORD exit{};if(GetExitCodeThread(peer.handle,&exit) && exit!=STILL_ACTIVE)continue;
             failure="input_thread_suspend";break;

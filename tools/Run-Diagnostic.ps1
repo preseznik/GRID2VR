@@ -806,8 +806,14 @@ try {
             $current=Get-CimInstance Win32_Process -Filter "ProcessId=$id"
             $p=Get-Process -Id $id -ErrorAction SilentlyContinue
             if ($current -and $p -and $current.ExecutablePath -eq $seen[$id].path -and $p.Path -eq $seen[$id].path -and $current.CreationDate.ToUniversalTime().ToString('o') -eq $seen[$id].createdUtc) {
+                # The process stays until every thread has ended, and on a busy processor a low-priority
+                # one gets no time to do so. An idle thread ignores the class, so raise it as well.
+                try {
+                    $p.PriorityClass='High'
+                    foreach($thread in $p.Threads) { try { if([int]$thread.PriorityLevel -lt 0) { $thread.PriorityLevel='Normal' } } catch {} }
+                } catch {}
                 Stop-Process -InputObject $p
-                if (!$p.WaitForExit(10000)) { throw "Owned diagnostic process $id did not exit." }
+                if (!$p.WaitForExit(30000)) { throw "Owned diagnostic process $id did not exit." }
                 $receipt.terminatedOwnedProcessIds+=@($id)
             }
         }

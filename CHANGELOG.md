@@ -1,6 +1,7 @@
 # GRID2VR 0.2.40 — Experimental
 
 - **Opponents have their own names.** In **Race**, the race list showed every AI driver as Austin Page. Each one now has a different GRID 2 driver’s name. How they drive hasn’t changed.
+- **Ending a session no longer gets stuck when the PC is busy.** If another program was using the whole processor, GRID 2 could stop responding for seconds and outlast the launcher, which then asked you to restore the original files. The same wait could freeze the picture as a VR race started.
 
 # GRID2VR 0.2.39 — Experimental
 
