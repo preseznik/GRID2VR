@@ -1,3 +1,7 @@
+# GRID2VR 0.2.40 — Experimental
+
+- **Opponents have their own names.** In **Race**, the race list showed every AI driver as Austin Page. Each one now has a different GRID 2 driver’s name. How they drive hasn’t changed.
+
 # GRID2VR 0.2.39 — Experimental
 
 - **New launcher window.** Drive, Graphics, Cockpit, Controls, Career and System are now pages in one window. Your car, headset connection, last VR session and launch buttons stay in view beside them. Your settings, seats, bindings and careers carry over.

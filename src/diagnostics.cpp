@@ -26,6 +26,7 @@
 #include "dlc_cockpit.h"
 #include "seat_runtime.h"
 #include "wheel_rotation.h"
+#include "opponent_names.h"
 #include "replay_profile.h"
 #include "bounded_log.h"
 #include "flicker_capture.h"
@@ -872,6 +873,7 @@ HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* chain,UINT sync,UINT flags) {
     dlccockpit::Present();
     if(runtimeSession)seat::Present(chain,realDraw);
     wheelrotation::Present();
+    opponentnames::Present();
     if(runtimeSession) {
         // Lab promo footage: hold one named car camera view (camera-view.request), polled
         // every 15 frames; results go to camera-view.log (at most 64 lines).
@@ -2099,6 +2101,7 @@ bool Active() {
             if(runtimeSession)dlccockpit::Prepare(gameBase,output);
             if(runtimeSession)seat::Prepare(gameBase,output,Log);
             if(runtimeSession)wheelrotation::Prepare(gameBase,output,Log);
+            if(runtimeSession)opponentnames::Prepare(gameBase,output,Log);
             if(runtimeSession) {chaseobserver::Prepare(gameBase,output);chasecamera::Prepare(gameBase,output);}
             engine::ObserveFaults(gameBase,output);
             Log("GRID2VR diagnostic supported AVX host; engine replay and game-device OpenXR probe separately opt-in; no headset image submission");
