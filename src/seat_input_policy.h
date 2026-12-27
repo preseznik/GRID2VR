@@ -1,6 +1,5 @@
 #pragma once
-#include "seat_menu.h"
-#include <windows.h>
+#include "seat_open_input.h"
 #include <xinput.h>
 #include <array>
 #include <functional>
@@ -14,14 +13,14 @@ namespace grid2vr::seat {
 // so that its pause menu cannot open behind the panel. Axes are never changed.
 class InputPolicy {
 public:
-    explicit InputPolicy(std::function<bool(unsigned)> key):key_(std::move(key)){}
+    explicit InputPolicy(std::function<bool(unsigned)> key,OpenInputs opener={}):key_(std::move(key)),opener_(std::move(opener)){}
     void Set(bool eligible,bool open,bool desktop,bool paused=false) {std::lock_guard lock(mutex_);eligible_=eligible;open_=open;desktop_=desktop;paused_=open && paused;}
     void Stop() {std::lock_guard lock(mutex_);eligible_=open_=paused_=false;blocked_={};pads_={};devices_.clear();}
     bool BlocksKey(unsigned key) {
         if(key>=256)return false;
         std::lock_guard lock(mutex_);
         bool block=blocked_[key];
-        if(eligible_ && key==VK_TAB && !key_(VK_CONTROL) && !key_(VK_MENU) && !key_(VK_SHIFT))block=true;
+        if(eligible_ && key==opener_.key && !key_(VK_CONTROL) && !key_(VK_MENU) && !key_(VK_SHIFT))block=true;
         if(open_ && (key==VK_RETURN || key==VK_ESCAPE || key==VK_SHIFT || key==VK_LSHIFT || key==VK_RSHIFT ||
                      (key>=VK_LEFT && key<=VK_DOWN) || key==VK_PRIOR || key==VK_NEXT || key==VK_BACK || (!desktop_ && HudKey(key))))block=true;
         // Alt combinations (Alt+F4, Alt+Tab) and the mouse buttons keep working.
@@ -39,23 +38,24 @@ public:
                   XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_LEFT_SHOULDER|XINPUT_GAMEPAD_RIGHT_SHOULDER;
             if(!desktop_)mask|=XINPUT_GAMEPAD_Y;
         }
+        if(eligible_)mask|=opener_.Pad(slot);
         if(paused_)mask=0xffff;
         pads_[slot]=static_cast<WORD>(mask&buttons);
         if(buttons&mask)++filteredPads_;
         buttons=static_cast<WORD>(buttons&~mask);
     }
-    // DirectInput wheels, shifters and controllers: only while the race is paused,
-    // then until the button is released or the hat is centred.
-    bool BlocksButton(const GUID& device,unsigned button,bool pressed) {return BlocksObject(device,button,pressed);}
-    bool BlocksHat(const GUID& device,unsigned hat,bool centred) {return BlocksObject(device,0x10000u+hat,!centred);}
+    // DirectInput wheels, shifters and controllers: only while the race is paused, and the
+    // button that opens the panel; then until it is released or the hat is centred.
+    bool BlocksButton(const GUID& device,unsigned button,bool pressed) {return BlocksObject(device,button,pressed,opener_.Button(device,button));}
+    bool BlocksHat(const GUID& device,unsigned hat,DWORD angle) {return BlocksObject(device,0x10000u+hat,LOWORD(angle)!=0xffff,opener_.Hat(device,hat,angle));}
     std::array<uint64_t,2> Filtered() {std::lock_guard lock(mutex_);return {filteredKeys_,filteredPads_};}
 private:
     static bool HudKey(unsigned key) {return key=='H' || key==VK_ADD || key==VK_SUBTRACT || key==VK_OEM_PLUS || key==VK_OEM_MINUS;}
     struct Held {GUID device;unsigned object;};
-    bool BlocksObject(const GUID& device,unsigned object,bool pressed) {
+    bool BlocksObject(const GUID& device,unsigned object,bool pressed,bool opens) {
         std::lock_guard lock(mutex_);
         const auto at=std::find_if(devices_.begin(),devices_.end(),[&](const Held& held){return held.object==object && IsEqualGUID(held.device,device);});
-        const bool block=paused_ || at!=devices_.end();
+        const bool block=paused_ || (eligible_ && opens) || at!=devices_.end();
         if(!block)return false;
         if(pressed && at==devices_.end()) {if(devices_.size()<256)devices_.push_back({device,object});}
         else if(!pressed && at!=devices_.end())devices_.erase(at);
@@ -64,6 +64,7 @@ private:
     }
     std::mutex mutex_;
     std::function<bool(unsigned)> key_;
+    const OpenInputs opener_;
     bool eligible_{},open_{},desktop_{},paused_{};
     std::vector<Held> devices_;
     std::array<bool,256> blocked_{};
@@ -72,10 +73,10 @@ private:
 };
 // Keyboard navigation is identical to the reference mods. Windows/Steam
 // combinations keep their own meaning; Shift is the sideways modifier.
-inline unsigned KeyboardHeld(const std::function<bool(unsigned)>& key,bool& sideways) {
+inline unsigned KeyboardHeld(const std::function<bool(unsigned)>& key,bool& sideways,unsigned opener=VK_TAB) {
     sideways=key(VK_SHIFT);
     unsigned held{};
-    if(!key(VK_CONTROL) && !key(VK_MENU) && !sideways && key(VK_TAB))held|=Open;
+    if(!key(VK_CONTROL) && !key(VK_MENU) && !sideways && key(opener))held|=Open;
     if(key(VK_RETURN))held|=Save;
     if(key(VK_ESCAPE))held|=Cancel;
     if(key(VK_UP))held|=Up;

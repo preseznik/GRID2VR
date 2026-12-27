@@ -8,12 +8,13 @@ internal enum InputKind { Any, Axis, Button }
 // count beside all devices, without choosing the keyboard first.
 internal sealed record BindingSource(bool Keyboard = false, bool AllDevices = true, string? Device = null, InputKind Kind = InputKind.Any, bool Auto = false);
 
-// One run of a binding window: the wizard, a single action or the recenter button. It decides which
+// One run of a binding window: the wizard, a single action, the recenter button or what opens the seat panel. It decides which
 // input the player means and what to tell them. A window shows it, and passes on keys and time.
 internal sealed class BindingRun
 {
     private const int LeftCtrl = 0xA2, RightAlt = 0xA5;
     private readonly bool recenter;
+    private readonly Func<DrivingBinding, string?>? refuse;
     private readonly Dictionary<string, DrivingCapture> captures = [];
     private DrivingCapture? active;
     private DrivingBinding? pendingKey;
@@ -27,7 +28,7 @@ internal sealed class BindingRun
     // The key that is down now and is bound when it is released.
     public DrivingBinding? Pending => pendingKey;
     // What is pressed or moved now, and is bound once it is let go.
-    public DrivingBinding? Detected => pendingKey ?? active?.Detected;
+    public DrivingBinding? Detected => pendingKey ?? (active?.Detected is { } found && refuse?.Invoke(found) is null ? found : null);
     // What the step before was bound to, so that a wrong one is noticed; null when it was skipped.
     public DrivingBinding? Last { get; private set; }
     // The next step, or the same one again; and the end, whether completed or cancelled.
@@ -35,12 +36,12 @@ internal sealed class BindingRun
     // Finished batches are kept, also when a later one is cancelled.
     public bool Kept => Wizard.FinishedBatches > 0;
 
-    // action: null runs the wizard.
-    public BindingRun(string? action, bool recenter = false)
+    // action: null runs the wizard. refuse: why an input cannot be used here, or null; only keys, buttons and hats are then offered.
+    public BindingRun(string? action, bool recenter = false, Func<DrivingBinding, string?>? refuse = null)
     {
-        this.recenter = recenter;
+        this.recenter = recenter; this.refuse = refuse;
         Wizard = new(action is null ? DrivingControls.WizardBatches : [new DrivingWizardBatch(action, action, [action])]);
-        if (recenter) Source = Source with { Kind = InputKind.Button };
+        if (recenter || refuse is not null) Source = Source with { Kind = InputKind.Button };
     }
 
     // Learns the inputs at rest again, so nothing pressed before this counts.
@@ -87,8 +88,9 @@ internal sealed class BindingRun
         if (held != 0 && !altGr) return true;
         if (key == 0x09) return false;
         if (DrivingControls.KeyInput(key) is not { } input) { Status = "That key is not supported. Try another."; saidUntil = now + 2000; return true; }
-        held = key; heldAt = now; releaseAt = -1;
-        pendingKey = new() { Action = action, Device = "Keyboard", DeviceType = "keyboard", DeviceId = "keyboard", Input = input };
+        var typed = new DrivingBinding { Action = action, Device = "Keyboard", DeviceType = "keyboard", DeviceId = "keyboard", Input = input };
+        if (refuse?.Invoke(typed) is { } reason) { Status = reason; saidUntil = now + 3000; return true; }
+        held = key; heldAt = now; releaseAt = -1; pendingKey = typed;
         Status = DrivingInput.Description(pendingKey) + " — release to continue."; return true;
     }
 
@@ -129,6 +131,7 @@ internal sealed class BindingRun
         }
         if (active is not null)
         {
+            if (active.Detected is { } found && refuse?.Invoke(found) is { } reason) { if (active.Completed is not null) Begin(); Status = reason; saidUntil = now + 3000; return; }
             Status = DrivingInput.Description(active.Detected) + " — release / return to rest.";
             if (active.Completed is not null) Next(active.Completed);
         }

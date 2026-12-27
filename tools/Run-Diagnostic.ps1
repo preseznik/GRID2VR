@@ -341,6 +341,7 @@ if($RuntimeSession -and $UntilExit -and $CockpitMode -ne 'Off' -and !$OnlineLaun
     $seatSession=New-SeatSessionRequest $root $run ([bool]$PlayerControlOnly) (!$PlayerControlOnly -or [bool]$DesktopSeatPosition) $DesktopCockpitFov ($CockpitMode -eq 'HideDriver')
     $inGameSeatRequested=[bool]$seatSession.enabled
     if($inGameSeatRequested -and ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($proxy)).Contains('grid2vr-seat-menu-v1')) { throw 'This renderer does not support in-game seat adjustment. Update GRID2VR or disable the in-game seat tool in Controls > Seat.' }
+    if($seatSession.panelInput -and ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($proxy)).Contains('grid2vr-seat-panel-input-v1')) { throw 'This renderer opens the seat panel with Tab only. Update GRID2VR, or go back to Tab in Cockpit > Seat position.' }
     if($inGameSeatRequested -and $NormalLaunch) {
         if(![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($proxy)).Contains('grid2vr-seat-native-menus-v1')) { throw 'This renderer does not support seat adjustment in Normal launch. Update GRID2VR or disable the in-game seat tool in Controls > Seat.' }
         [IO.File]::WriteAllText((Join-Path $run 'seat-native-menus.request'),"grid2vr-seat-native-menus-v1`n",[Text.Encoding]::ASCII)

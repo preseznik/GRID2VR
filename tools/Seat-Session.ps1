@@ -3,7 +3,7 @@
 function New-SeatSessionRequest([string]$Root,[string]$Run,[bool]$Desktop,[bool]$Positions,[int]$Fov,[bool]$HideDriver) {
     $arguments=@((Join-Path $Root 'tools/seat_session.py'),'--prepare','--settings',(Join-Path (Get-Grid2DataRoot $Root) 'seat-positions.json'),
         '--request',(Join-Path $Run 'seat-menu.request'),'--desktop',[string][int]$Desktop,'--positions',[string][int]$Positions,
-        '--fov',[string]$Fov,'--hide-driver',[string][int]$HideDriver)
+        '--fov',[string]$Fov,'--hide-driver',[string][int]$HideDriver,'--panel-input',(Join-Path $Run 'seat-panel-input.request'))
     $result=& (Get-Grid2Python $Root) @arguments
     if($LASTEXITCODE) { throw 'In-game seat tool preparation failed; no game files changed.' }
     return $result | ConvertFrom-Json

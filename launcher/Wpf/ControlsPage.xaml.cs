@@ -15,7 +15,8 @@ internal sealed partial class ControlsPage : SettingsPage
     private static readonly ContentItem[] tabs = [new("Driving", "Driving"), new("Feedback", "Feedback"), new("Camera", "Chase camera"), new("Vr", "VR")],
         mouseModes = [new("left", "Hold left"), new("right", "Hold right"), new("always", "Always on")],
         transmissions = [.. DrivingControls.Transmissions.Zip(DrivingControls.TransmissionLabels, (id, label) => new ContentItem(id, label))];
-    private readonly ActionRow[] rows = [.. DrivingControls.WizardBatches.SelectMany(b => b.Actions.Select(a => new ActionRow(a, b.Name)))];
+    // The game's actions, and among the essentials the one that is GRID2VR's own.
+    private readonly ActionRow[] rows = [.. DrivingControls.WizardBatches.SelectMany((b, i) => (i == 0 ? b.Actions.Append(PanelOpener.Action) : b.Actions).Select(a => new ActionRow(a, b.Name)))];
     private readonly DispatcherTimer live = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly PressedBindings pressed = new();
     private IDrivingInput? input;
@@ -87,10 +88,10 @@ internal sealed partial class ControlsPage : SettingsPage
         var devices = driving.LaunchDevices(driving.DirectLaunchDevice);
         DrivingDirectLaunchDevice.ItemsSource = DrivingDirectLaunchDevice.ItemsSource is List<ContentItem> old && old.SequenceEqual(devices) ? old : devices;
         DrivingDirectLaunchDevice.SelectedItem = devices.First(d => StringComparer.OrdinalIgnoreCase.Equals(d.Id, driving.DirectLaunchDevice));
-        foreach (var row in rows) row.Show(driving.For(row.Action));
-        foreach (var control in new System.Windows.Controls.Control[] { DrivingEnabled, DrivingWizard, DrivingXboxPreset, DrivingLiveInput, ChosenBindings, DrivingBind, DrivingSaveProfile, DrivingLoadProfile, DrivingTransmission, DrivingDirectLaunchDevice, DrivingWarnMissing }) control.IsEnabled = can;
+        foreach (var row in rows) row.Show(For(row.Action));
+        foreach (var control in new System.Windows.Controls.Control[] { DrivingEnabled, DrivingWizard, DrivingXboxPreset, DrivingLiveInput, DrivingSaveProfile, DrivingLoadProfile, DrivingTransmission, DrivingDirectLaunchDevice, DrivingWarnMissing }) control.IsEnabled = can;
         SteeringLinearity.IsEnabled = can; ClutchShiftThreshold.IsEnabled = can && driving.Transmission == "hpattern_clutch";
-        ShowChosen(can); Watch();
+        ShowChosen(Panel ? now.Editable : can); Watch();
 
         Mouse.Show(Value.ChaseMouseMode, ChaseMouseMode.IsEnabled);
         var label = RecenterShortcut.Label(Value.RecenterKey, Value.RecenterModifiers);
@@ -104,11 +105,15 @@ internal sealed partial class ControlsPage : SettingsPage
     // --- Bindings -----------------------------------------------------------------------
 
     private string Action => ((ActionRow)DrivingActions.SelectedItem).Action;
+    private bool Panel => Action == PanelOpener.Action;
+    private DrivingBinding[] For(string action) => action == PanelOpener.Action ? PanelOpener.All(Shell.Draft.Seats.PanelInputs) : Shell.Draft.Driving.For(action);
     private void ShowChosen(bool can)
     {
-        var bindings = Shell.Draft.Driving.For(Action);
-        Set(ChosenAction, Action); ChosenUnbound.Visibility = DrivePage.Shown(bindings.Length == 0);
-        DrivingResetAction.IsEnabled = can && bindings.Length > 0;
+        var bindings = For(Action);
+        Set(ChosenAction, Action); ChosenUnbound.Visibility = DrivePage.Shown(bindings.Length == 0); DrivingBind.IsEnabled = ChosenBindings.IsEnabled = can;
+        DrivingResetAction.Content = Panel ? "Use only Tab" : "Use the game's"; DrivingResetAction.IsEnabled = can && (Panel ? Shell.Draft.Seats.PanelInputs.Count > 0 : bindings.Length > 0);
+        ShowText(ChosenNote, !Panel ? "" : (Shell.Draft.Seats.InGameSeat ? "Opens the panel in the cockpit, and saves and closes it. Works with these bindings on or off." : "The panel is off in Cockpit, under Seat position.") +
+            (Shell.PanelShared is { Length: > 0 } shared ? " " + shared : ""));
         // Kept while nothing changed, so that its buttons keep the focus.
         if (ChosenBindings.ItemsSource is not BindingRow[] shown || !shown.Select(r => r.Binding).SequenceEqual(bindings)) ChosenBindings.ItemsSource = bindings.Select(b => new BindingRow(b)).ToArray();
     }
@@ -123,16 +128,18 @@ internal sealed partial class ControlsPage : SettingsPage
 
     private void WizardClick(object sender, RoutedEventArgs e) => Capture(null);
     private void BindClick(object sender, RoutedEventArgs e) => Capture(Action);
+    private void Back() =>
+        // The key that was just bound is often tried next. It must not press Bind again.
+        (DrivingActions.ItemContainerGenerator.ContainerFromItem(DrivingActions.SelectedItem) as UIElement ?? DrivingActions).Focus();
     private void ActionDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton == MouseButton.Left && DrivingBind.IsEnabled && ItemsControl.ContainerFromElement(DrivingActions, (DependencyObject)e.OriginalSource) is ListBoxItem) Capture(Action);
     }
     private void Capture(string? action)
     {
+        if (action == PanelOpener.Action) { Shell.BindPanel(OpenInput); Back(); return; }
         var view = new BindingView(action, OpenInput);
-        Shell.Present(view);
-        // The key that was just bound is often tried next. It must not press Bind again.
-        (DrivingActions.ItemContainerGenerator.ContainerFromItem(DrivingActions.SelectedItem) as UIElement ?? DrivingActions).Focus();
+        Shell.Present(view); Back();
         if (!view.Kept) return;
         Shell.EditDriving(d =>
         {
@@ -147,8 +154,12 @@ internal sealed partial class ControlsPage : SettingsPage
         var view = new CalibrationView(((BindingRow)((Button)sender).Tag).Binding); Shell.Present(view);
         if (view.Applied) Shell.EditDriving(d => d.Assign(view.Binding));
     }
-    private void RemoveClick(object sender, RoutedEventArgs e) => Shell.EditDriving(d => d.Bindings.Remove(((BindingRow)((Button)sender).Tag).Binding));
-    private void ResetClick(object sender, RoutedEventArgs e) => Shell.EditDriving(d => d.Reset(Action));
+    private void RemoveClick(object sender, RoutedEventArgs e)
+    {
+        var binding = ((BindingRow)((Button)sender).Tag).Binding;
+        if (Panel) Shell.EditSeats(s => s.PanelInputs.Remove(binding)); else Shell.EditDriving(d => d.Bindings.Remove(binding));
+    }
+    private void ResetClick(object sender, RoutedEventArgs e) { if (Panel) Shell.EditSeats(s => s.PanelInputs.Clear()); else Shell.EditDriving(d => d.Reset(Action)); }
 
     private void TransmissionChosen(object sender, SelectionChangedEventArgs e) { if (DrivingTransmission.SelectedItem is ContentItem item) Change(d => d.Transmission = item.Id); }
     private void DeviceChosen(object sender, SelectionChangedEventArgs e) { if (DrivingDirectLaunchDevice.SelectedItem is ContentItem item) Change(d => d.DirectLaunchDevice = item.Id); }
@@ -186,12 +197,12 @@ internal sealed partial class ControlsPage : SettingsPage
 
     internal void Poll(long now)
     {
-        var levels = pressed.Read(input, Shell.Draft.Driving.Bindings, KeyIsDown); var lit = levels.Where(l => PressedBindings.Lit(l.Key, l.Value)).Select(l => l.Key).ToArray(); var before = rows.Where(r => r.Lit).ToHashSet();
+        var levels = pressed.Read(input, Shell.Draft.Driving.Bindings.Concat(PanelOpener.All(Shell.Draft.Seats.PanelInputs)), KeyIsDown); var lit = levels.Where(l => PressedBindings.Lit(l.Key, l.Value)).Select(l => l.Key).ToArray(); var before = rows.Where(r => r.Lit).ToHashSet();
         foreach (var row in rows) row.Press(lit.Any(b => b.Action == row.Action), now);
         foreach (var row in ChosenBindings.ItemsSource as BindingRow[] ?? []) row.Press(levels.GetValueOrDefault(row.Binding), input is not null);
         // A button that belongs to a row out of sight brings it into view. Pedals and the wheel do
-        // not, because they are never quite still, nor do keys that already move in the list.
-        var found = rows.Where(r => r.Lit && !before.Contains(r) && lit.Any(b => b.Action == r.Action && !DrivingInput.IsAxis(b) && !(b.Keyboard && DrivingActions.IsKeyboardFocusWithin && DrivingInput.KeyOf(b) is >= 0x21 and <= 0x28))).ToArray();
+        // not, because they are never quite still, nor do keys that already move in the list or this window.
+        var found = rows.Where(r => r.Lit && !before.Contains(r) && lit.Any(b => b.Action == r.Action && !DrivingInput.IsAxis(b) && b != PanelOpener.Default && !(b.Keyboard && DrivingActions.IsKeyboardFocusWithin && DrivingInput.KeyOf(b) is >= 0x21 and <= 0x28))).ToArray();
         if (found.Length > 0 && !rows.Any(r => r.Lit && InSight(r))) Reveal(found[0]);
     }
     private bool InSight(ActionRow row) => Place(row) is var (list, top, height) && top >= 0 && top + height <= list.ViewportHeight;
@@ -284,8 +295,9 @@ internal sealed class BindingRow(DrivingBinding binding) : INotifyPropertyChange
     public double Level { get; private set; }
     public string Range => $"Deadzone {Binding.DeadZone:P0} · full at {Binding.Saturation:P0}";
     public Visibility Analogue => DrivePage.Shown(DrivingInput.IsAxis(Binding));
-    // Any device input can be calibrated.
-    public Visibility Calibrates => DrivePage.Shown(!Binding.Keyboard);
+    // Any device input of a game action can be calibrated.
+    public Visibility Calibrates => DrivePage.Shown(!Binding.Keyboard && Binding.Action != PanelOpener.Action);
+    public Visibility Removes => DrivePage.Shown(Binding != PanelOpener.Default);
     // level: null when the device is not connected. known: the devices could be read at all.
     public void Press(double? level, bool known = false)
     {

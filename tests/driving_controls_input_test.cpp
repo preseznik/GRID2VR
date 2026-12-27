@@ -1,5 +1,6 @@
 #include "driving_controls_input_model.h"
 #include "driving_controls_input.h"
+#include "seat_open_watch.h"
 #include <cstdio>
 #include <limits>
 
@@ -7,6 +8,37 @@ using namespace grid2vr::drivingcontrols;
 #define CHECK(value) do {if(!(value)){std::fprintf(stderr,"Input test failed at line %d: %s\n",__LINE__,#value);return 1;}}while(false)
 bool Near(float a,float b){return std::abs(a-b)<1e-5f;}
 bool Zero(const State& state){return state.value==0 && !state.held && !state.pressed && !state.released;}
+// Two buttons that a test presses, in place of the devices.
+struct Buttons {
+    static inline std::atomic<bool> held{};
+    static inline std::atomic<unsigned> polls{},configured{},released{};
+    static inline std::atomic<DWORD> thread{};
+    std::vector<BindingSample> samples;
+    void Configure(const std::vector<Binding>& bindings){samples.resize(bindings.size());configured=unsigned(bindings.size());}
+    void Poll(){thread=GetCurrentThreadId();samples[0].status="connected";samples[1].status="device_open_failed";samples[0].state.held=held;++polls;}
+    const std::vector<BindingSample>& Samples() const {return samples;}
+    void Release(){++released;}
+};
+template<class Test> bool Soon(Test test){for(unsigned i=0;i<300;++i){if(test())return true;Sleep(10);}return false;}
+// What reads the button that opens the seat panel, away from the render thread.
+int OpenerWatch(const std::string& family) {
+    using grid2vr::seat::OpenInputs;using grid2vr::seat::OpenWatch;
+    OpenInputs open;CHECK(grid2vr::seat::ParseOpenInputs("grid2vr-seat-panel-input-v1 9\n"+family+" {01234567-0000-0000-0000-504944564944} di_button_11\nxinput_pad xinput:3 xinput_button_back\n",open) && open.buttons.size()==2);
+    {
+        OpenWatch<Buttons> watch;watch.Start(open.buttons);Sleep(120);CHECK(!Buttons::polls && !watch.Held() && watch.Status().empty()); // Nothing is read before the race.
+        watch.Watch(true);CHECK(Soon([&]{return watch.Status().size()==2;}) && Buttons::configured==2 && Buttons::thread!=GetCurrentThreadId());
+        CHECK(std::string(watch.Status()[0])=="connected" && std::string(watch.Status()[1])=="device_open_failed" && !watch.Held());
+        Buttons::held=true;CHECK(Soon([&]{return watch.Held();}));Buttons::held=false;CHECK(Soon([&]{return !watch.Held();}));
+        // Out of the cockpit nothing is held and reading stops.
+        Buttons::held=true;CHECK(Soon([&]{return watch.Held();}));watch.Watch(false);CHECK(!watch.Held());Sleep(120);const unsigned before=Buttons::polls;Sleep(120);CHECK(Buttons::polls==before && !watch.Held());
+        watch.Watch(true);CHECK(Soon([&]{return watch.Held();}));watch.Stop();CHECK(!watch.Held() && Buttons::released==1);watch.Stop();
+    }
+    OpenWatch<Buttons> none;none.Start({});none.Watch(true);Sleep(50);CHECK(!none.Held() && Buttons::released==1);none.Stop();
+    // The real devices: this test has no window in front, so they are left alone.
+    OpenWatch<> real;real.Start(open.buttons);real.Watch(true);CHECK(Soon([&]{return real.Status().size()==2;}));
+    for(const char* status:real.Status())CHECK(std::string(status)=="unfocused" || std::string(status)=="waiting_for_focus");
+    CHECK(!real.Held());real.Stop();return 0;
+}
 int main() {
     const std::string family="{C262046D-0000-0000-0000-504944564944}";
     Binding pedal{family,"Clutch","di_y_axis",1,.03f,1,"{01234567-0000-0000-0000-504944564944}"};
@@ -78,6 +110,7 @@ int main() {
     for(const auto& sample:input.Samples())CHECK(!sample.connected && Zero(sample.state));
     input.Configure({});CHECK(input.Samples().empty());
     input.Release();input.Poll();CHECK(input.Samples().empty());
+    if(OpenerWatch(family))return 1;
     std::puts("driving_controls_input: calibration, mapping, neutral rearm and protocol identity tests passed");
     return 0;
 }

@@ -75,4 +75,14 @@ internal static class DrivingDeviceCheck
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { notice("Don't ask again was not saved: " + error.Message); }
         return true;
     }
+
+    // The same for the button that opens the seat and HUD panel. A key always opens it as well, so nothing needs to be asked.
+    public static void Panel(string root, Func<IReadOnlyList<(string Id, string Product, string Name)>?> connected, Action<string> notice)
+    {
+        var seats = SeatAlignment.Load(root);
+        if (!seats.InGameSeat || seats.PanelInputs.All(b => b.Keyboard || b.DeviceType == "xinput_pad") || connected() is not { } devices) return;
+        var bound = new DrivingControls { Bindings = seats.PanelInputs }; var (retargeted, missing) = bound.ResolveDevices(devices);
+        if (retargeted.Count != 0) { seats.PanelInputs = bound.Bindings; seats.Save(root); }
+        if (missing.Count != 0) notice($"Not connected: {string.Join(", ", missing.Distinct())}. Open the seat and HUD panel with {Wpf.BindingRow.Name(PanelOpener.All(seats.PanelInputs)[0])}.");
+    }
 }

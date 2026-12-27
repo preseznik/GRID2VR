@@ -64,6 +64,40 @@ def prepare(settings, cars, desktop, positions, fov, hide_driver):
     return text
 
 
+# Keys the open panel uses itself or that only count in combinations, as in src/seat_open_input.h.
+PANEL_KEYS = {8, 13, 27, *range(0x10, 0x13), *range(0x21, 0x23), *range(0x25, 0x29), 0x48, *range(0x5B, 0x5E), 0x6B, 0x6D, *range(0xA0, 0xA6), 0xBB, 0xBD}
+GUID = r'\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}'
+
+
+def panel_input(value):
+    """The key and the controller or wheel buttons that open the panel; None keeps Tab alone."""
+    choices = value.get('PanelInputs') or []
+    if not isinstance(choices, list) or len(choices) > 17 or any(not isinstance(choice, dict) for choice in choices):
+        raise ValueError('Invalid seat panel input')
+    if not choices:
+        return None
+    key, rows, devices = 9, '', set()
+    for choice in choices:
+        family, device, control = (choice.get(name) for name in ('DeviceType', 'DeviceId', 'Input'))
+        if any(type(text) is not str for text in (family, device, control)) or device.lower() in devices:
+            raise ValueError('Invalid or duplicate seat panel input')
+        devices.add(device.lower())
+        if family == 'keyboard':
+            code = re.fullmatch('vk_code_0x([0-9A-F]{2})', control)
+            if device != 'keyboard' or not code or not 8 <= int(code[1], 16) <= 254 or int(code[1], 16) in PANEL_KEYS:
+                raise ValueError('This key cannot open the seat panel')
+            key = int(code[1], 16)
+            continue
+        valid = re.fullmatch('xinput:[0-3]', device) and re.fullmatch('xinput_button_(start|back|left_stick|right_stick)', control) if family == 'xinput_pad' else \
+            re.fullmatch(GUID, family) and re.fullmatch(GUID, device) and re.fullmatch('di_button_([0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])|di_dpad_[0-3]_(up|down|left|right)', control)
+        if not valid:
+            raise ValueError('This button cannot open the seat panel')
+        rows += f'{family} {device} {control}\n'
+    if len(devices) - ('keyboard' in devices) > 16:
+        raise ValueError('Too many seat panel buttons')
+    return f'grid2vr-seat-panel-input-v1 {key}\n{rows}'
+
+
 def whole(text, low, high):
     if not re.fullmatch('-?[0-9]{1,3}', text):
         raise ValueError('Expected a bounded whole number')
@@ -189,6 +223,7 @@ if __name__ == '__main__':
     parser.add_argument('--request', type=Path, required=True)
     parser.add_argument('--commit', type=Path)
     parser.add_argument('--prepare', action='store_true')
+    parser.add_argument('--panel-input', type=Path, help='With --prepare: write here what opens the panel, unless that is Tab alone')
     parser.add_argument('--hud', action='store_true', help='Apply a HUD placement commit to the launcher settings')
     parser.add_argument('--desktop', type=int, choices=(0, 1), default=0)
     parser.add_argument('--positions', type=int, choices=(0, 1), default=1)
@@ -202,11 +237,15 @@ if __name__ == '__main__':
     elif args.prepare:
         _, settings = load_settings(args.settings)
         enabled = settings.get('InGameSeat', True)
+        opener = panel_input(settings) if enabled and args.panel_input else None
         if enabled:
             raw = prepare(args.settings, calibrated_cars(), bool(args.desktop), bool(args.positions), args.fov, bool(args.hide_driver)).encode('ascii')
             with plain_path(args.request).open('xb') as stream:
                 stream.write(raw)
-        print(json.dumps(dict(enabled=enabled)))
+        if opener:
+            with plain_path(args.panel_input).open('xb') as stream:
+                stream.write(opener.encode('ascii'))
+        print(json.dumps(dict(enabled=enabled, panelInput=opener is not None)))
     else:
         if not args.commit:
             parser.error('--commit is required unless --prepare is used')

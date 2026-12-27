@@ -42,11 +42,12 @@ internal sealed partial class HelpPage : SettingsPage
         HelpTopic.SelectedItem = TopicPicker.SelectedItem = topics.Single(t => t.Id == topic);
         InstructionText.Visibility = DrivePage.Shown(topic != About); AboutPart.Visibility = DrivePage.Shown(topic == About);
         var shortcut = RecenterShortcut.Label(Value.RecenterKey, Value.RecenterModifiers);
-        if (topic == About || drawn == topic + shortcut) return;
-        drawn = topic + shortcut;
+        var panel = Shell.PanelLabel;
+        if (topic == About || drawn == topic + shortcut + panel) return;
+        drawn = topic + shortcut + panel;
         // The same document throughout: a screen reader would otherwise go on reading the first one.
         var document = InstructionText.Document; document.Blocks.Clear(); document.PagePadding = new Thickness(0); document.TextAlignment = TextAlignment.Left;
-        foreach (var section in HelpTopics.For(shortcut).Single(t => t.Id == topic).Sections)
+        foreach (var section in HelpTopics.For(shortcut, panel).Single(t => t.Id == topic).Sections)
         {
             var heading = new Paragraph(new Run(section.Title)) { Tag = section.Title, FontSize = 17, Margin = new Thickness(0, document.Blocks.Count > 0 ? 24 : 0, 0, 6) };
             heading.SetResourceReference(TextElement.FontFamilyProperty, "Head"); document.Blocks.Add(heading);

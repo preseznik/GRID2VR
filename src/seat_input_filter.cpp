@@ -67,7 +67,9 @@ LRESULT CALLBACK Window(HWND window,UINT message,WPARAM key,LPARAM details) {
     WNDPROC previous{};
     {
         std::lock_guard lock(windowMutex);previous=previousWindow;
-        if(window==gameWindow && (message==WM_CHAR || message==WM_SYSCHAR) && (key==VK_TAB || key==VK_RETURN || key==VK_ESCAPE) && Blocked(static_cast<unsigned>(key)))return 0;
+        // The character of a blocked key is blocked as well.
+        if(window==gameWindow && (message==WM_CHAR || message==WM_SYSCHAR))
+            if(const auto typed=VkKeyScanW(static_cast<WCHAR>(key));typed!=-1 && Blocked(LOBYTE(typed)))return 0;
         if(window==gameWindow && key<0xff && (message==WM_KEYDOWN || message==WM_KEYUP || message==WM_SYSKEYDOWN || message==WM_SYSKEYUP)) {
             const auto current=policy.load();
             if(current && current->blocksKey) {

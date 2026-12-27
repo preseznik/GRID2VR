@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-/// <summary>Waits for the key, button or axis an action gets: for one action, for the wizard's batches, or for recentering.
+/// <summary>Waits for the key, button or axis an action gets: for one action, for the wizard's batches, for recentering or for the seat panel.
 /// It listens to the keyboard and every device at once; one of them can be chosen when another gets in the way.</summary>
 internal sealed class BindingView : DialogView
 {
@@ -33,10 +33,10 @@ internal sealed class BindingView : DialogView
     public IReadOnlyList<DrivingBinding> Bindings => run.Wizard.Bindings;
     public bool Kept => run.Kept;
 
-    // action: null runs the wizard.
-    public BindingView(string? action, Func<nint, IDrivingInput> openInput, bool recenter = false) : base(recenter ? "Bind recenter" : "Bind driving controls")
+    // action: null runs the wizard. refuse: see BindingRun.
+    public BindingView(string? action, Func<nint, IDrivingInput> openInput, bool recenter = false, Func<DrivingBinding, string?>? refuse = null) : base(recenter ? "Bind recenter" : refuse is not null ? "Bind the seat and HUD panel" : "Bind driving controls")
     {
-        this.recenter = recenter; open = openInput; run = new(action, recenter); Width = 540;
+        this.recenter = recenter; open = openInput; run = new(action, recenter, refuse); Width = 540;
         batch = Text("", "Label", 6, "BindingBatch"); Body.Children.Add(progress);
         progress.Visibility = batch.Visibility = DrivePage.Shown(run.Wizard.Batches.Count > 1);
         heading.SetResourceReference(StyleProperty, "Title"); status.SetResourceReference(StyleProperty, "Text"); AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
@@ -56,7 +56,7 @@ internal sealed class BindingView : DialogView
         narrow.SetResourceReference(StyleProperty, "Link"); narrow.Click += (_, _) => { choosing = true; ShowStep(); devices.Focus(); };
         var refresh = new Button { Name = "BindingRefresh", Content = "Refresh devices", Margin = new Thickness(0, 6, 0, 0) }; refresh.SetResourceReference(StyleProperty, "Link"); refresh.Click += (_, _) => RefreshDevices();
         choices.Children.Add(devices); choices.Children.Add(kind); choices.Children.Add(refresh); Body.Children.Add(narrow); Body.Children.Add(choices);
-        kind.Visibility = DrivePage.Shown(!recenter); // It must be a button.
+        kind.Visibility = DrivePage.Shown(!recenter && refuse is null); // It must be a button.
 
         finish = Button("Finish", "WizardFinish", run.End); skipBatch = Button("Skip batch", "WizardSkipBatch", run.Skip); bindBatch = Button("Bind", "WizardBindBatch", run.Accept);
         back = Button("Back", "WizardBack", run.Back); skip = Button("Skip", "WizardSkip", () => run.Next(null)); retry = Button("Try again", "BindingRetry", run.Begin);

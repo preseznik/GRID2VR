@@ -267,7 +267,7 @@ internal static class PageTests
                         "UndoGraphicsPreset" => now.CanUndoGraphics, "IntelAOIT" or "IntelAVSM" => false, "ProfileName" or "StartFrom" => now.Idle, "ResetSeat" => now.Editable && shell.Draft.Seats.For((Part<C.ComboBox>(shell, "SeatCar").SelectedItem as ContentItem)?.Id) != new SeatOffset(),
                         "DrivingEnabled" or "DrivingWizard" or "DrivingXboxPreset" or "DrivingLiveInput" or "DrivingBind" or "DrivingSaveProfile" or "DrivingLoadProfile" or "DrivingTransmission" or "DrivingDirectLaunchDevice" or "DrivingWarnMissing"
                             or "SteeringLinearity" or "ChosenBindings" or "RecenterKey" => now.CanChangeControls,
-                        "ClutchShiftThreshold" or "DrivingResetAction" => false, "ClearRecenterDevice" => now.Editable && choices.RecenterDevice is not null,
+                        "ClutchShiftThreshold" or "DrivingResetAction" or "ResetPanel" => false, "ClearRecenterDevice" => now.Editable && choices.RecenterDevice is not null,
                         "ForceFeedbackOverride" or "ControllerRumble" or "RumbleEngine" or "RumbleBraking" or "ChaseFreeLook" => now.CanPrepareNext, "WheelRotation" => now.Editable && on, "CockpitWheel" => true,
                         "ForceFeedbackStrength" or "ForceFeedbackWeight" or "ForceFeedbackEffects" or "ChaseMouseMode" or "ChaseMaxZoomOut" or "ChaseMouseSensitivity" or "ChaseStickSensitivity" or "ChaseKeepAngle" or "ChaseHorizontalOnly" or "ChaseInvertVertical" => now.CanPrepareNext && on,
                         "ControlsTabs" or "DrivingActions" or "ChaseInstructions" => true,
@@ -407,7 +407,7 @@ internal static class PageTests
         string Reading() { var text = Part<C.RichTextBox>(shell, "InstructionText"); return new W.Documents.TextRange(text.Document.ContentStart, text.Document.ContentEnd).Text; }
         void Settle() { Lay(shell, 1180, 900); }
         var shortcut = RecenterShortcut.Label(shell.Draft.Current.RecenterKey, shell.Draft.Current.RecenterModifiers);
-        var topics = HelpTopics.For(shortcut); var words = string.Join("\n", topics.SelectMany(t => t.Sections).Select(s => s.Title + "\n" + s.Text));
+        var topics = HelpTopics.For(shortcut, shell.PanelLabel); var words = string.Join("\n", topics.SelectMany(t => t.Sections).Select(s => s.Title + "\n" + s.Text));
         string[] order = ["Drive", "Graphics", "Cockpit", "Controls", "Career", "System"]; Check(topics.Select(t => t.Id).SequenceEqual(order));
         var tabs = places.Where(p => p.Tab.Length > 0).Select(p => { Go(shell, p.Page, p.Tab); return p.Page + " › " + Part<C.RadioButton>(shell, p.Tab).Content; }).ToArray();
         for (var at = words.IndexOf('›'); at >= 0; at = words.IndexOf('›', at + 1))
@@ -417,7 +417,7 @@ internal static class PageTests
         }
         var captions = new HashSet<string>();
         foreach (var (page, tab) in places.Append(("Drive", ""))) { Go(shell, page, tab); Settle(); captions.UnionWith(All(shell).Concat(Named((W.DependencyObject)Part<C.ContentControl>(shell, "Page").Content)).Select(c => c is C.ContentControl { Content: string text } ? text : c is C.TextBlock block ? block.Text : "")); }
-        foreach (var caption in new[] { "Launch VR", "Launch", "Save settings", "Stop VR", "End session", "Restore original files", "Open logs", "Refresh headset", "Recommend for this PC", "Undo preset", "Hide head", "Hide entire driver", "Limit cockpit exposure",
+        foreach (var caption in new[] { "Launch VR", "Launch", "Save settings", "Stop VR", "End session", "Restore original files", "Open logs", "Refresh headset", "Recommend for this PC", "Undo preset", "Hide head", "Hide entire driver", "Limit cockpit exposure", "Bind a key or button…", "Seat and HUD panel",
             "Use seat positions in Desktop", "HUD follows your view", "Bind…", "Binding wizard…", "Xbox preset", "Use these bindings in the game", "Keep the horizon level", "Skip intro / logos", "Log history", "Diagnostic logging", "Remove installed track ZIPs", "Download and install", "3D replays", "3D menus" })
             if (!words.Contains(caption, StringComparison.Ordinal) || !captions.Any(c => c.StartsWith(caption, StringComparison.Ordinal))) throw new Exception("Launcher window: instructions and pages differ: " + caption);
 

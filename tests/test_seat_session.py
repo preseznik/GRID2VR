@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
-from seat_session import prepare, request, apply, apply_hud
+from seat_session import prepare, panel_input, request, apply, apply_hud
 
 def fixture():
     return tempfile.TemporaryDirectory(prefix='seat-session-',dir=Path(__file__).resolve().parents[1]/'build')
@@ -52,6 +52,22 @@ class SeatSessionTests(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())['DesktopFov'],-5);self.assertEqual(json.loads(path.read_text())['Cars'],{})
             before=path.read_bytes();self.assertFalse(apply(path,raw,commit(raw,0))['changed']);self.assertEqual(path.read_bytes(),before)
             with self.assertRaises(ValueError):apply(path,raw,commit(raw,1))
+
+    def test_panel_input_passes_the_players_key_and_buttons(self):
+        wheel='{01234567-0000-0000-0000-504944564944}';family='{C24F046D-0000-0000-0000-504944564944}'
+        row=lambda family,device,control:dict(Action='Seat and HUD panel',Device='A name',DeviceType=family,DeviceId=device,Input=control,DeadZone=0)
+        key=lambda code:row('keyboard','keyboard',f'vk_code_0x{code:02X}')
+        for nothing in [{},dict(PanelInputs=None),dict(PanelInputs=[])]:self.assertIsNone(panel_input(nothing))
+        button=row(family,wheel,'di_button_11');pad=row('xinput_pad','xinput:0','xinput_button_left_stick')
+        self.assertEqual(panel_input(dict(PanelInputs=[button])),f'grid2vr-seat-panel-input-v1 9\n{family} {wheel} di_button_11\n')
+        self.assertEqual(panel_input(dict(PanelInputs=[pad,key(0x77)])),'grid2vr-seat-panel-input-v1 119\nxinput_pad xinput:0 xinput_button_left_stick\n')
+        self.assertEqual(panel_input(dict(PanelInputs=[row(family,wheel,'di_dpad_3_left')])),f'grid2vr-seat-panel-input-v1 9\n{family} {wheel} di_dpad_3_left\n')
+        for code in [0x07,0x08,0x0D,0x10,0x12,0x1B,0x21,0x22,0x25,0x28,0x48,0x5B,0x5D,0x6B,0x6D,0xA0,0xA5,0xBB,0xBD,0xFF]:
+            with self.assertRaises(ValueError,msg=hex(code)):panel_input(dict(PanelInputs=[key(code)]))
+        for bad in ['x',[1],[button,button],[key(0x77),key(0x78)],[{}],[row('xinput_pad','xinput:0','xinput_button_a')],[row('xinput_pad','xinput:4','xinput_button_back')],[row('xinput_pad','xinput:0','xinput_left_trigger')],
+                    [row(family,wheel,'di_x_axis')],[row(family,wheel,'di_button_128')],[row(family,wheel,'di_button_1\nx')],[row(family,'wheel','di_button_1')],[row('keyboard','other','vk_code_0x77')],
+                    [row(family,wheel[:-3]+f'{n:02X}}}','di_button_1') for n in range(17)]]:
+            with self.assertRaises(ValueError,msg=str(bad)):panel_input(dict(PanelInputs=bad))
 
     def test_hud_commit_updates_only_the_launchers_hud(self):
         with fixture() as folder:

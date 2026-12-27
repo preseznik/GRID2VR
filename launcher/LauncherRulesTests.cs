@@ -182,6 +182,16 @@ internal static class LauncherRulesTests
         Check(!Launch(Wheel(), [], (false, true)) && DrivingControls.Load(root).WarnMissingDevices);
         Check(Launch(Wheel(), [], (true, false)) && asked == 1 && said.Count == 0 && DrivingControls.Load(root).WarnMissingDevices);
         Check(Launch(Wheel(), [], (true, true)) && said.Single().StartsWith("This warning is off now.", StringComparison.Ordinal) && !DrivingControls.Load(root).WarnMissingDevices);
+        // The seat panel's button moves with its wheel as well. Without the wheel a key still opens the panel, so it is only mentioned.
+        List<DrivingBinding> Panel(bool on, List<DrivingBinding> bound, (string, string, string)[]? connected)
+        {
+            new SeatAlignment { InGameSeat = on, PanelInputs = bound }.Save(root); said.Clear(); DrivingDeviceCheck.Panel(root, () => connected, said.Add); return SeatAlignment.Load(root).PanelInputs;
+        }
+        var opener = new DrivingBinding { Action = PanelOpener.Action, DeviceId = first, Device = "G29", DeviceType = g29, Input = "di_button_11" }; var f8 = PanelOpener.Default with { Input = "vk_code_0x77" };
+        Check(Panel(true, [opener], [(second, g29, "G29 Racing Wheel")]).Single() == opener with { DeviceId = second, Device = "G29 Racing Wheel" } && said.Count == 0);
+        Check(Panel(true, [opener], [(first, g29, "G29")]).Single() == opener && said.Count == 0 && Panel(true, [opener], null).Single() == opener && said.Count == 0 && Panel(false, [opener], []).Single() == opener && said.Count == 0);
+        Check(Panel(true, [opener], []).Single() == opener && said.Single() == "Not connected: G29. Open the seat and HUD panel with Tab." && Panel(true, [opener, f8], []).Count == 2 && said.Single() == "Not connected: G29. Open the seat and HUD panel with F8." && Panel(true, [f8], []).Count == 1 && said.Count == 0);
+        File.Delete(Path.Combine(AppPaths.Data(root), "seat-positions.json"));
         Check(Launch(Wheel(warn: false), []) && asked == 0 && said.Single() == "Not connected: G29. Launching without it; your driving bindings can turn this warning back on.");
     }
 

@@ -3,6 +3,15 @@
 #include <optional>
 
 namespace grid2vr::drivingcontrols {
+// A Windows GUID from its text in braces.
+template<class Id> bool ReadGuid(std::string_view text,Id& guid) {
+    if(!Guid(text))return false;
+    const auto part=[&](size_t start,size_t size){unsigned value{};std::from_chars(text.data()+start,text.data()+start+size,value,16);return value;};
+    guid.Data1=part(1,8);guid.Data2=static_cast<uint16_t>(part(10,4));guid.Data3=static_cast<uint16_t>(part(15,4));
+    guid.Data4[0]=static_cast<uint8_t>(part(20,2));guid.Data4[1]=static_cast<uint8_t>(part(22,2));
+    for(unsigned i=2;i<8;++i)guid.Data4[i]=static_cast<uint8_t>(part(25+(i-2)*2,2));
+    return true;
+}
 enum class InputKind { SignedAxis, PositiveAxis, Button, Hat, Key };
 struct InputControl { InputKind kind{};unsigned index{},direction{}; };
 

@@ -23,7 +23,13 @@
       <g:SliderField x:Name="SeatRight" Label="Right / left" Small="True" Minimum="-50" Maximum="50" Suffix=" cm" Signed="True"/>
     </g:Columns>
     <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,16" Text="Saved for each car. Positive values move up, forward and right."/>
-    <g:Option x:Name="InGameSeatAdjustment" Content="In-game seat and HUD adjustment (Tab)" Note="Tab opens the panel in the cockpit and pauses the race. H switches to the HUD in VR."/>
+    <g:Option x:Name="InGameSeatAdjustment" Content="In-game seat and HUD adjustment" Note="A panel in the cockpit that pauses the race. H switches to the HUD in VR."/>
+    <StackPanel Margin="0,0,0,18">
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,6"><TextBlock Style="{DynamicResource Label}" Text="Opens with"/><g:NewMark For="BindPanel"/></StackPanel>
+      <TextBlock x:Name="PanelInputs" Style="{DynamicResource Text}" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"/>
+      <WrapPanel><Button x:Name="BindPanel" Content="Bind a key or button…" Margin="0,0,14,0" Click="BindPanelClick"/><Button x:Name="ResetPanel" Style="{DynamicResource Link}" Content="Use only Tab" VerticalAlignment="Center" Click="ResetPanelClick"/></WrapPanel>
+      <TextBlock x:Name="PanelNote" Style="{DynamicResource Hint}" Margin="0,8,0,0"/>
+    </StackPanel>
     <g:Option x:Name="DesktopSeatPosition" Content="Use seat positions in Desktop"/>
     <g:SliderField x:Name="DesktopCockpitFov" Label="Desktop cockpit field of view" NewName="Desktop cockpit FOV" Small="True" Minimum="-30" Maximum="30" Suffix="°" Signed="True" Margin="0,4,0,0"/>
     <TextBlock Style="{DynamicResource Hint}" Margin="0,4,0,0" Text="Every car on desktop. 0° keeps the car's own field of view."/>
@@ -36,7 +42,7 @@
       <g:SliderField x:Name="HudHeight" Label="Up / down" Small="True" Minimum="-30" Maximum="30" Jump="5" Suffix="°" Signed="True"/>
       <g:SliderField x:Name="HudRight" Label="Right / left" Small="True" Minimum="-30" Maximum="30" Jump="5" Suffix="°" Signed="True"/>
     </g:Columns>
-    <TextBlock Style="{DynamicResource Hint}" Margin="0,8,0,14" Text="To place it while you look at it, press Tab in the cockpit, then H."/>
+    <TextBlock x:Name="HudPanelNote" Style="{DynamicResource Hint}" Margin="0,8,0,14"/>
     <g:Option x:Name="HudFollowView" Content="HUD follows your view" Note="Off keeps it in front of the seat. Recenter to move it."/>
   </StackPanel>
 </g:SettingsPage>

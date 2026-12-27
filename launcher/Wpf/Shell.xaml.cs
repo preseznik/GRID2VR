@@ -285,6 +285,18 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
     public async void RefreshHeadset() => await ReadHeadset();
 
     public void EditSeats(Action<SeatAlignment> change) => Act(() => Draft.EditSeats(change));
+    // Cockpit and Controls both offer this. Whoever binds a key or button for the panel wants to use it.
+    public void BindPanel(Func<nint, IDrivingInput> open)
+    {
+        var view = new BindingView(PanelOpener.Action, open, refuse: PanelOpener.Problem); Present(view);
+        if (view.Kept && view.Bindings.FirstOrDefault() is { } binding) EditSeats(s => { s.PanelInputs = PanelOpener.With(s.PanelInputs, binding); s.InGameSeat = true; });
+    }
+    public string PanelLabel => string.Join(" or ", PanelOpener.All(Draft.Seats.PanelInputs).Select(BindingRow.Name));
+    public string PanelShared => PanelOpener.Shared(Draft.Seats.PanelInputs, Draft.Driving, Draft.Current) switch
+    {
+        [] => "", [var other] => $"Also used for {other}, which then happens as well.",
+        [.. var first, var last] => $"Also used for {string.Join(", ", first)} and {last}, which then happen as well."
+    };
     public void EditDriving(Action<DrivingControls> change) => Act(() => Draft.EditDriving(change));
     // The bindings as they are saved now, unless there are edits to keep.
     public void ReadDriving()
@@ -292,6 +304,12 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         if (Draft.DrivingUnsaved) return;
         try { Draft.LoadDriving(DrivingControls.Load(client.Root)); DrivingProblem = ""; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { DrivingProblem = "The driving bindings could not be read. " + error.Message; }
+    }
+    // A launch may move the panel's button to the same wheel under a new id. An unreadable file has already stopped the launch.
+    private void ReadSeats()
+    {
+        if (Draft.SeatsUnsaved) return;
+        try { Draft.LoadSeats(SeatAlignment.Load(client.Root)); } catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
     }
     private void SaveDriving()
     {
@@ -337,7 +355,7 @@ internal sealed partial class Shell : UserControl, ILaunchWindow
         SaveDriving();
         try { await launch.Launch(vr); }
         // Starting a session saves the choices, also when the worker then fails to start.
-        finally { if (!closed) { Draft.MarkSaved(client.Load()); ReadDriving(); } }
+        finally { if (!closed) { Draft.MarkSaved(client.Load()); ReadDriving(); ReadSeats(); } }
     });
     public async void Save() => await Run(() =>
     {

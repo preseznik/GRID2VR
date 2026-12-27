@@ -8,6 +8,8 @@ internal sealed partial class CockpitPage : SettingsPage
 {
     private ContentItem[] cars = [];
     private string? seat;
+    // Tests supply their own devices.
+    internal Func<nint, IDrivingInput> OpenInput { get; set; } = window => new DrivingInput(window);
 
     public CockpitPage(Shell owner)
     {
@@ -51,10 +53,14 @@ internal sealed partial class CockpitPage : SettingsPage
         var offset = seats.For(seat);
         SeatHeight.Show(offset.Height); SeatForward.Show(offset.Forward); SeatRight.Show(offset.Right);
         InGameSeatAdjustment.IsChecked = seats.InGameSeat; DesktopSeatPosition.IsChecked = seats.ApplyToDesktop; DesktopCockpitFov.Show(seats.DesktopFov);
-        foreach (var control in new UIElement[] { CockpitTextures, SeatCar, SeatHeight, SeatForward, SeatRight, InGameSeatAdjustment, DesktopSeatPosition, DesktopCockpitFov }) control.IsEnabled = now.Editable;
+        foreach (var control in new UIElement[] { CockpitTextures, SeatCar, SeatHeight, SeatForward, SeatRight, InGameSeatAdjustment, DesktopSeatPosition, DesktopCockpitFov, BindPanel }) control.IsEnabled = now.Editable;
+        Set(PanelInputs, string.Join(", ", PanelOpener.All(seats.PanelInputs).Select(BindingRow.Describe))); ResetPanel.IsEnabled = now.Editable && seats.PanelInputs.Count > 0;
+        ShowText(PanelNote, Shell.PanelShared); Set(HudPanelNote, $"To place it while you look at it, press {Shell.PanelLabel} in the cockpit, then H.");
         ResetSeat.IsEnabled = now.Editable && offset != new SeatOffset();
     }
 
     private void SeatCarChanged(object sender, SelectionChangedEventArgs e) { if (!Showing && SeatCar.SelectedItem is ContentItem car) { seat = car.Id; Shell.Refresh(); } }
+    private void BindPanelClick(object sender, RoutedEventArgs e) => Shell.BindPanel(OpenInput);
+    private void ResetPanelClick(object sender, RoutedEventArgs e) => Shell.EditSeats(s => s.PanelInputs.Clear());
     private void ResetClick(object sender, RoutedEventArgs e) { if (seat is not null) Shell.EditSeats(s => s.Set(seat, new())); }
 }

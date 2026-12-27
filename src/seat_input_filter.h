@@ -18,7 +18,7 @@ struct Policy {
     std::function<bool(unsigned key)> blocksKey;                                  // virtual-key code
     std::function<void(unsigned slot,WORD& buttons)> filterXbox;                  // clears blocked pad buttons
     std::function<bool(const GUID& device,unsigned button,bool pressed)> blocksButton;
-    std::function<bool(const GUID& device,unsigned hat,bool centred)> blocksHat;
+    std::function<bool(const GUID& device,unsigned hat,DWORD angle)> blocksHat;
 };
 
 // One DirectInput object's value as the game reads it (a button byte, or a hat's DWORD),
@@ -33,7 +33,7 @@ inline bool FilterObject(const Policy& policy,const GUID& device,DWORD type,void
     }
     if(type&DIDFT_POV && size>=4 && policy.blocksHat) {
         auto& state=*static_cast<DWORD*>(value);
-        if(!policy.blocksHat(device,instance,LOWORD(state)==0xffff)) return false;
+        if(!policy.blocksHat(device,instance,state)) return false;
         state=0xffffffff;
         return true;
     }

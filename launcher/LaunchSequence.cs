@@ -50,6 +50,7 @@ internal sealed class LaunchSequence(SessionClient client, ILaunchWindow window)
         try
         {
             var choices = window.Commit();
+            LaunchDialogs.CheckPanelDevices(window, client, text => devices += (devices.Length > 0 ? " " : "") + text);
             IReadOnlyList<VrLayerBypass> layers = [];
             var layerWarning = "";
             if (vr)
@@ -123,11 +124,14 @@ internal static class LaunchDialogs
     }
 
     // False when the player cancelled the launch to connect a controller.
-    public static bool CheckDrivingDevices(ILaunchWindow window, SessionClient client, Action<string> notice) => DrivingDeviceCheck.Run(client.Root, () =>
+    public static bool CheckDrivingDevices(ILaunchWindow window, SessionClient client, Action<string> notice) => DrivingDeviceCheck.Run(client.Root, () => Connected(window), window.AskMissingDevices, notice);
+    // After the seat settings are saved, because it may correct them.
+    public static void CheckPanelDevices(ILaunchWindow window, SessionClient client, Action<string> notice) => DrivingDeviceCheck.Panel(client.Root, () => Connected(window), notice);
+    private static List<(string Id, string Product, string Name)>? Connected(ILaunchWindow window)
     {
         try { using var input = new DrivingInput(window.Handle); return input.Devices.Select(d => (d.Id, d.Product, d.Name)).ToList(); }
         catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { return null; }
-    }, window.AskMissingDevices, notice);
+    }
 
     public static (string Heading, string Text) MissingDevices(IReadOnlyList<string> names)
     {

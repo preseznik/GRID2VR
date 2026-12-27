@@ -14,13 +14,13 @@ public:
     static constexpr unsigned Width=768,Height=1024;
     PanelImage();
     ~PanelImage();
-    ID3D11Texture2D* Render(ID3D11Device* device,const std::wstring& name,const Menu& menu,bool sideways,const std::wstring& status={});
+    ID3D11Texture2D* Render(ID3D11Device* device,const std::wstring& name,const Menu& menu,bool sideways,const std::wstring& opener,const std::wstring& status={});
 #ifdef GRID2VR_SEAT_PANEL_TEST
-    bool SavePreview(const std::filesystem::path& path,const std::wstring& name,const Menu& menu,bool sideways);
+    bool SavePreview(const std::filesystem::path& path,const std::wstring& name,const Menu& menu,bool sideways,const std::wstring& opener=L"Tab");
 #endif
 private:
     struct Gdi;
-    bool Paint(const std::wstring& name,const Menu& menu,bool sideways,const std::wstring& status={});
+    bool Paint(const std::wstring& name,const Menu& menu,bool sideways,const std::wstring& opener,const std::wstring& status={});
     std::unique_ptr<Gdi> gdi_;
     std::wstring signature_;
     Microsoft::WRL::ComPtr<ID3D11Device> device_;

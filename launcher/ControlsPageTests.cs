@@ -69,6 +69,7 @@ internal static class ControlsPageTests
             Devices();
             Levels();
             Lights(root, shell);
+            Panel(root, shell, client);
             Calibrating(root);
             Live(root);
             Saving(shell, client);
@@ -91,7 +92,7 @@ internal static class ControlsPageTests
         }
         void Choose(string action) => actions.SelectedItem = actions.Items.Cast<ActionRow>().Single(r => r.Action == action);
         C.Button Of(string text, DrivingBinding binding) { Lay(shell, 1200, 900); return All(shell).OfType<C.Button>().Single(b => b.Content is string label && label == text && b.Tag is BindingRow row && row.Binding == binding); }
-        Is("a new file"); Check(actions.Items.Cast<ActionRow>().Select(r => r.Action).SequenceEqual(DrivingControls.WizardBatches.SelectMany(b => b.Actions)) && actions.Items.Count == DrivingControls.Actions.Length);
+        Is("a new file"); Check(actions.Items.Cast<ActionRow>().Select(r => r.Action).Where(a => a != PanelOpener.Action).SequenceEqual(DrivingControls.WizardBatches.SelectMany(b => b.Actions)) && actions.Items.Count == DrivingControls.Actions.Length + 1);
 
         // The wizard: the essentials with a wheel, no shifter, one replay control, and then Cancel, which drops that unfinished batch.
         var gestures = new (DrivingBinding Binding, DrivingInput.Device Device, Action<DrivingInput.Sample> Press)[]
@@ -299,6 +300,56 @@ internal static class ControlsPageTests
     private static bool InView(C.ListBox list, C.ScrollViewer scroll, string action)
     {
         var item = (C.ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(list.Items.Cast<ActionRow>().Single(r => r.Action == action)); var top = item.TranslatePoint(new(), scroll).Y; return top >= 0 && top + item.ActualHeight <= scroll.ViewportHeight;
+    }
+
+    // --- The seat and HUD panel -----------------------------------------------------------
+
+    // Cockpit and Controls show and change the same key and buttons, and never the game's own bindings.
+    private static void Panel(string root, Shell shell, SessionClient client)
+    {
+        DrivingBinding button = On(wheel, PanelOpener.Action, "di_button_11"), stick = On(pad, PanelOpener.Action, "xinput_button_left_stick"), key = Key(PanelOpener.Action, 0x77);
+        var inputs = new Inputs(wheel, shifter, pad); string Status(BindingView view) => Part<C.TextBlock>(view, "BindingStatus").Text; var driving = Example(); driving.Assign(On(wheel, "Look Back", "di_button_11")); driving.Enabled = false;
+        driving.Save(client.Root); // The page reads the file when it opens.
+        shell.Draft.LoadDriving(driving); shell.Draft.LoadSeats(new() { InGameSeat = false }); shell.Edit(c => c with { RecenterDevice = null });
+        ActionRow Row() { Go(shell, "Controls", "ControlsDriving"); var list = Part<C.ListBox>(shell, "DrivingActions"); var row = list.Items.Cast<ActionRow>().Single(r => r.Action == PanelOpener.Action); list.SelectedItem = row; ((ControlsPage)Part<C.ContentControl>(shell, "Page").Content).OpenInput = _ => inputs; return row; }
+        string Read(string name) => Part<C.TextBlock>(shell, name).Text; void Tab(string name, bool cockpit) { if (cockpit) { shell.Open("Cockpit"); ((CockpitPage)Part<C.ContentControl>(shell, "Page").Content).OpenInput = _ => inputs; } else Row(); Click(Part<C.Button>(shell, name)); }
+        C.Button[] Links() { Lay(shell, 1200, 900); return [.. All(Part<C.ItemsControl>(shell, "ChosenBindings")).OfType<C.Button>().Where(b => b.IsVisibleIn(shell))]; }
+        // Tab without a choice: it is said in both places, and there is nothing to remove.
+        Check(Row() is { Keys: "Tab", Devices: "", Bound: true, Group: "Essentials" } && Links().Length == 0 && !Part<C.Button>(shell, "DrivingResetAction").IsEnabled && !Part<C.TextBlock>(shell, "ChosenUnbound").IsVisibleIn(shell) && Read("ChosenNote") == "The panel is off in Cockpit, under Seat position.");
+        shell.Open("Cockpit"); Check(Read("PanelInputs") == "Tab" && !Part<C.Button>(shell, "ResetPanel").IsEnabled && Read("HudPanelNote").Contains("press Tab in the cockpit, then H.", StringComparison.Ordinal));
+        // A button from one page and a key from the other work together, and turn the panel on.
+        void Bind(bool cockpit, Action<BindingView> answer) { shell.Present = view => { var binding = Opened((BindingView)view); answer(binding); }; Tab(cockpit ? "BindPanel" : "DrivingBind", cockpit); }
+        Bind(true, view => { Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[11] = 1); Check(view.Kept); }); Check(shell.Draft.Seats.InGameSeat && shell.Draft.Seats.PanelInputs.SequenceEqual([button]) && Read("PanelInputs") == "Tab, Button 11 · G29 Racing Wheel" && Read("HudPanelNote").Contains("press Tab or Button 11 in", StringComparison.Ordinal));
+        Bind(false, view => { Check(Raise(view, 0x77)); Release(view); Check(view.Kept); }); Bind(false, view => { Gesture(now => view.Poll(now, none), inputs, pad, s => s.Buttons[6] = 1); Check(view.Kept); });
+        Check(Row() is { Keys: "F8", Devices: "Button 11 · G29 Racing Wheel, Left stick button · Xbox controller 1" } && shell.Draft.Seats.PanelInputs.SequenceEqual([button, key, stick]) && shell.Draft.Driving.Same(driving) && shell.Draft.Unsaved);
+        Check(Links().Select(b => (string)b.Content).SequenceEqual(["Remove", "Remove", "Remove"]) && Read("ChosenNote") == "Opens the panel in the cockpit, and saves and closes it. Works with these bindings on or off.");
+        // What the open panel needs itself is refused, with the reason, and the window keeps listening. So are pedals.
+        Bind(false, view =>
+        {
+            foreach (var used in new[] { 0x0D, 0x1B, 0x25, 0x48, 0xA0 }) { Check(Raise(view, used) && PanelOpener.Problem(Key(PanelOpener.Action, used)) == Status(view)); Release(view); Check(!view.Kept); }
+            Picture(root, view, "panel-binding"); time += 4000; Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Values[2] = 1); Check(!view.Kept); Gesture(now => view.Poll(now, none), inputs, pad, s => s.Buttons[12] = 1);
+            Check(!view.Kept && Status(view) == "The open panel uses this button itself. Start, Back and both stick buttons are free."); time += 4000; Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Pov[0] = 27000); Check(view.Kept);
+        });
+        Check(Row().Devices == "Left stick button · Xbox controller 1, D-pad 0 left · G29 Racing Wheel"); Bind(true, view => Gesture(now => view.Poll(now, none), inputs, wheel, s => s.Buttons[11] = 1));
+        // It lights up as it is pressed, and a button also used for something else is said to be.
+        Row(); var page = (ControlsPage)Part<C.ContentControl>(shell, "Page").Content; page.Use(inputs); var rest = inputs.Samples[wheel.Id]; bool Lit() => Part<C.ListBox>(shell, "DrivingActions").Items.Cast<ActionRow>().Single(r => r.Action == PanelOpener.Action).Lit;
+        page.Poll(1_000); Check(!Lit()); var pressed = rest.Copy(); pressed.Buttons[11] = 1; inputs.Samples[wheel.Id] = pressed; page.Poll(2_000); Check(Lit()); inputs.Samples[wheel.Id] = rest; page.Poll(3_000); Check(!Lit()); page.KeyIsDown = k => k == 0x77; page.Poll(4_000); Check(Lit()); page.KeyIsDown = none; page.Use(null);
+        shell.EditDriving(d => d.Enabled = true); shell.Edit(c => c with { RecenterKey = 0x77, RecenterModifiers = 0 }); Row(); Check(Read("ChosenNote").EndsWith(" Also used for Look Back and Recenter, which then happen as well.", StringComparison.Ordinal)); Lay(shell, 1200, 900); Save(root, shell, 1200, 900, "controls-panel"); Save(root, shell, 700, 900, "controls-panel-narrow");
+        shell.EditDriving(d => d.Enabled = false); Row(); Check(Read("ChosenNote").EndsWith(" Also used for Recenter, which then happens as well.", StringComparison.Ordinal)); shell.EditDriving(d => d.Enabled = true);
+        shell.Open("Cockpit"); Check(Read("PanelNote") == "Also used for Look Back and Recenter, which then happen as well."); Save(root, shell, 1200, 900, "cockpit-panel"); shell.Edit(_ => shell.Draft.Saved);
+        // Saved beside the seats: the game's bindings do not contain it, and an unreadable choice is refused.
+        var seats = shell.Draft.Seats.Copy(); seats.Save(client.Root); Check(SeatAlignment.Load(client.Root).Same(seats) && seats.PanelInputs.Count == 3); shell.Draft.Driving.Validate(); Check(!shell.Draft.Driving.ToXml().ToString().Contains(PanelOpener.Action, StringComparison.Ordinal));
+        foreach (var bad in new[] { Key(PanelOpener.Action, 0x0D), Key("Horn", 0x77), On(pad, PanelOpener.Action, "xinput_button_a"), On(wheel, PanelOpener.Action, "di_x_axis"), button with { DeviceId = "wheel" } })
+            try { new SeatAlignment { PanelInputs = [bad] }.Validate(); throw new Exception("Controls page: the panel accepts " + bad.Input); } catch (IOException) { }
+        // A launch may correct the wheel's id in the file. That is shown afterwards, but not over edits, and a damaged file changes nothing.
+        void Launch() { shell.Edit(c => c with { CockpitTextures = "Replace" }); shell.Present = view => ((CockpitTextureView)view).Problem = ""; shell.Launch(false); Check(shell.NoticeText.StartsWith("Cockpit texture setup did not finish.", StringComparison.Ordinal) && shell.Progress is null); }
+        var path = Path.Combine(AppPaths.Data(client.Root), "seat-positions.json"); var moved = seats.Copy(); moved.PanelInputs = [.. seats.PanelInputs.Select(b => b.DeviceId == wheel.Id ? b with { DeviceId = "{89ABCDEF-0000-0000-0000-504944564944}" } : b)]; moved.Save(client.Root);
+        shell.Draft.LoadSeats(seats.Copy()); Launch(); Check(!seats.Same(moved) && shell.Draft.Seats.Same(moved) && !shell.Draft.SeatsUnsaved); shell.Draft.LoadSeats(seats.Copy()); shell.EditSeats(s => s.InGameSeat = false); Launch(); Check(shell.Draft.SeatsUnsaved && shell.Draft.Seats.PanelInputs.SequenceEqual(seats.PanelInputs));
+        shell.Draft.LoadSeats(seats.Copy()); File.WriteAllText(path, "{"); Launch(); Check(shell.Draft.Seats.Same(seats)); shell.Edit(_ => shell.Draft.Saved);
+        // Removing one keeps the others; without a key Tab is back, and "Use only Tab" clears the rest.
+        Row(); Click(Links().First(b => b.Tag is BindingRow { Binding.Keyboard: true })); Check(Row() is { Keys: "Tab" } && shell.Draft.Seats.PanelInputs.SequenceEqual([stick, button])); Tab("DrivingResetAction", false); Check(shell.Draft.Seats.PanelInputs.Count == 0 && Row() is { Keys: "Tab", Devices: "" });
+        shell.EditSeats(s => s.PanelInputs = PanelOpener.With(PanelOpener.With([button], key), PanelOpener.Default)); Check(shell.Draft.Seats.PanelInputs.SequenceEqual([button])); Tab("ResetPanel", true); Check(shell.Draft.Seats.PanelInputs.Count == 0 && Read("PanelInputs") == "Tab");
+        File.Delete(path); File.Delete(DrivingControls.SettingsPath(client.Root)); shell.Draft.LoadSeats(new()); shell.Draft.LoadDriving(new()); Go(shell, "Controls", "ControlsDriving"); Part<C.ListBox>(shell, "DrivingActions").SelectedIndex = 0;
     }
 
     // --- Calibration --------------------------------------------------------------------

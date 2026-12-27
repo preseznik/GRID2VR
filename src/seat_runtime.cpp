@@ -2,6 +2,7 @@
 #include "seat_camera_host.h"
 #include "seat_input_filter.h"
 #include "seat_input_policy.h"
+#include "seat_open_watch.h"
 #include "seat_panel.h"
 #include "seat_presenter.h"
 #include "game_executable.h"
@@ -18,13 +19,16 @@ namespace {
 bool Key(unsigned key){return (GetAsyncKeyState(static_cast<int>(key))&0x8000)!=0;}
 using ReadPad=DWORD (WINAPI*)(DWORD,XINPUT_STATE*);
 struct State {
-    State(uintptr_t image,std::filesystem::path folder,SessionRequest settings,std::string digest,void (*logger)(const char*,...))
-        :base(image),output(std::move(folder)),request(settings),committed(request,std::move(digest)),input(Key),log(logger){}
+    State(uintptr_t image,std::filesystem::path folder,SessionRequest settings,std::string digest,OpenInputs inputs,void (*logger)(const char*,...))
+        :base(image),output(std::move(folder)),request(settings),committed(request,std::move(digest)),opener(std::move(inputs)),openLabel(OpenLabel(opener)),input(Key,opener),log(logger){}
     uintptr_t base{};
     std::filesystem::path output;
     SessionRequest request;
     CommitBuffer committed;
     Menu menu;
+    const OpenInputs opener;
+    const std::wstring openLabel;
+    OpenWatch<> openWatch;
     InputPolicy input;
     CameraHost camera;
     racepause::Host pause;
@@ -95,7 +99,10 @@ void Receipt(State& s,bool force=false) {
         <<"},\"racePause\":{\"reason\":"<<std::quoted(s.pause.Reason())<<",\"held\":"<<s.pause.Held()<<",\"viewMoves\":"<<s.camera.PausedMoves()
         <<",\"pauses\":"<<s.pause.Pauses()<<",\"resumes\":"<<s.pause.Resumes()<<"},\"lab\":"<<s.lab
         <<",\"input\":{\"keyboard\":"<<s.filters.keyboard<<",\"directInput\":"<<s.filters.directInput<<",\"xinput\":"<<s.filters.xinput<<",\"window\":"<<s.windowReady
-        <<"},\"blockedKeyReads\":"<<filtered[0]<<",\"blockedPadReads\":"<<filtered[1]
+        <<"},\"opener\":{\"key\":"<<s.opener.key<<",\"buttons\":[";
+    const auto reading=s.openWatch.Status();
+    for(size_t i=0;i<s.opener.buttons.size();++i)file<<(i?",":"")<<"{\"input\":"<<std::quoted(s.opener.buttons[i].binding.input)<<",\"status\":"<<std::quoted(i<reading.size()?reading[i]:"not_read")<<'}';
+    file<<"]},\"blockedKeyReads\":"<<filtered[0]<<",\"blockedPadReads\":"<<filtered[1]
         <<",\"xrPanelReady\":"<<s.xrReady<<",\"gameArchiveWrites\":0,\"saveGameWrites\":0,\"headsetValidated\":false}\n";
 }
 bool Initialize(State& s,IDXGISwapChain* chain,NativeEyeDraw draw) {
@@ -108,7 +115,7 @@ bool Initialize(State& s,IDXGISwapChain* chain,NativeEyeDraw draw) {
     policy.blocksKey=[&s](unsigned key){return s.input.BlocksKey(key);};
     policy.filterXbox=[&s](unsigned slot,WORD& buttons){s.input.FilterXbox(slot,buttons);};
     policy.blocksButton=[&s](const GUID& device,unsigned button,bool pressed){return s.input.BlocksButton(device,button,pressed);};
-    policy.blocksHat=[&s](const GUID& device,unsigned hat,bool centred){return s.input.BlocksHat(device,hat,centred);};
+    policy.blocksHat=[&s](const GUID& device,unsigned hat,DWORD angle){return s.input.BlocksHat(device,hat,angle);};
     seatinput::Install(std::move(policy),s.log);s.filters=seatinput::Installed();
     s.windowReady=seatinput::AttachWindow(s.window);
     if(!s.filters.keyboard || !s.windowReady) {s.reason="input_filter_unavailable";return false;}
@@ -117,6 +124,7 @@ bool Initialize(State& s,IDXGISwapChain* chain,NativeEyeDraw draw) {
     if(s.filters.xinput)if(auto library=GetModuleHandleW(L"xinput1_3.dll"))s.readPad=reinterpret_cast<ReadPad>(GetProcAddress(library,"XInputGetState"));
     // Without the pause the panel works as before, over a running race.
     if(!s.pause.Initialize(s.base) && s.log)s.log("seat panel race pause off reason=%s",s.pause.Reason());
+    s.openWatch.Start(s.opener.buttons);
     s.enabled=true;s.reason="waiting_for_local_cockpit";return true;
 }
 unsigned LabHeld(State& s) {
@@ -132,7 +140,7 @@ unsigned LabHeld(State& s) {
     return s.labHeld;
 }
 unsigned Held(State& s) {
-    bool keyboardSide{};auto held=KeyboardHeld(Key,keyboardSide);bool side=keyboardSide;
+    bool keyboardSide{};auto held=KeyboardHeld(Key,keyboardSide,s.opener.key);bool side=keyboardSide;
     std::array<WORD,4> buttons{};
     if(s.readPad)for(unsigned slot=0;slot<buttons.size();++slot) {
         XINPUT_STATE pad{};if(s.readPad(slot,&pad)==ERROR_SUCCESS)buttons[slot]=pad.Gamepad.wButtons;
@@ -143,6 +151,7 @@ unsigned Held(State& s) {
         if(held&Forward){held=(held&~Forward)|Right;}
     }
     for(auto value:buttons){bool ignored{};held|=XboxHeld(static_cast<WORD>(value|(side?XINPUT_GAMEPAD_X:0)),ignored);}
+    if(s.openWatch.Held())held|=Open;
     s.sideways=side;return held;
 }
 bool Foreground(State& s) {
@@ -170,7 +179,14 @@ void Prepare(uintptr_t base,const std::filesystem::path& output,void (*log)(cons
         if(request.desktop?(xr || projection):(!xr || !projection))return;
         const auto digest=gameexe::Digest(reinterpret_cast<const unsigned char*>(bytes.data()),static_cast<ULONG>(length));
         if(digest.size()!=64)return;
-        auto* next=new State(base,output,request,digest,log);
+        // Without a choice of the player, or with one this build does not know, Tab opens the panel.
+        OpenInputs opener;
+        const auto choice=output/L"seat-panel-input.request";
+        if(Plain(choice) && std::filesystem::is_regular_file(choice)) {
+            std::array<char,4097> text{};std::ifstream chosen(choice,std::ios::binary);chosen.read(text.data(),text.size());
+            if(!ParseOpenInputs(std::string_view(text.data(),static_cast<size_t>(chosen.gcount())),opener) && log)log("seat panel input refused; Tab opens the panel");
+        }
+        auto* next=new State(base,output,request,digest,std::move(opener),log);
         next->lab=std::filesystem::is_regular_file(output/L"seat-panel-lab.request");
         if(!request.desktop) {
             std::ifstream hud(output/L"vr-hud.request",std::ios::binary);std::array<char,129> text{};hud.read(text.data(),text.size());
@@ -217,26 +233,27 @@ void Present(IDXGISwapChain* chain,NativeEyeDraw draw) noexcept {
         // The race stands still while the panel is open. Only the message is sent here.
         s->pause.Update(s->menu.Opened());
         s->input.Set(camera && ready && front,s->menu.Opened(),s->request.desktop,s->pause.Held());
+        s->openWatch.Watch(camera && ready && focused);
         if(s->menu.Opened() && !wasOpen)++s->openings;
         if(s->menu.Opened()) {
             const auto name=CarLabel(static_cast<size_t>(s->menu.Car()));
-            auto* image=s->panel.Render(s->device.Get(),name,s->menu,s->sideways,s->saveFailed?L"Save failed; Enter retries, Esc cancels":L"");
+            auto* image=s->panel.Render(s->device.Get(),name,s->menu,s->sideways,s->openLabel,s->saveFailed?L"Save failed; Enter retries, Esc cancels":L"");
             if(!image)throw std::runtime_error("panel_image");
             if(s->request.desktop)DrawDesktop(*s,chain,image);
         }
         s->reason=s->saveFailed?"seat_save_failed":camera?"local_cockpit_ready":"waiting_for_local_cockpit";Receipt(*s);
-    }catch(...) {s->failed=true;s->reason="seat_runtime_failed";s->menu.Deactivate();s->pause.Update(false);s->input.Stop();Receipt(*s,true);}
+    }catch(...) {s->failed=true;s->reason="seat_runtime_failed";s->menu.Deactivate();s->pause.Update(false);s->openWatch.Watch(false);s->input.Stop();Receipt(*s,true);}
 }
 void Stop() noexcept {
     auto* s=state.load();if(!s || s->stopped)return;
-    try {s->menu.Deactivate();s->input.Stop();seatinput::Stop();s->camera.Stop();s->enabled=false;s->stopped=true;s->reason="stopped";Receipt(*s,true);}catch(...){ }
+    try {s->menu.Deactivate();s->openWatch.Stop();s->input.Stop();seatinput::Stop();s->camera.Stop();s->enabled=false;s->stopped=true;s->reason="stopped";Receipt(*s,true);}catch(...){ }
 }
 bool Requested(){return state.load()!=nullptr;}
 bool Opened(){const auto* s=state.load();return s && s->enabled && !s->failed && !s->stopped && s->menu.Opened();}
 uint64_t Opening(){const auto* s=state.load();return s?s->openings:0;}
 ID3D11Texture2D* Texture() {
     auto* s=state.load();if(!Opened() || s->thread!=GetCurrentThreadId())return nullptr;
-    return s->panel.Render(s->device.Get(),CarLabel(static_cast<size_t>(s->menu.Car())),s->menu,s->sideways,s->saveFailed?L"Save failed; Enter retries, Esc cancels":L"");
+    return s->panel.Render(s->device.Get(),CarLabel(static_cast<size_t>(s->menu.Car())),s->menu,s->sideways,s->openLabel,s->saveFailed?L"Save failed; Enter retries, Esc cancels":L"");
 }
 void XrPanelReady(bool ready){if(auto* s=state.load())s->xrReady=ready;}
 }

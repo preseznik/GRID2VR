@@ -1,3 +1,7 @@
+# GRID2VR 0.2.41 — Experimental
+
+- **Choose what opens the seat and HUD panel.** It was always **Tab**. In **Cockpit → Seat position**, press **Bind a key or button…**, then the key, or the button on your controller, wheel or button box. The same setting is **Seat and HUD panel** in **Controls → Driving**. You can have one key and a button on each device, and they also save and close the panel. While you drive in the cockpit, the game no longer reacts to that key or button.
+
 # GRID2VR 0.2.40 — Experimental
 
 - **Opponents have their own names.** In **Race**, the race list showed every AI driver as Austin Page. Each one now has a different GRID 2 driver’s name. How they drive hasn’t changed.

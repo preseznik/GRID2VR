@@ -17,20 +17,23 @@ internal sealed class SeatAlignment
     public bool ApplyToDesktop { get; set; }
     public int DesktopFov { get; set; }
     public bool InGameSeat { get; set; } = true;
+    // What opens the panel in the game besides Tab, see PanelOpener.
+    public List<DrivingBinding> PanelInputs { get; set; } = [];
     public Dictionary<string, SeatOffset> Cars { get; set; } = new(StringComparer.Ordinal);
     internal static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     public void Validate()
     {
         if (Version != 1 || Cars is null || Cars.Count > 96) throw new IOException("Invalid cockpit alignments.");
         if (DesktopFov is < -30 or > 30) throw new IOException("Desktop field of view must be within 30 degrees of the car's original view.");
+        PanelOpener.Validate(PanelInputs ??= []);
         foreach (var (car, offset) in Cars)
         {
             if (!Regex.IsMatch(car, @"\A[a-z0-9]{3}\z") || offset is null) throw new IOException("Invalid cockpit car.");
             offset.Validate();
         }
     }
-    public SeatAlignment Copy() => new() { Version = Version, ApplyToDesktop = ApplyToDesktop, DesktopFov = DesktopFov, InGameSeat = InGameSeat, Cars = new(Cars, StringComparer.Ordinal) };
-    public bool Same(SeatAlignment other) => ApplyToDesktop == other.ApplyToDesktop && DesktopFov == other.DesktopFov && InGameSeat == other.InGameSeat &&
+    public SeatAlignment Copy() => new() { Version = Version, ApplyToDesktop = ApplyToDesktop, DesktopFov = DesktopFov, InGameSeat = InGameSeat, PanelInputs = [.. PanelInputs], Cars = new(Cars, StringComparer.Ordinal) };
+    public bool Same(SeatAlignment other) => ApplyToDesktop == other.ApplyToDesktop && DesktopFov == other.DesktopFov && InGameSeat == other.InGameSeat && PanelInputs.SequenceEqual(other.PanelInputs) &&
         Cars.Count == other.Cars.Count && Cars.All(c => other.Cars.TryGetValue(c.Key, out var offset) && offset == c.Value);
     // The car's original position is stored as no entry at all.
     public SeatOffset For(string? car) => car is not null && Cars.TryGetValue(car, out var offset) ? offset : new();
