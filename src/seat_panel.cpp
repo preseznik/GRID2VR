@@ -31,7 +31,7 @@ bool PanelImage::Paint(const std::wstring& name,const Menu& menu,bool sideways,c
     const bool fourLines=hudPage || menu.Desktop();
     const std::wstring hint=L"Shift: sideways   Enter: save   Esc: cancel\n"+std::wstring(hudPage?L"+ / \u2212: size   H: seat   Backspace: reset":
         menu.Desktop()?L"PgUp/PgDn: view angle   Backspace: reset":menu.HudEnabled()?L"H: move the HUD   Backspace: reset":L"Backspace: reset");
-    const std::wstring status=!statusText.empty()?statusText:hudPage?L"Arrows: move the HUD":menu.PositionsEnabled()?L"Arrows: move the seat":L"Desktop seat positions are off";
+    const std::wstring status=!statusText.empty()?statusText:hudPage?L"Arrows or D-pad: move the HUD":menu.PositionsEnabled()?L"Arrows or D-pad: move the seat":L"Desktop seat positions are off";
     const auto signature=name+L'\n'+opener+L'\n'+valueText+L'\n'+hint+L'\n'+status+(sideways?L"\nside":L"\ndepth")+(hudPage?L"\nhud":L"");
     if(signature==signature_)return true;
     auto& bitmap=*gdi_->bitmap;Gdiplus::Graphics g(&bitmap);

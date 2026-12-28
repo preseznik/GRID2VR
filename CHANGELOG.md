@@ -1,3 +1,7 @@
+# GRID2VR 0.2.42 — Experimental
+
+- **The hat switch on your wheel moves the seat.** With the seat and HUD panel open, a hat switch or D-pad on any wheel, button box or controller now works like the arrow keys: up and down for the height, left and right for back and forward. In VR it moves the HUD the same way on the HUD page. Until you close the panel, the game doesn’t react to it.
+
 # GRID2VR 0.2.41 — Experimental
 
 - **Choose what opens the seat and HUD panel.** It was always **Tab**. In **Cockpit → Seat position**, press **Bind a key or button…**, then the key, or the button on your controller, wheel or button box. The same setting is **Seat and HUD panel** in **Controls → Driving**. You can have one key and a button on each device, and they also save and close the panel. While you drive in the cockpit, the game no longer reacts to that key or button.

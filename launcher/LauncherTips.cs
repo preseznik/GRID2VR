@@ -77,7 +77,7 @@ internal static class LauncherTips
         ["SeatCar"] = "Positions are saved per car. DLC cars without calibration keep their original cameras and are not listed.",
         ["DesktopSeatPosition"] = "Use these positions in Desktop launches too. Needed to move the seat in the game on desktop.",
         ["DesktopCockpitFov"] = "Applies to every car on desktop: negative is narrower, positive is wider and 0° keeps the original field of view. It works without the desktop seat positions. VR keeps the headset's field of view.",
-        ["InGameSeatAdjustment"] = "Opens a panel in the cockpit and pauses the race; online races never have it. Arrows move the seat, Shift moves it sideways, Enter saves and Esc cancels. In VR, H switches to the HUD. Page Up and Page Down adjust the desktop field of view.",
+        ["InGameSeatAdjustment"] = "Opens a panel in the cockpit and pauses the race; online races never have it. The arrow keys, a D-pad or your wheel's hat switch move the seat, Shift moves it sideways, Enter saves and Esc cancels. In VR, H switches to the HUD. Page Up and Page Down adjust the desktop field of view.",
         ["CareerProfiles"] = "The careers on this PC. The marked one is used by every launch.",
         ["ProfileName"] = "1–24 letters (A–Z) or numbers (0–9). No spaces or symbols.",
         ["UseProfile"] = "Use this career for every launch from now on.",

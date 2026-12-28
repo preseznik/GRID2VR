@@ -148,7 +148,7 @@ void BindingInput::Configure(const std::vector<Binding>& bindings) {
     }
     impl_=std::move(next);
 }
-void BindingInput::Poll() {
+void BindingInput::Poll(bool restHats) {
     if(!impl_)return;
     auto& data=*impl_;
     const auto foreground=GetForegroundWindow();DWORD process{};
@@ -190,9 +190,11 @@ void BindingInput::Poll() {
             result.driverFiltering=!device.direct?"unavailable":(device.layout.nonNeutralFilters&(1u<<control.index))?"non_neutral":
                 (device.layout.neutralFilters&(1u<<control.index))?"neutral_verified":"unverified";
         result.raw=available?raw:0;result.calibrated=available?CalibrateInput(raw,control.kind,entry.binding):0;
-        result.state=entry.history.Update(available,result.calibrated);
+        const bool resting=restHats && available && control.kind==InputKind::Hat;
+        if(resting)result.raw=result.calibrated=0;
+        result.state=entry.history.Update(available && !resting,result.calibrated);
         result.error=!data.direct && device.kind==DeviceReader::Kind::Direct?data.directError:device.error;
-        result.status=!available?(sample.connected?"input_unavailable":device.status):entry.history.armed?"active":"waiting_for_neutral";
+        result.status=!available?(sample.connected?"input_unavailable":device.status):resting?"seat_panel":entry.history.armed?"active":"waiting_for_neutral";
     }
 }
 const std::vector<BindingSample>& BindingInput::Samples() const{

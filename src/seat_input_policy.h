@@ -44,18 +44,19 @@ public:
         if(buttons&mask)++filteredPads_;
         buttons=static_cast<WORD>(buttons&~mask);
     }
-    // DirectInput wheels, shifters and controllers: only while the race is paused, and the
-    // button that opens the panel; then until it is released or the hat is centred.
-    bool BlocksButton(const GUID& device,unsigned button,bool pressed) {return BlocksObject(device,button,pressed,opener_.Button(device,button));}
-    bool BlocksHat(const GUID& device,unsigned hat,DWORD angle) {return BlocksObject(device,0x10000u+hat,LOWORD(angle)!=0xffff,opener_.Hat(device,hat,angle));}
+    // DirectInput wheels, shifters and controllers: only while the race is paused, the button
+    // that opens the panel, and the hats while it is open, as they move the seat; then until
+    // the button is released or the hat is centred.
+    bool BlocksButton(const GUID& device,unsigned button,bool pressed) {return BlocksObject(device,button,pressed,opener_.Button(device,button),false);}
+    bool BlocksHat(const GUID& device,unsigned hat,DWORD angle) {return BlocksObject(device,0x10000u+hat,LOWORD(angle)!=0xffff,opener_.Hat(device,hat,angle),true);}
     std::array<uint64_t,2> Filtered() {std::lock_guard lock(mutex_);return {filteredKeys_,filteredPads_};}
 private:
     static bool HudKey(unsigned key) {return key=='H' || key==VK_ADD || key==VK_SUBTRACT || key==VK_OEM_PLUS || key==VK_OEM_MINUS;}
     struct Held {GUID device;unsigned object;};
-    bool BlocksObject(const GUID& device,unsigned object,bool pressed,bool opens) {
+    bool BlocksObject(const GUID& device,unsigned object,bool pressed,bool opens,bool moves) {
         std::lock_guard lock(mutex_);
         const auto at=std::find_if(devices_.begin(),devices_.end(),[&](const Held& held){return held.object==object && IsEqualGUID(held.device,device);});
-        const bool block=paused_ || (eligible_ && opens) || at!=devices_.end();
+        const bool block=paused_ || (open_ && moves) || (eligible_ && opens) || at!=devices_.end();
         if(!block)return false;
         if(pressed && at==devices_.end()) {if(devices_.size()<256)devices_.push_back({device,object});}
         else if(!pressed && at!=devices_.end())devices_.erase(at);
@@ -88,6 +89,11 @@ inline unsigned KeyboardHeld(const std::function<bool(unsigned)>& key,bool& side
     if(key('H'))held|=SwitchPage;
     if(key(VK_BACK))held|=Reset;
     return held;
+}
+// A hat or D-pad moves as the arrow keys do.
+inline unsigned HatHeld(unsigned held,bool sideways) {
+    if(!sideways)return held;
+    return (held&~(Back|Forward))|(held&Back?Left:0u)|(held&Forward?Right:0u);
 }
 inline unsigned XboxHeld(WORD buttons,bool& sideways) {
     sideways=(buttons&XINPUT_GAMEPAD_X)!=0;

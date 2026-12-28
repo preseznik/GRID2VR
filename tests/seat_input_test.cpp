@@ -22,6 +22,10 @@ void Opener() {
     policy.Set(false,false,true);CHECK(policy.BlocksButton(device,11,true) && policy.BlocksButton(device,11,false) && !policy.BlocksButton(device,11,true));
     policy.Set(true,false,true);CHECK(!policy.BlocksHat(other,0,0) && !policy.BlocksHat(other,0,centred) && policy.BlocksHat(other,0,9000) && policy.BlocksHat(other,0,0) && policy.BlocksHat(other,0,centred) && !policy.BlocksHat(other,0,0));
     CHECK(!policy.BlocksHat(other,1,9000) && !policy.BlocksHat(device,0,9000));
+    // The hats move the open panel, also over a race that could not be paused, and stay hidden until they are centred.
+    policy.Set(true,true,true);CHECK(policy.BlocksHat(device,0,9000) && !policy.BlocksButton(device,12,true));
+    policy.Set(true,false,true);CHECK(policy.BlocksHat(device,0,9000) && policy.BlocksHat(device,0,centred) && !policy.BlocksHat(device,0,9000));
+    CHECK(HatHeld(Up|Forward,false)==(Up|Forward) && HatHeld(Up|Forward,true)==(Up|Right) && HatHeld(Back,true)==Left && HatHeld(0,true)==0);
     WORD buttons=XINPUT_GAMEPAD_LEFT_THUMB|XINPUT_GAMEPAD_A;policy.FilterXbox(0,buttons);CHECK(buttons==(XINPUT_GAMEPAD_LEFT_THUMB|XINPUT_GAMEPAD_A));
     policy.FilterXbox(1,buttons);CHECK(buttons==XINPUT_GAMEPAD_A);
     // Whatever cannot open the panel is refused, and Tab stays.
@@ -60,7 +64,7 @@ int main() {
         keys={};keys[VK_BACK]=true;CHECK(KeyboardHeld(key,sideways)==Reset);keys={};
         // While the panel holds the race paused, nothing can open the pause menu behind it.
         const GUID wheel{1},shifter{2};constexpr DWORD centred=0xffffffff;
-        policy.Set(true,true,true);CHECK(!policy.BlocksKey('P') && !policy.BlocksButton(wheel,7,true) && !policy.BlocksHat(wheel,0,centred));
+        policy.Set(true,true,true);CHECK(!policy.BlocksKey('P') && !policy.BlocksButton(wheel,7,true));
         policy.Set(true,true,true,true);CHECK(policy.BlocksKey('P') && !policy.BlocksKey(VK_LBUTTON) && !policy.BlocksKey(VK_MENU));
         keys[VK_MENU]=true;CHECK(!policy.BlocksKey(VK_F4));keys={};
         buttons=XINPUT_GAMEPAD_START|XINPUT_GAMEPAD_BACK;policy.FilterXbox(1,buttons);CHECK(!buttons);

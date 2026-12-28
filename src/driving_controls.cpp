@@ -560,7 +560,7 @@ void __fastcall ServiceUpdate(void* self,void*,const double* delta) {
     ClaimDevice(object);
     if(stopped || failed){if(failed)Status();return;}
     ++updates;live.clear();
-    try {physicalInput.Poll();sampledAt=GetTickCount64();
+    try {physicalInput.Poll(hatsTaken);sampledAt=GetTickCount64();
         LibraryLock lock(object);if(!LibraryMaps(object,live) || !PrepareStates(live))Refuse("input_state_shape");}
     catch(...) {Refuse("input_state_exception");}
     if(updates==1 || updates%600==0 || failed)Status();

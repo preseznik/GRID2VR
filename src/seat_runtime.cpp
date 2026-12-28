@@ -1,5 +1,6 @@
 #include "seat_runtime.h"
 #include "seat_camera_host.h"
+#include "seat_hat_watch.h"
 #include "seat_input_filter.h"
 #include "seat_input_policy.h"
 #include "seat_open_watch.h"
@@ -29,6 +30,7 @@ struct State {
     const OpenInputs opener;
     const std::wstring openLabel;
     OpenWatch<> openWatch;
+    HatWatch<> hatWatch;
     InputPolicy input;
     CameraHost camera;
     racepause::Host pause;
@@ -102,6 +104,9 @@ void Receipt(State& s,bool force=false) {
         <<"},\"opener\":{\"key\":"<<s.opener.key<<",\"buttons\":[";
     const auto reading=s.openWatch.Status();
     for(size_t i=0;i<s.opener.buttons.size();++i)file<<(i?",":"")<<"{\"input\":"<<std::quoted(s.opener.buttons[i].binding.input)<<",\"status\":"<<std::quoted(i<reading.size()?reading[i]:"not_read")<<'}';
+    file<<"]},\"hats\":{\"lists\":"<<s.hatWatch.Lists()<<",\"devices\":[";
+    const auto hats=s.hatWatch.Status();
+    for(size_t i=0;i<hats.size();++i)file<<(i?",":"")<<std::quoted(hats[i]);
     file<<"]},\"blockedKeyReads\":"<<filtered[0]<<",\"blockedPadReads\":"<<filtered[1]
         <<",\"xrPanelReady\":"<<s.xrReady<<",\"gameArchiveWrites\":0,\"saveGameWrites\":0,\"headsetValidated\":false}\n";
 }
@@ -125,6 +130,8 @@ bool Initialize(State& s,IDXGISwapChain* chain,NativeEyeDraw draw) {
     // Without the pause the panel works as before, over a running race.
     if(!s.pause.Initialize(s.base) && s.log)s.log("seat panel race pause off reason=%s",s.pause.Reason());
     s.openWatch.Start(s.opener.buttons);
+    // Hats move nothing when they cannot be kept from the game.
+    if(s.filters.directInput)s.hatWatch.Start(s.opener.buttons);
     s.enabled=true;s.reason="waiting_for_local_cockpit";return true;
 }
 unsigned LabHeld(State& s) {
@@ -151,6 +158,7 @@ unsigned Held(State& s) {
         if(held&Forward){held=(held&~Forward)|Right;}
     }
     for(auto value:buttons){bool ignored{};held|=XboxHeld(static_cast<WORD>(value|(side?XINPUT_GAMEPAD_X:0)),ignored);}
+    held|=HatHeld(s.hatWatch.Held(),side);
     if(s.openWatch.Held())held|=Open;
     s.sideways=side;return held;
 }
@@ -234,6 +242,8 @@ void Present(IDXGISwapChain* chain,NativeEyeDraw draw) noexcept {
         s->pause.Update(s->menu.Opened());
         s->input.Set(camera && ready && front,s->menu.Opened(),s->request.desktop,s->pause.Held());
         s->openWatch.Watch(camera && ready && focused);
+        const bool hats=s->menu.Opened() && s->filters.directInput;
+        s->hatWatch.Watch(hats);drivingcontrols::hatsTaken=hats;
         if(s->menu.Opened() && !wasOpen)++s->openings;
         if(s->menu.Opened()) {
             const auto name=CarLabel(static_cast<size_t>(s->menu.Car()));
@@ -242,11 +252,11 @@ void Present(IDXGISwapChain* chain,NativeEyeDraw draw) noexcept {
             if(s->request.desktop)DrawDesktop(*s,chain,image);
         }
         s->reason=s->saveFailed?"seat_save_failed":camera?"local_cockpit_ready":"waiting_for_local_cockpit";Receipt(*s);
-    }catch(...) {s->failed=true;s->reason="seat_runtime_failed";s->menu.Deactivate();s->pause.Update(false);s->openWatch.Watch(false);s->input.Stop();Receipt(*s,true);}
+    }catch(...) {s->failed=true;s->reason="seat_runtime_failed";s->menu.Deactivate();s->pause.Update(false);s->openWatch.Watch(false);s->hatWatch.Watch(false);drivingcontrols::hatsTaken=false;s->input.Stop();Receipt(*s,true);}
 }
 void Stop() noexcept {
     auto* s=state.load();if(!s || s->stopped)return;
-    try {s->menu.Deactivate();s->openWatch.Stop();s->input.Stop();seatinput::Stop();s->camera.Stop();s->enabled=false;s->stopped=true;s->reason="stopped";Receipt(*s,true);}catch(...){ }
+    try {s->menu.Deactivate();drivingcontrols::hatsTaken=false;s->openWatch.Stop();s->hatWatch.Stop();s->input.Stop();seatinput::Stop();s->camera.Stop();s->enabled=false;s->stopped=true;s->reason="stopped";Receipt(*s,true);}catch(...){ }
 }
 bool Requested(){return state.load()!=nullptr;}
 bool Opened(){const auto* s=state.load();return s && s->enabled && !s->failed && !s->stopped && s->menu.Opened();}

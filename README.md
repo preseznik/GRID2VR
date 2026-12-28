@@ -45,7 +45,7 @@ The rest of this page uses the names in 0.2.38 and earlier. In the new window, l
 
 0.2.39 Experimental also adds:
 
-- **Tab** in the cockpit opens the seat panel and pauses the race. In VR, **H** switches the panel to the HUD's position and size. Online races don't have the panel. From 0.2.41, you can choose another key, or a button on a controller, wheel or button box, in **Cockpit → Seat position** or **Controls → Driving**.
+- **Tab** in the cockpit opens the seat panel and pauses the race. The arrow keys, a controller's D-pad or, from 0.2.42, your wheel's hat switch move the seat. In VR, **H** switches the panel to the HUD's position and size. Online races don't have the panel. From 0.2.41, you can choose another key, or a button on a controller, wheel or button box, in **Cockpit → Seat position** or **Controls → Driving**.
 - **Cockpit → Steering wheel** turns the wheel in the car as far as your own, 180–2520°. In **Normal** the driver’s hands stop it at 90° each way unless you choose **Hide entire driver**.
 
 ## While playing
