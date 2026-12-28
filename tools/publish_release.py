@@ -3,8 +3,11 @@ import argparse
 import json
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from release_assets import REPOSITORY, WEB, publishable_native, require, sha, validate, verify_file, write
+
+DRAFT_WAITS = (1, 2, 4, 8, 15)  # Seconds between looks for a new draft, 30 in all.
 
 
 class Github:
@@ -38,6 +41,19 @@ def find_release(github, tag):
         if len(releases) < 100:
             return None
         page += 1
+
+
+def created_release(github, tag):
+    # GitHub's list can lag behind a draft it has just created. Only look again:
+    # creating it a second time would leave two drafts with one tag.
+    remote = find_release(github, tag)
+    for seconds in DRAFT_WAITS:
+        if remote is not None:
+            break
+        time.sleep(seconds)
+        remote = find_release(github, tag)
+    require(remote is not None, 'Created draft was not returned by GitHub; retry after checking the release.')
+    return remote
 
 
 def verify_remote(out, plan, remote, github, complete=False):
@@ -82,8 +98,7 @@ def publish(out, github=None):
         if plan['channel'] == 'Experimental':
             args.append('--prerelease')
         github.release(*args)
-        remote = find_release(github, plan['tag'])
-        require(remote is not None, 'Created draft was not returned by GitHub; retry after checking the release.')
+        remote = created_release(github, plan['tag'])
     endpoint = f'repos/{REPOSITORY}/releases/{remote["id"]}'
     missing = verify_remote(out, plan, remote, github)
     for item in plan['assets']:

@@ -6,6 +6,7 @@ import re
 import sys
 import tempfile
 import zipfile
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 import publish_track  # noqa: E402
@@ -24,6 +25,7 @@ class FakeGithub:
     """GitHub's release API as publish_release.Github uses it: by-tag lookups see published releases only."""
     def __init__(self):
         self.releases, self.calls = [], []
+        self.late_listings = 0  # Listings that still miss a draft after it was created.
 
     def api(self, endpoint, missing=False):
         if endpoint.startswith(f'repos/{REPOSITORY}/releases/tags/'):
@@ -32,6 +34,9 @@ class FakeGithub:
                 return None
             return json.loads(json.dumps(found[0]))
         if endpoint.startswith(f'repos/{REPOSITORY}/releases?'):
+            if self.releases and self.late_listings:
+                self.late_listings -= 1
+                return []
             return json.loads(json.dumps(self.releases))
         if endpoint.startswith(f'repos/{REPOSITORY}/releases/'):
             return json.loads(json.dumps(next(r for r in self.releases if str(r['id']) == endpoint.rsplit('/', 1)[1])))
@@ -85,6 +90,12 @@ with tempfile.TemporaryDirectory() as temporary:
     assert receipt == dict(published=True, already=False, tag=item['tag'], url=f'{WEB}/releases/tag/{item["tag"]}', asset=item['url']), receipt
     assert not remote['draft'] and remote['prerelease'] and not remote['latest'] and [a['name'] for a in remote['assets']] == [item['name']], remote
     assert [c[0] for c in github.calls] == ['create', 'upload', 'edit'] and '--draft' in github.calls[0], github.calls
+    # A draft GitHub lists late is waited for, not created again.
+    late = FakeGithub()
+    late.late_listings = 2
+    with patch('time.sleep') as sleep:
+        publish_track.publish(root, 'ljubljana_city', late)
+    assert sleep.call_count == 2 and [c[0] for c in late.calls] == ['create', 'upload', 'edit'] and not late.releases[0]['draft'], late.calls
     # Again: the published release is checked, nothing is written.
     assert publish_track.publish(root, 'ljubljana_city', github)['already'] and len(github.calls) == 3
     # A published release whose upload differs from the catalog is refused and kept as it is.

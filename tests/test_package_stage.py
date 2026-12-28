@@ -131,12 +131,16 @@ class FakeGithub:
         self.fail_upload = None
         self.bad_digest = None
         self.omit_digest = False
+        self.late_listings = 0  # Listings that still miss a draft after it was created.
         self.payloads = {}
 
     def api(self, endpoint, missing=False):
         if '/releases/tags/' in endpoint:
             return self.remote if self.remote and not self.remote['draft'] else None
         if '/releases?' in endpoint:
+            if self.remote and self.late_listings:
+                self.late_listings -= 1
+                return []
             return [self.remote] if self.remote else []
         if '/releases/' in endpoint:
             return self.remote
@@ -367,6 +371,23 @@ class ReleasePublication(unittest.TestCase):
         self.assertEqual([c[0] for c in github.calls], ['create']+['upload']*4+['edit'])
         self.assertIn('--latest=false', github.calls[-1])
         self.assertEqual({a['browser_download_url'] for a in github.remote['assets']}, {a['url'] for a in plan['assets']})
+
+    def test_draft_listed_late_is_awaited_and_created_once(self):
+        _, github = self.complete()
+        github.late_listings = 2
+        with patch('time.sleep') as sleep:
+            self.assertTrue(publisher.publish(self.out, github)['published'])
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+        self.assertEqual([c[0] for c in github.calls], ['create']+['upload']*4+['edit'])
+
+    def test_draft_never_listed_stops_with_one_empty_draft(self):
+        _, github = self.complete()
+        github.late_listings = 100
+        with patch('time.sleep') as sleep, self.assertRaisesRegex(ValueError, 'not returned by GitHub'):
+            publisher.publish(self.out, github)
+        self.assertEqual(sum(c.args[0] for c in sleep.call_args_list), 30)
+        self.assertEqual([c[0] for c in github.calls], ['create'])
+        self.assertTrue(github.remote['draft'] and not github.remote['assets'])
 
     def test_interrupted_texture_upload_stays_draft_then_resumes_without_overwrite(self):
         _, github = self.complete()

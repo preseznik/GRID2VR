@@ -11,7 +11,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
-from publish_release import Github, find_release
+from publish_release import Github, created_release, find_release
 from release_assets import REPOSITORY, WEB, read, require, verify_file
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,8 +103,7 @@ def publish(root, pack_id, github=None, packs=None):
         if item['prerelease']:
             args.append('--prerelease')
         github.release(*args)
-        remote = find_release(github, item['tag'])
-        require(remote is not None, 'Created draft was not returned by GitHub; retry after checking the release.')
+        remote = created_release(github, item['tag'])
     endpoint = f'repos/{REPOSITORY}/releases/{remote["id"]}'
     if verify_remote(item, remote):
         verify_zip(Path(item['path']), dict(zipBytes=item['size'], zipSha256=item['sha256'], manifestSha256=item['manifestSha256']))
